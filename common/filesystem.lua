@@ -1,7 +1,3 @@
-rt.settings.filesystem = {
-    internal_directory = "internal",
-}
-
 --- @enum bd.FileType
 bd.FileType = meta.enum("FileType", {
     FILE = "file",
@@ -159,6 +155,44 @@ end
 function bd.get_directory_prefix(file_path)
     meta.typecheck(file_path, mt.String)
     return string.match(file_path, "^(.*[\\/])[^\\/]*$")
+end
+
+--- @brief
+function bd.get_parent_directory(path)
+    meta.typecheck(path, mt.String)
+
+    path = bd.normalize_path(path)
+
+    if path == "" then
+        return nil
+    end
+
+    -- root, or drive root like `C:/`, cannot go up any further
+    if path == "/" or string.match(path, "^%a:/?$") then
+        return nil
+    end
+
+    local is_absolute = string.match(path, "^/") ~= nil
+
+    -- strip last component
+    local parent = string.match(path, "^(.*)/[^/]+$")
+
+    if parent == nil then
+        -- single relative component, like `foo` or `C:`
+        return nil
+    end
+
+    if parent == "" then
+        -- direct child of unix root, like `/foo`
+        return is_absolute and "/" or nil
+    end
+
+    -- direct child of drive root, like `C:/foo` -> `C:/`
+    if string.match(parent, "^%a:$") then
+        return parent .. "/"
+    end
+
+    return parent
 end
 
 --- @brief
@@ -354,6 +388,77 @@ do
             bd.get_save_directory(),
             path
         )
+    end
+
+    function bd.from_system_path(path)
+        meta.typecheck(path, mt.String)
+
+        path = bd.normalize_path(path)
+        if path == "" then return "" end
+
+        -- already a virtual (relative) path
+        if not (string.match(path, "^/") or string.match(path, "^%a:/")) then
+            return path
+        end
+
+        -- candidates: { system prefix, virtual prefix }
+        local candidates = {}
+
+        for mount_point, system_path in pairs(_mount_point_to_path) do
+            table.insert(candidates, {
+                bd.normalize_path(system_path),
+                bd.normalize_path(mount_point)
+            })
+        end
+
+        table.insert(candidates, { bd.get_save_directory(), "" })
+        table.insert(candidates, { bd.get_source_directory(), "" })
+
+        local is_windows = bd.get_operating_system() == bd.OperatingSystem.WINDOWS
+        local compare_path = is_windows and string.lower(path) or path
+
+        -- prefer the longest matching system prefix, to support nested mounts
+        local best_relative = nil
+        local best_virtual = nil
+        local best_length = -1
+
+        for candidate in values(candidates) do
+            local system_prefix, virtual_prefix = candidate[1], candidate[2]
+            if system_prefix ~= "" and #system_prefix > best_length then
+                local compare_prefix = is_windows and string.lower(system_prefix) or system_prefix
+
+                -- remainder of path after the prefix, without leading slash
+                local relative = nil
+                if compare_path == compare_prefix then
+                    relative = ""
+                elseif string.match(compare_prefix, "/$") then
+                    -- prefix already ends in `/`, like `/` or `C:/`
+                    if string.sub(compare_path, 1, #compare_prefix) == compare_prefix then
+                        relative = string.sub(path, #system_prefix + 1)
+                    end
+                elseif string.sub(compare_path, 1, #compare_prefix + 1) == compare_prefix .. "/" then
+                    relative = string.sub(path, #system_prefix + 2)
+                end
+
+                if relative ~= nil then
+                    best_relative = relative
+                    best_virtual = virtual_prefix
+                    best_length = #system_prefix
+                end
+            end
+        end
+
+        if best_relative == nil then
+            return nil
+        end
+
+        if best_virtual == "" then
+            return best_relative
+        elseif best_relative == "" then
+            return best_virtual
+        else
+            return bd.join_path(best_virtual, best_relative)
+        end
     end
 end
 
@@ -760,8 +865,10 @@ function bd.move_file(source_path, destination_path)
     local success, error_maybe = pcall(bd.copy_file, source_path, destination_path)
     if success then
         bd.remove_file(source_path)
+        return true
     else
         rt.error(error_maybe)
+        return false
     end
 end
 
