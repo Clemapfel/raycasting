@@ -31,19 +31,19 @@ ow.AirDashNode = meta.class("AirDashNode", ow.MovableObject)
 ow.AirDashNodeDirection = meta.class("AirDashNodeDirection")
 
 local circle_schema = meta.Schema({
-    angle_range = ow.Number, -- angle range
-    angle = ow.Number,
-    direction = ow.ObjectType.POINT,
-    axis_x = ow.Number,
-    axis_y = ow.Number,
-    velocity = ow.Number -- factor
+    angle_range = mt.Optional(ow.Number), -- angle range
+    angle = mt.Optional(ow.Number),
+    direction = mt.Optional(ow.Object),
+    axis_x = mt.Optional(ow.Number),
+    axis_y = mt.Optional(ow.Number),
+    velocity = mt.Optional(ow.Number) -- factor
 })
 
 local point_schema = meta.Schema({
-    other = ow.ObjectType.POINT,
-    angle_range = ow.Number,
-    angle = ow.Number,
-    velocity = ow.Number
+    other = mt.Optional(ow.Object),
+    angle_range = mt.Optional(ow.Number),
+    angle = mt.Optional(ow.Number),
+    velocity = mt.Optional(ow.Number)
 })
 
 local _dash_sound_id = "air_dash_node.dash"
