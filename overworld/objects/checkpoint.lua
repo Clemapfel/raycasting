@@ -762,3 +762,19 @@ end
 function ow.Checkpoint:get_position()
     return self._bottom_x, self._bottom_y
 end
+
+--- @brief
+function ow.Checkpoint:get_contour()
+    if self._spawn_barrier ~= nil then
+        return self._platform:get_contour()
+    end
+end
+
+--- @brief
+function ow.Checkpoint:get_is_visible()
+    if self._spawn_barrier ~= nil then
+        return self._stage:get_is_body_visible(self._spawn_barrier)
+    else
+        return false
+    end
+end

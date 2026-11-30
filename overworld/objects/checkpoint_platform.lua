@@ -57,6 +57,13 @@ function ow.CheckpointPlatform:instantiate(x1, y1, x2, y2, radius)
     local outer_bottom_left_x = inner_bottom_left_x - ndx * outer_thickness - right_x * outer_thickness
     local outer_bottom_left_y = inner_bottom_left_y + ndy * outer_thickness + right_y * outer_thickness
 
+    self._contour = rt.Polyline(
+        inner_top_left_x, inner_top_left_y,
+        inner_top_right_x, inner_top_right_y,
+        inner_bottom_right_x, inner_bottom_right_y,
+        inner_bottom_left_x, inner_bottom_left_y
+    )
+
     local mesh_data = {}
     local function add_vertex(x, y, u, v, alpha)
         table.insert(mesh_data, { x, y, u, v, 1, 1, 1, alpha })
@@ -118,4 +125,9 @@ end
 --- @brief
 function ow.CheckpointPlatform:set_hue(hue)
     self._color = { rt.lcha_to_rgba(0.8, 1, hue, 1) }
+end
+
+--- @brief
+function ow.CheckpointPlatform:get_contour()
+    return self._contour
 end
