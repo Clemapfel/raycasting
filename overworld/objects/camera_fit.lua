@@ -49,10 +49,11 @@ function ow.CameraFit:update(delta, override)
 
     local was_active = self._is_active
     local is_active = self._body:test_point(self._scene:get_player():get_position())
+    self._is_active = is_active
 
-    if was_active == false and is_active == true then
+    if is_active == true then
         self:_bind()
-    elseif was_active == true and is_active == false then
+    else
         self:_unbind()
     end
 end

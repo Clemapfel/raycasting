@@ -31,7 +31,7 @@ rt.Camera = meta.class("Camera")
 
 --- @brief
 function rt.Camera:instantiate()
-    local default_speed = 4
+    local default_speed = 2.5
     meta.install(self, {
         _position_requests = rt.RequestHandler(0, 0), -- x, y
         _position_motion = rt.SmoothedMotion2D(0, 0),
@@ -54,11 +54,11 @@ function rt.Camera:instantiate()
         _bounds_requests = rt.RequestHandler( -- aabbs
             rt.AABB(-math.huge, -math.huge, math.huge, math.huge)
         ),
+
         _final_x = 0,
         _final_y = 0,
         _final_scale = 1,
 
-        _fit_was_active = false,
         _fit_requests = rt.RequestHandler(nil), -- aabbs
         _use_pixel_scale_requests = rt.RequestHandler(true), -- booleans
         _allow_override_requests = rt.RequestHandler(false), -- booleans
@@ -141,7 +141,11 @@ end
 --- @brief
 function rt.Camera:request_fit(id, bounds_or_x, y, w, h)
     meta.typecheck(id, mt.Any)
-    self._fit_requests:request(id, rt.AABB(bounds_or_x, y, w, h))
+    if bounds_or_x == nil then
+        self._fit_requests:request(id, nil)
+    else
+        self._fit_requests:request(id, rt.AABB(bounds_or_x, y, w, h))
+    end
     self._resolve_needed = true
 end
 
@@ -398,9 +402,9 @@ local _is_rect_contained = function(x, y, w, h, bounds)
     table.sort(y_edges)
 
     for yi = 1, #y_edges - 1 do
-        local my = math.mix1(y_edges[yi], y_edges[yi + 1], 0.5)
+        local my = math.mix(y_edges[yi], y_edges[yi + 1], 0.5)
         for xi = 1, #x_edges - 1 do
-            local mx = math.mix1(x_edges[xi], x_edges[xi + 1], 0.5)
+            local mx = math.mix(x_edges[xi], x_edges[xi + 1], 0.5)
             local is_covered = false
 
             for aabb in values(bounds) do
@@ -504,9 +508,9 @@ local _constrain = function(cx, cy, cw, ch, bounds)
     local covered = {}
     for yi = 1, n_rows do
         covered[yi] = {}
-        local my = math.mix1(y_edges[yi], y_edges[yi + 1], 0.5)
+        local my = math.mix(y_edges[yi], y_edges[yi + 1], 0.5)
         for xi = 1, n_columns do
-            local mx = math.mix1(x_edges[xi], x_edges[xi + 1], 0.5)
+            local mx = math.mix(x_edges[xi], x_edges[xi + 1], 0.5)
             local is_covered = false
             for aabb in values(bounds) do
                 if mx >= aabb.x and mx <= aabb.x + aabb.width
@@ -598,149 +602,77 @@ function rt.Camera:update(delta)
     local has_fit = target_fit ~= nil
     local use_fit = has_fit and not use_override
 
-    if self._fit_was_active and has_fit and use_override then
-        self._position_motion:set_position(self._final_x, self._final_y)
-        self._scale_motion:set_value(self._final_scale)
-    end
-
+    local screen_w, screen_h = rt.SceneManager:get_size()
+    local downscaling_factor = rt.SceneManager:get_downscaling_factor()
+    
     for to_update in range(
-        self._position_motion,
         self._position_speed_motion,
         self._angle_motion,
         self._angle_speed_motion,
-        self._scale_motion,
         self._scale_speed_motion
     ) do
         to_update:update(delta)
     end
+
+    local angle = self._angle_motion:get_value()
+    local c, s = math.abs(math.cos(angle)), math.abs(math.sin(angle))
+
+    if use_fit then
+        local fit_w = math.dot(c, s, target_fit.width, target_fit.height)
+        local fit_h = math.dot(s, c, target_fit.width, target_fit.height)
+        local scale_x = screen_w * downscaling_factor / math.max(fit_w, 1e-9)
+        local scale_y = screen_h * downscaling_factor / math.max(fit_h, 1e-9)
+
+        local target_scale = math.min(scale_x, scale_y)
+        local target_x = math.mix(target_fit.x, target_fit.x + target_fit.width, 0.5)
+        local target_y = math.mix(target_fit.y, target_fit.y + target_fit.height, 0.5)
+
+        self._position_motion:set_target_position(target_x, target_y)
+        self._scale_motion:set_target_value(target_scale)
+    end
+
+    self._position_motion:update(delta)
+    self._scale_motion:update(delta)
 
     self._position_motion:set_speed(self._position_speed_motion:get_value())
     self._angle_motion:set_speed(self._angle_speed_motion:get_value())
     self._scale_motion:set_speed(self._scale_speed_motion:get_value())
 
     local position_x, position_y = self._position_motion:get_position()
-    local angle = self._angle_motion:get_value()
     local scale = self._scale_motion:get_value()
-    local screen_w, screen_h = rt.SceneManager:get_size()
-    local downscaling_factor = rt.SceneManager:get_downscaling_factor()
-
     local target_x, target_y = position_x, position_y
     local bounds = self._bounds_requests_union or {}
 
-    local c, s = math.abs(math.cos(angle)), math.abs(math.sin(angle))
     if not use_fit and self._scale_requests:get_count() == 0 then
         local default_scale = self:get_use_pixel_scale() and rt.SceneManager:get_pixel_scale() or 1
         scale = math.min(scale, default_scale)
     end
 
     -- constrain to union of bounds
-    if use_fit then
-        local fit_w = math.dot2(c, s, target_fit.width, target_fit.height)
-        local fit_h = math.dot2(s, c, target_fit.width, target_fit.height)
-        local scale_x = screen_w * downscaling_factor / math.max(fit_w, 1e-9)
-        local scale_y = screen_h * downscaling_factor / math.max(fit_h, 1e-9)
-
-        scale = math.min(scale_x, scale_y)
-        target_x = math.mix1(target_fit.x, target_fit.x + target_fit.width, 0.5)
-        target_y = math.mix1(target_fit.y, target_fit.y + target_fit.height, 0.5)
-    elseif #bounds > 0 then
+    if not use_fit and #bounds > 0 then
         local view_w, view_h = math.divide2(
             screen_w * downscaling_factor,
             screen_h * downscaling_factor,
             math.max(scale, 1e-9)
         )
 
-        local bounds_w = math.dot2(c, s, view_w, view_h)
-        local bounds_h = math.dot2(s, c, view_w, view_h)
+        local bounds_w = math.dot(c, s, view_w, view_h)
+        local bounds_h = math.dot(s, c, view_w, view_h)
         local fitted = _constrain(target_x, target_y, bounds_w, bounds_h, bounds)
         local fitted_factor = math.min(fitted.width / bounds_w, fitted.height / bounds_h)
 
         if fitted_factor > 0 and fitted_factor < 1 then
             scale = scale / fitted_factor
         end
-        target_x = math.mix1(fitted.x, fitted.x + fitted.width, 0.5)
-        target_y = math.mix1(fitted.y, fitted.y + fitted.height, 0.5)
+
+        target_x = math.mix(fitted.x, fitted.x + fitted.width, 0.5)
+        target_y = math.mix(fitted.y, fitted.y + fitted.height, 0.5)
     end
 
-    local shake_intensity, shake_frequency = self._shake_requests:reduce(rt.RequestReduceMode.NEWEST)
-    if shake_intensity > 0 and shake_frequency > 0 then
-        local distance_traveled = rt.settings.camera.shake_max_frequency * shake_frequency * delta
-        while distance_traveled > 0 do
-            local path_length = self._shake_path:get_length()
-            local remaining = path_length * (1 - self._shake_path_progress)
-
-            if remaining <= math.eps then
-                self._shake_path_progress = 1
-                local current_x, current_y = self._shake_path:at(1)
-                local angle = rt.random.number(0, math.tau)
-                local target_x, target_y = math.rotate2(1, 0, angle)
-                if math.distance2(current_x, current_y, target_x, target_y) < math.eps then
-                    target_x, target_y = -current_x, -current_y
-                end
-                self._shake_path = rt.Path({ current_x, current_y, target_x, target_y })
-                self._shake_path_progress = 0
-            elseif distance_traveled >= remaining then
-                distance_traveled = distance_traveled - remaining
-                local current_x, current_y = self._shake_path:at(1)
-                local angle = rt.random.number(0, math.tau)
-                local target_x, target_y = math.rotate2(1, 0, angle)
-                if math.distance2(current_x, current_y, target_x, target_y) < math.eps then
-                    target_x, target_y = -current_x, -current_y
-                end
-                self._shake_path = rt.Path({ current_x, current_y, target_x, target_y })
-                self._shake_path_progress = 0
-            else
-                self._shake_path_progress = self._shake_path_progress + distance_traveled / path_length
-                distance_traveled = 0
-            end
-        end
-
-        local x, y = self._shake_path:at(self._shake_path_progress)
-        self._shake_offset_x, self._shake_offset_y = math.multiply2(
-            x, y,
-            rt.settings.camera.shake_max_offset * shake_intensity
-        )
-    else
-        self._shake_offset_x, self._shake_offset_y = 0, 0
-    end
-
-    local now = love.timer.getTime()
-    local impulse_x, impulse_y = 0, 0
-    local impulse_settings = rt.settings.camera.shake_impulse
-    for i = #self._shake_impulse_sources, 1, -1 do
-        local source = self._shake_impulse_sources[i]
-        local elapsed = now - source.start
-        if elapsed >= source.duration then
-            table.remove(self._shake_impulse_sources, i)
-        else
-            local progress = math.clamp(elapsed / source.duration, 0, 1)
-            local envelope = 1
-            if impulse_settings.envelope_attack > 0 then
-                envelope = math.min(envelope, elapsed / impulse_settings.envelope_attack)
-            end
-            if impulse_settings.envelope_decay > 0 then
-                envelope = math.min(envelope, (source.duration - elapsed) / impulse_settings.envelope_decay)
-            end
-            envelope = math.clamp(envelope, 0, 1)
-
-            local x, y = source.path:at(progress)
-            x, y = math.multiply2(x, y, source.intensity * envelope)
-
-            local magnitude = math.magnitude2(x, y)
-            local max_impulse_offset = impulse_settings.max_offset
-            if magnitude > max_impulse_offset and magnitude > 0 then
-                x, y = math.multiply2(x, y, max_impulse_offset / magnitude)
-            end
-
-            impulse_x, impulse_y = math.add2(impulse_x, impulse_y, x, y)
-        end
-    end
-
-    self._shake_impulse_offset_x = impulse_x
-    self._shake_impulse_offset_y = impulse_y
+    self._shake_impulse_offset_x = 0
+    self._shake_impulse_offset_y = 0
     self._final_x, self._final_y = target_x, target_y
     self._final_scale = scale
-    self._fit_was_active = use_fit
 
     -- update transform
     local t = self._transform:reset()
@@ -763,7 +695,7 @@ end
 
 --- @brief
 function rt.Camera:reset()
-    local default_speed = 4
+    local default_speed = 3
 
     -- clear all requests
     self._position_requests:clear()
@@ -805,7 +737,6 @@ function rt.Camera:reset()
     self._shake_impulse_sources = {}
     self._bounds_requests_union = {}
 
-    self._fit_was_active = false
     self._resolve_needed = true
 end
 
@@ -881,4 +812,39 @@ end
 --- @brief
 function rt.Camera:_add_scale(t)
     self._scale_add = t
+end
+
+--- @brief
+function rt.Camera:get_position_request_count()
+    local n = 0
+    for requests in range(
+        self._position_requests,
+        self._fit_requests
+    ) do
+        n = n + requests:get_count()
+    end
+    return n
+end
+
+--- @brief
+function rt.Camera:get_scale_request_count()
+    local n = 0
+    for requests in range(
+        self._scale_requests,
+        self._fit_requests
+    ) do
+        n = n + requests:get_count()
+    end
+    return n
+end
+
+--- @brief
+function rt.Camera:get_rotation_request_count()
+    local n = 0
+    for requests in range(
+        self._angle_requests
+    ) do
+        n = n + requests:get_count()
+    end
+    return n
 end
