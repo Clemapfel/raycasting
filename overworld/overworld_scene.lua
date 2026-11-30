@@ -37,9 +37,10 @@ rt.settings.overworld_scene = {
         [rt.KeyboardKey.RIGHT_CONTROL] = true
     },
 
-    scale_override_velocity = 0.25, -- % per mousewheel dy
+    scale_override_mouse_scroll_speed = 0.25, -- % per mousewheel dy
     scale_override_min = 1 / 8,
     scale_override_max = 8,
+    position_override_max_offset = 1000,
 
     border_scroll_width = 1 / 3, -- fraction
     border_scroll_velocity = 400, -- px / s
@@ -336,43 +337,87 @@ function ow.OverworldScene:instantiate(state)
     )
 
     self._camera_scale_offset = 0
-    
-    self._input:signal_connect("keyboard_key_pressed", function(_, which)
-        if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-            self._camera_override_active = true
-            self._camera_scale_offset = 0
-            self._camera:_add_scale(0)
-        end
-    end)
 
-    self._input:signal_connect("keyboard_key_released", function(_, which)
-        if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-            self._camera_override_active = false
-            self._camera_override_position_motion:set_target_position(0, 0)
-            self._camera_override_scale_motion:set_target_value(1)
-            self._camera_scale_offset = 0
-            self._camera:_add_scale(0)
+    do
+        local set_override_active = function(next)
+            local current = self._camera_override_active
+            if current == false and next == true then
+                self._camera_override_active = true
+                self._camera_override_position_motion:set_target_position(0, 0)
+                self._camera_override_scale_motion:set_target_value(1)
+            elseif current == true and next == false then
+                self._camera_override_active = false
+                self._camera_override_position_motion:set_target_position(0, 0)
+                self._camera_override_scale_motion:set_target_value(1)
+            end
         end
-    end)
 
-    self._input:signal_connect("mouse_wheel_moved", function(_, x, y)
-        if self._camera_override_active then
-            self._camera_override_scale_motion:set_target_value(math.clamp(
-                self._camera_override_scale_motion:get_target_value() + y * settings.scale_override_velocity,
-                settings.scale_override_min,
-                settings.scale_override_max
+        local set_offset_from_dxy = function(dx, dy)
+            if self._camera_override_active then
+                local max_offset = rt.settings.overworld_scene.position_override_max_offset
+                self._camera_override_position_motion:set_target_position(
+                    dx * max_offset,
+                    dy * max_offset
+                )
+            end
+        end
+
+        local set_scale = function(scale)
+            if self._camera_override_active then
+                self._camera_override_scale_motion:set_target_value(math.clamp(
+                    scale,
+                    settings.scale_override_min,
+                    settings.scale_override_max
+                ))
+            end
+        end
+
+        self._input:signal_connect("keyboard_key_pressed", function(_, which)
+            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
+               set_override_active(true)
+            end
+        end)
+
+        self._input:signal_connect("keyboard_key_released", function(_, which)
+            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
+                set_override_active(false)
+            end
+        end)
+
+        self._input:signal_connect("mouse_wheel_moved", function(_, _, dy)
+            set_scale(self._camera_override_scale_motion:get_target_value() + dy * settings.scale_override_mouse_scroll_speed)
+        end)
+
+        self._input:signal_connect("mouse_moved", function(_, x, y)
+            if self._camera_override_active then
+                local cx, cy = 0.5 * love.graphics.getWidth(), 0.5 * love.graphics.getHeight()
+                local offset = math.distance(x, y, cx, cy)
+                offset = offset / love.graphics.getHeight()
+                local dx, dy = math.normalize(math.subtract(x, y, cx, cy))
+                set_offset_from_dxy(dx * offset, dy * offset)
+            end
+        end)
+
+        self._input:signal_connect("right_joystick_moved", function(_, x, y)
+            set_override_active(true)
+            set_offset_from_dxy(x, y)
+        end)
+
+        self._input:signal_connect("left_trigger_moved", function(_, v, dv)
+            set_override_active(v > 0.5)
+        end)
+
+        self._input:signal_connect("right_trigger_moved", function(_, v, dv)
+            set_scale(math.mix(
+                1, --rt.settings.overworld_scene.scale_override_min,
+                rt.settings.overworld_scene.scale_override_max,
+                v
             ))
-        else
-            self._camera_scale_offset = self._camera_scale_offset + y * settings.scale_override_velocity
-            self._camera:_add_scale(self._camera_scale_offset)
-        end
-    end)
-    
-    self._input:signal_connect("mouse_moved", function(_, x, y)
-        if self._camera_scale_override then
-            self._camera_override_position_motion:set_target_value(self._camera:screen_xy_to_world_xy(x, y))
-        end
-    end)
+            dbg(v)
+        end)
+
+
+    end
 end
 
 --- @brief
@@ -1139,7 +1184,7 @@ function ow.OverworldScene:_update_camera(delta)
         self._camera:request_scale(self, self._camera_override_scale_motion:get_value())
         self._camera:request_allow_override(self, true)
     else
-        if self._camera._position_requests:get_count() == 0 then
+        if self._camera:get_position_request_count() == 0 then
             self._camera:request_position(self, rx, ry)
         end
     end
