@@ -1,4 +1,4 @@
-require "common.player_body"
+require "common.softbody"
 require "common.path"
 
 rt.settings.overworld.tether = {
@@ -157,39 +157,43 @@ end
 function ow.Tether:update(delta)
     if self._is_tethered == false then return end
 
-    local body_settings = rt.settings.player_body.non_contour
+    local softbody_defaults = rt.settings.softbody.default
     local tether_settings = rt.settings.overworld.tether
 
-    local damping = tether_settings.damping or body_settings.damping
-    local n_sub_steps = tether_settings.n_sub_steps or body_settings.n_sub_steps
-    local n_constraint_iterations = tether_settings.n_constraint_iterations or body_settings.n_constraint_iterations
+    local damping = tether_settings.damping or softbody_defaults.damping
+    local n_sub_steps = tether_settings.n_sub_steps or softbody_defaults.n_sub_steps
+    local n_constraint_iterations = tether_settings.n_constraint_iterations or softbody_defaults.n_constraint_iterations
     local sub_delta = delta / n_sub_steps
+    local sub_delta_squared = sub_delta * sub_delta
 
-    local distance_alpha = (tether_settings.bending_compliance or body_settings.distance_compliance) / (sub_delta^2)
-    local bending_alpha = (tether_settings.bending_compliance or body_settings.bending_compliance) / (sub_delta^2)
+    local distance_alpha = (tether_settings.distance_compliance or softbody_defaults.distance_compliance) / sub_delta_squared
+    local bending_alpha = (tether_settings.bending_compliance or softbody_defaults.bending_compliance) / sub_delta_squared
 
     local data = self._particle_data
     local n_particles = self._n_particles
 
-    local gravity_dx, gravity_dy = 0, 1
-    local gravity = tether_settings.gravity or body_settings.gravity
+    local gravity_x, gravity_y = 0, tether_settings.gravity or 0
 
-    local pre_solve = rt.PlayerBody._pre_solve
-    local post_solve = rt.PlayerBody._post_solve
-    local enforce_distance = rt.PlayerBody._enforce_distance
-    local enforce_bending = rt.PlayerBody._enforce_bending
+    local pre_solve = rt.SoftBody._pre_solve
+    local post_solve = rt.SoftBody._post_solve
+    local enforce_exact_distance = rt.SoftBody._enforce_exact_distance
+    local enforce_bending = rt.SoftBody._enforce_bending
+
+    -- Tether particles have a different packed layout from SoftBody particles
+    -- (notably previous-position and velocity fields are in a different order).
+    -- Only pass scalar properties to the shared kernels; keep all packed-array
+    -- access through the tether-local offsets above.
 
     for _ = 1, n_sub_steps do
         for particle_i = 1, self._n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            local new_x, new_y, new_vx, new_vy, prev_x, prev_y, dist_lambda, bend_lambda, _ = pre_solve(
+            local new_x, new_y, new_vx, new_vy, previous_x, previous_y = pre_solve(
                 data[i + _x_offset],
                 data[i + _y_offset],
                 data[i + _velocity_x_offset],
                 data[i + _velocity_y_offset],
-                data[i + _mass_offset],
-                gravity_dx * gravity / damping, gravity_dy * gravity / damping,
-                0, 0, -- relative velocity unused
+                data[i + _inverse_mass_offset],
+                gravity_x, gravity_y,
                 damping, sub_delta
             )
 
@@ -197,10 +201,10 @@ function ow.Tether:update(delta)
             data[i + _y_offset] = new_y
             data[i + _velocity_x_offset] = new_vx
             data[i + _velocity_y_offset] = new_vy
-            data[i + _previous_x_offset] = prev_x
-            data[i + _previous_y_offset] = prev_y
-            data[i + _distance_lambda_offset] = dist_lambda
-            data[i + _bending_lambda_offset] = bend_lambda
+            data[i + _previous_x_offset] = previous_x
+            data[i + _previous_y_offset] = previous_y
+            data[i + _distance_lambda_offset] = 0
+            data[i + _bending_lambda_offset] = 0
         end
 
         for _ = 1, n_constraint_iterations do
@@ -217,18 +221,26 @@ function ow.Tether:update(delta)
 
                 local segment_length = data[i1 + _segment_length_offset]
 
-                local axc, ayc, bxc, byc, lambda_new = enforce_distance(
+                local lambda_before = data[i1 + _distance_lambda_offset]
+                local correction_ax, correction_ay, lambda_new = enforce_exact_distance(
                     ax, ay, bx, by,
                     inverse_mass_a, inverse_mass_b,
                     segment_length,
                     distance_alpha,
-                    data[i1 + _distance_lambda_offset]
+                    lambda_before
+                )
+                local correction_bx, correction_by = enforce_exact_distance(
+                    bx, by, ax, ay,
+                    inverse_mass_b, inverse_mass_a,
+                    segment_length,
+                    distance_alpha,
+                    lambda_before
                 )
 
-                data[i1 + _x_offset] = ax + axc
-                data[i1 + _y_offset] = ay + ayc
-                data[i2 + _x_offset] = bx + bxc
-                data[i2 + _y_offset] = by + byc
+                data[i1 + _x_offset] = ax + correction_ax
+                data[i1 + _y_offset] = ay + correction_ay
+                data[i2 + _x_offset] = bx + correction_bx
+                data[i2 + _y_offset] = by + correction_by
                 data[i1 + _distance_lambda_offset] = lambda_new
             end
 
@@ -246,24 +258,23 @@ function ow.Tether:update(delta)
                 local inverse_mass_b = data[i2 + _inverse_mass_offset]
                 local inverse_mass_c = data[i3 + _inverse_mass_offset]
 
-                local segment_length_ab = data[i1 + _segment_length_offset]
-                local segment_length_bc = data[i2 + _segment_length_offset]
-                local target_length = segment_length_ab + segment_length_bc
-
-                local correction_ax, correction_ay, correction_bx, correction_by, correction_cx, correction_cy, lambda_new = enforce_bending(
+                -- The SoftBody bending kernel returns corrected absolute
+                -- positions and uses the rest offset from the chord normal.
+                -- A straight tether has a zero rest offset.
+                local new_ax, new_ay, new_bx, new_by, new_cx, new_cy, lambda_new = enforce_bending(
                     ax, ay, bx, by, cx, cy,
                     inverse_mass_a, inverse_mass_b, inverse_mass_c,
-                    target_length,
+                    0,
                     bending_alpha,
                     data[i1 + _bending_lambda_offset]
                 )
 
-                data[i1 + _x_offset] = ax + correction_ax
-                data[i1 + _y_offset] = ay + correction_ay
-                data[i2 + _x_offset] = bx + correction_bx
-                data[i2 + _y_offset] = by + correction_by
-                data[i3 + _x_offset] = cx + correction_cx
-                data[i3 + _y_offset] = cy + correction_cy
+                data[i1 + _x_offset] = new_ax
+                data[i1 + _y_offset] = new_ay
+                data[i2 + _x_offset] = new_bx
+                data[i2 + _y_offset] = new_by
+                data[i3 + _x_offset] = new_cx
+                data[i3 + _y_offset] = new_cy
                 data[i1 + _bending_lambda_offset] = lambda_new
             end
 

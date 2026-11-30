@@ -66,6 +66,7 @@ function rt.SceneManager:instantiate(state)
         _draw_interpolation_time = 0,
 
         _screen_recorder = nil, -- see bottom of file
+        _screen_recording_active = false,
 
         _screenshot_texture = nil,
         _screenshot_jobs = {}
@@ -484,6 +485,11 @@ function rt.SceneManager:get_use_fixed_fps()
 end
 
 --- @brief
+function rt.SceneManager:get_draw_fps()
+    return self._draw_fixed_fps
+end
+
+--- @brief
 function rt.SceneManager:get_timestep()
     if self._update_use_fixed_timestep then return 1 / self._update_fixed_fps else return 1 / love.timer.getFPS() end
 end
@@ -645,6 +651,7 @@ function rt.SceneManager:draw_debug_information(draw)
         end
 
         local right = table.concat({
+            (self._screen_recorder:get_is_active() and "(recording) | " or ""),
             format(math.round(fps_mean)), " fps \u{00B1} " .. format(math.round(fps_variance)) .. " | ",
             format(to_percent(update_mean)), " (", format(to_percent(update_max)), ") % | ",
             format(to_percent(draw_mean)), " (", format(to_percent(draw_max)), ") % | ",
@@ -705,8 +712,31 @@ function rt.SceneManager:get_hdr()
 end
 
 --- @brief
-function rt.SceneManager:get_screen_recorder()
-    return self._screen_recorder
+function rt.SceneManager:start_screen_recording(path)
+    meta.typecheck(path, mt.String)
+    if self._screen_recorder:get_is_active() then
+        rt.critical("In rt.SceneManager:start_screen_recording: cannot create screen recording at `", path, "`: a recording is already active")
+        return
+    end
+
+    local w, h, mode = love.window.getMode()
+    mode.vsync = 0 -- temporarily no vsync
+    love.window.setMode(w, h, mode)
+    self:set_use_fixed_fps(true)
+    self:set_use_fixed_timestep(true)
+
+    self._screen_recording_active = true
+    self._screen_recorder:start(path)
+end
+
+--- @brief
+function rt.SceneManager:stop_screen_recording()
+    self._screen_recorder:stop()
+end
+
+--- @brief
+function rt.SceneManager:get_is_screen_recording_active()
+    return self._screen_recorder:get_is_active()
 end
 
 --- @brief
@@ -933,6 +963,8 @@ love.run = function()
             draw()
             drawn = true
         end
+
+        state._screen_recorder:notify_end_of_frame(nil, false)
 
         rt.SceneManager:draw_debug_information() -- automatically checks for draw_debug_information flag
 

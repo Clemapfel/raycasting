@@ -1,3 +1,6 @@
+io.stdout:setvbuf("no")
+io.stderr:setvbuf("no")
+
 local _nil_t, _table_t, _function_t, _string_t, _number_t, _boolean_t = type(nil), type({}), type(function() end), type(""), type(0), type(true)
 local _all_types = (function()
     local t = {}
@@ -7,1201 +10,742 @@ local _all_types = (function()
     return t
 end)()
 
+local _typeof = _G.type
 local _is_nil = function(x) return x == nil end
-local _is_table = function(x) return type(x) == _table_t end
-local _is_number = function(x) return type(x) == _number_t end
-local _is_boolean = function(x) return type(x) == _boolean_t end
-local _is_string = function(x) return type(x) == _string_t end
+local _is_table = function(x) return _typeof(x) == _table_t end
+local _is_number = function(x) return _typeof(x) == _number_t end
+local _is_boolean = function(x) return _typeof(x) == _boolean_t end
+local _is_string = function(x) return _typeof(x) == _string_t end
 local _is_type = function(x) return _all_types[x] == true end
+local _is_scalar = function(x) return _typeof(x) ~= _table_t or #x == 1 end
 
-local _is_scalar = function(x) return type(x) ~= _table_t or #x == 1 end
+local _sizeof = function(x) return #x end
 
-local _sizeof = function(x)
-    return #x
+local _to_string = function(x)
+    if x == nil then return "nil" else return _G.tostring(x) end
 end
 
-local _type = _G.type
-local _to_string = _G.tostring
 local _select = _G.select
-local _unpack = table.unpack or unpack
+local _unpack = table.unpack or _G.unpack
 
-local _paste = function(...)
-    local parts = {}
-    for i = 1, _select("#", ...) do parts[i] = _to_string((_select(i, ...))) end
-    return table.concat(parts)
+local _paste, _paste_sep
+do
+    _paste = function(...)
+        local count = _select("#", ...)
+        if count == 0 then return "" end
+
+        local result = _to_string(_select(1, ...))
+        for i = 2, count do
+            result = result .. _to_string(_select(i, ...))
+        end
+        return result
+    end
+
+    _paste_sep = function(sep, ...)
+        local count = _select("#", ...)
+        if count == 0 then return "" end
+
+        local result = _to_string(_select(1, ...))
+        for i = 2, count do
+            result = result .. sep .. _to_string(_select(i, ...))
+        end
+        return result
+    end
 end
 
-local _error = function(...) error(_paste(...)) end
-local _assert = function(condition, ...) assert(condition, _paste(...)) end
+local _error
+do
+    local _g_error = _G.error
+    _error = function(...) _g_error(_paste(...)) end
+end
 
-local _convert_functions = (function()
-    local t = {}
+local _assert do
+    local _g_assert = _G.assert
+    _assert = function(condition, ...) _g_assert(condition, _paste(...))  end
+end
 
-    for _, which in ipairs({ _nil_t, _table_t, _function_t, _string_t, _number_t, _boolean_t}) do
-        t[which] = {}
+local _has_ffi, _ffi = pcall(require, "ffi")
+
+--- @module functional
+local functional = {}
+
+local _tensor_t = "Tensor"
+local _range_t = "Series"
+local _series_t = "ArithmeticSeries"
+local _series_geom_t = "GeometricSeries"
+
+local _type_name = "type"
+local _value_name = "value"
+local _state_name = "state"
+local _dimension_name = "dimension"
+
+local _unpack_name = "unpack"
+local _map_name = "map"
+local _collect_name = "collect"
+local _iterate_name = "iterate"
+local _filter_name = "filter"
+local _reverse_name = "reverse"
+local _at_name = "at"
+local _remove_at_name = "remove_at"
+local _insert_at_name = "insert_at"
+local _push_back_name = "push_back"
+local _push_front_name = "push_front"
+
+local _sum_name = "sum"
+local _mean_name = "mean"
+local _normalize_name = "normalize"
+local _distance_name = "distance"
+local _magnitude_name = "magnitude"
+
+local _max_name = "max"
+local _min_name = "min"
+
+local _equal_name = "eq"
+local _equal_or_lesser_name = "seq"
+local _equal_or_greater_name = "geq"
+local _lesser_than_name = "less_than"
+local _greater_than_name = "greater_than"
+
+local _not_equal_name = "not_eq"
+local _not_eqaul_or_lesser_name = "not_seq"
+local _not_equal_or_greater_name = "not_geq"
+local _not_lesser_than_name = "not_less_than"
+local _not_greater_than_name = "not_greater_than"
+
+local is_nan_name = "is_nan"
+local is_inf_name = "is_pinf"
+local is_negative_inf_name = "is_ninf"
+local is_even = "is_even"
+local is_odd = "is_odd"
+
+local _dup_name = "dup"
+local _dim = "dim"
+
+local _as_string_name = "as_string"
+local _as_tensor_name = "as_tensor"
+
+local _add_name = "add"
+local _subtract_name = "sub"
+local _multiply_name = "mul"
+local _divide_name = "div"
+local _modulo_name = "mod"
+local _power_name = "pow"
+local _idiv_name = "idiv"
+local _reciprocal_name = "reciprocal"
+local _sqrt_name = "sqrt"
+local _exp_e_name = "exp"
+local _exp_10_name = "exp10"
+local _log_e_name = "log"
+local _log_10_name = "log10"
+local _cos_name = "cos"
+local _sin_name = "sin"
+local _tan_name = "tan"
+local _tanh_name = "tanh"
+local _half_name = "half"
+local _double_name = "double"
+local _linlin_name = "linlin"
+local _linexp_name = "linexp"
+local _clamp_name = "clamp"
+local _clip_name = "clip"
+local _softclip_name = "softclip"
+local _mix_name = "mix"
+local _fract_name = "fract"
+local _sign_name = "sign"
+local _smoothstep_name = "smoothstep"
+local _ceil_name = "ceil"
+local _floor_name = "floor"
+local _round_name = "round"
+local _abs_name = "abs"
+local _to_radians_name = "as_radians"
+local _to_degrees_name = "to_degrees"
+
+local _typecheck = function(scope, ...)
+    for i = 1, select("#", ...), 2 do
+        local x = select(i, ...)
+        local expected = select(i + 1, ...)
+        local native = _typeof(x)
+        local actual = native
+        local valid = native == expected
+
+        if native == _table_t then
+            actual = _G.rawget(x, _type_name) or native
+            valid = actual == expected
+        end
+
+        if not valid then
+            _error("In ", scope, ", argument #", (i + 1) / 2,
+                ": expected ", expected, ", got ", actual)
+        end
     end
-    local throw = function(x, to)
-        _error("unable to convert object `", x, "` to `", to, "`")
+end
+
+
+do
+    local _tensor_new, _tensor_new_values
+
+    local _g_rawget, _g_rawset = _G.rawget, _G.rawset
+    local _math = _G.math
+    local _table = _G.table
+
+    local _floor, _ceil, _abs = _math.floor, _math.ceil, _math.abs
+    local _exp, _log = _math.exp, _math.log
+    local _cos, _sin, _tan = _math.cos, _math.sin, _math.tan
+    local _min, _max = _math.min, _math.max
+    local _sqrt = _math.sqrt
+    local _pi = _math.pi
+    local _huge = _math.huge
+    local _log10 = _log(10)
+
+    local _native_tanh = _math.tanh
+    local _tanh = _native_tanh or function(x)
+        if x > 20 then return 1 end
+        if x < -20 then return -1 end
+        local e = _exp(2 * x)
+        return (e - 1) / (e + 1)
     end
 
-    local to_identity_f = function(x) return x end
-    local to_table_f = function(x) return { x } end
-    local to_function_f = function(x) return function() return x end end
+    local _round = function(x)
+        if x < 0 then return _ceil(x - 0.5) end
+        return _floor(x + 0.5)
+    end
 
-    local function from_table(to)
-        return function(x)
-            if _sizeof(x) == 1 then
-                return t[_type(x[1])][to](x[1])
+    local _clamp = function(x, lo, hi)
+        return _min(_max(x, lo), hi)
+    end
+
+    local _is_tensor = function(x)
+        return _typeof(x) == _table_t and _g_rawget(x, _type_name) == _tensor_t
+    end
+
+    local _tensor_values = function(x)
+        if _is_tensor(x) then
+            return _g_rawget(x, _value_name), _g_rawget(x, _dimension_name)
+        end
+        return nil, nil
+    end
+
+    local _tensor_iterator = function(self, _, control)
+        local value = _g_rawget(self, _value_name)
+        local dimension = _g_rawget(self, _dimension_name)
+
+        local i = (control == nil) and 1 or (_g_rawget(self, _state_name) + 1)
+        local count = (dimension == 0) and 1 or #value
+
+        if i > count then
+            _g_rawset(self, _state_name, 0)
+            return nil
+        end
+
+        _g_rawset(self, _state_name, i)
+        return value[i]
+    end
+
+    local _tensor_metatable
+    do
+        _tensor_metatable = {
+            __call = _tensor_iterator,
+
+            __newindex = function(self, key, value)
+                _error("trying to set property ", key, " of ", _g_rawget(self, _type_name), " but it is immutable")
+            end,
+
+            __index = function(self, key)
+                local method = _g_rawget(_tensor_metatable, key)
+                if method ~= nil then return method end
+                _error("trying to access property ", key, " of ", _g_rawget(self, _type_name), ", but this object does not have a property with that name")
+            end,
+
+            __tostring = function(self)
+                return _paste(_g_rawget(self, _type_name), "(", _paste_sep(", ", _unpack(_g_rawget(self, _value_name))), ")")
+            end
+        }
+        
+        local _resolve_elementwise_arg = function(index, i, left, first_arg, identities, ...)
+            local arg = _select(index, ...)
+            local values, arg_dimension = _tensor_values(arg)
+            if values == nil then return arg end
+            if arg_dimension == 0 then return values[1] end
+
+            local item = values[i]
+            if item ~= nil then return item end
+
+            local identity = identities and identities[index + 1]
+            if _typeof(identity) == _function_t then
+                return identity(i, left, first_arg)
+            end
+            return identity
+        end
+
+        local _elementwise = function(self, f, identities, ...)
+            local value = _g_rawget(self, _value_name)
+            local dimension = _g_rawget(self, _dimension_name)
+            local old_size = #value
+            local scalar_value = (dimension == 0) and value[1] or nil
+            local n_args = _select("#", ...)
+            local count = old_size
+            local target_dimension = dimension
+
+            for i = 1, n_args do
+                local arg = _select(i, ...)
+                local values, arg_dimension = _tensor_values(arg)
+                if values ~= nil and arg_dimension ~= 0 then
+                    if target_dimension == 0 then
+                        target_dimension = arg_dimension
+                    elseif target_dimension ~= arg_dimension then
+                        _error("tensor dimension mismatch: expected ", target_dimension, ", got ", arg_dimension)
+                    end
+                    local arg_size = #values
+                    if arg_size > count then count = arg_size end
+                end
+            end
+
+            local resolved
+            if n_args > 5 then resolved = {} end
+
+            for i = 1, count do
+                local left = value[i]
+                local a1, a2, a3, a4, a5
+
+                if n_args >= 1 then a1 = _resolve_elementwise_arg(1, i, left, nil, identities, ...) end
+                if n_args >= 2 then a2 = _resolve_elementwise_arg(2, i, left, a1, identities, ...) end
+                if n_args >= 3 then a3 = _resolve_elementwise_arg(3, i, left, a1, identities, ...) end
+                if n_args >= 4 then a4 = _resolve_elementwise_arg(4, i, left, a1, identities, ...) end
+                if n_args >= 5 then a5 = _resolve_elementwise_arg(5, i, left, a1, identities, ...) end
+
+                local x = left
+                if x == nil and dimension == 0 and target_dimension ~= 0 then
+                    x = scalar_value
+                end
+
+                if x == nil then
+                    local identity = identities and identities[1]
+                    if _typeof(identity) == _function_t then
+                        x = identity(i, nil, a1)
+                    else
+                        x = identity
+                    end
+                end
+
+                if n_args == 0 then
+                    value[i] = f(x)
+                elseif n_args == 1 then
+                    value[i] = f(x, a1)
+                elseif n_args == 2 then
+                    value[i] = f(x, a1, a2)
+                elseif n_args == 3 then
+                    value[i] = f(x, a1, a2, a3)
+                elseif n_args == 4 then
+                    value[i] = f(x, a1, a2, a3, a4)
+                elseif n_args == 5 then
+                    value[i] = f(x, a1, a2, a3, a4, a5)
+                else
+                    for j = 1, n_args do resolved[j] = _resolve_elementwise_arg(j, i, left, a1, identities, ...) end
+                    value[i] = f(x, _unpack(resolved, 1, n_args))
+                end
+            end
+
+            _g_rawset(self, _dimension_name, target_dimension)
+            return self
+        end
+
+        local _install = function(name, f, identities)
+            _g_rawset(_tensor_metatable, name, function(self, ...)
+                return _elementwise(self, f, identities, ...)
+            end)
+        end
+
+        _g_rawset(_tensor_metatable, _unpack_name, function(self)
+            return _unpack(_g_rawget(self, _value_name))
+        end)
+
+        _g_rawset(_tensor_metatable, _map_name, function(self, f, ...)
+            _assert(_typeof(f) == _function_t, "Tensor:map expects a function")
+            local value = _g_rawget(self, _value_name)
+            for i = 1, #value do
+                value[i] = f(value[i], ...)
+            end
+            return self
+        end)
+
+        _g_rawset(_tensor_metatable, _collect_name, function(self, f, ...)
+            _assert(_typeof(f) == _function_t, "Tensor:collect expects a function")
+            local value = _g_rawget(self, _value_name)
+            local out = {}
+
+            for i = 1, #value do
+                out[i] = f(value[i], ...)
+            end
+
+            return _tensor_new_values(_g_rawget(self, _dimension_name), out)
+        end)
+
+        _g_rawset(_tensor_metatable, _iterate_name, _tensor_iterator)
+
+        _g_rawset(_tensor_metatable, _filter_name, function(self, f, ...)
+            _assert(_typeof(f) == _function_t, "Tensor:filter expects a function")
+            local value = _g_rawget(self, _value_name)
+            local out = {}
+
+            for i = 1, #value do
+                if f(value[i], ...) then out[#out + 1] = value[i] end
+            end
+
+            return _tensor_new_values(_g_rawget(self, _dimension_name), out)
+        end)
+
+        _g_rawset(_tensor_metatable, _reverse_name, function(self)
+            local value = _g_rawget(self, _value_name)
+            local i, j = 1, #value
+            while i < j do
+                value[i], value[j] = value[j], value[i]
+                i, j = i + 1, j - 1
+            end
+            return self
+        end)
+
+        _g_rawset(_tensor_metatable, _at_name, function(self, index, default)
+            _assert(_is_number(index), "Tensor:at expects a numeric 1-based index")
+            local result = _g_rawget(self, _value_name)[index]
+            if result == nil then return default end
+            return result
+        end)
+
+        _g_rawset(_tensor_metatable, _remove_at_name, function(self, index)
+            _assert(_is_number(index), "Tensor:remove_at expects a numeric 1-based index")
+            return _table.remove(_g_rawget(self, _value_name), index)
+        end)
+
+        _g_rawset(_tensor_metatable, _insert_at_name, function(self, index, ...)
+            _assert(_is_number(index), "Tensor:insert_at expects a numeric 1-based index")
+            local value = _g_rawget(self, _value_name)
+            local n = _select("#", ...)
+            local position = index
+            for i = 1, n do
+                local item = _select(i, ...)
+                local values = _tensor_values(item)
+                if values ~= nil then
+                    for j = 1, #values do
+                        _g_insert(value, position, values[j])
+                        position = position + 1
+                    end
+                else
+                    _g_insert(value, position, item)
+                    position = position + 1
+                end
+            end
+            if _g_rawget(self, _dimension_name) == 0 and #value > 1 then
+                _g_rawset(self, _dimension_name, 1)
+            end
+            return self
+        end)
+
+        local _append_values = function(out, item)
+            local values = _tensor_values(item)
+            if values ~= nil then
+                for i = 1, #values do out[#out + 1] = values[i] end
             else
-                throw(x, to)
-                return nil
+                out[#out + 1] = item
             end
         end
-    end
 
-    local function from_function(to)
-        return function(x)
-            local out = { x() }
-            if _sizeof(out) == 1 then
-                return t[_type(out[1])][to](out[1])
-            else
-                throw(x, to)
-                return nil
+        _g_rawset(_tensor_metatable, _push_back_name, function(self, ...)
+            local value = _g_rawget(self, _value_name)
+            for i = 1, _select("#", ...) do
+                _append_values(value, _select(i, ...))
             end
+            if _g_rawget(self, _dimension_name) == 0 and #value > 1 then
+                _g_rawset(self, _dimension_name, 1)
+            end
+            return self
+        end)
+
+        local _g_insert = table.insert
+        _g_rawset(_tensor_metatable, _push_front_name, function(self, ...)
+            local value = _g_rawget(self, _value_name)
+            for i = _select("#", ...), 1, -1 do
+                local item = _select(i, ...)
+                local values = _tensor_values(item)
+                if values ~= nil then
+                    for j = #values, 1, -1 do _g_insert(value, 1, values[j]) end
+                else
+                    _g_insert(value, 1, item)
+                end
+            end
+            if _g_rawget(self, _dimension_name) == 0 and #value > 1 then
+                _g_rawset(self, _dimension_name, 1)
+            end
+            return self
+        end)
+
+        _g_rawset(_tensor_metatable, _sum_name, function(self)
+            local value = _g_rawget(self, _value_name)
+            local result = 0
+            for i = 1, #value do result = result + value[i] end
+            return result
+        end)
+
+        _g_rawset(_tensor_metatable, _mean_name, function(self)
+            local value = _g_rawget(self, _value_name)
+            local count = #value
+            if count == 0 then return 0 end
+            local result = 0
+            for i = 1, count do result = result + value[i] end
+            return result / count
+        end)
+
+        _g_rawset(_tensor_metatable, _magnitude_name, function(self)
+            local value = _g_rawget(self, _value_name)
+            local result = 0
+            for i = 1, #value do result = result + value[i] * value[i] end
+            return _sqrt(result)
+        end)
+
+        _g_rawset(_tensor_metatable, _normalize_name, function(self)
+            local value = _g_rawget(self, _value_name)
+            local magnitude = _g_rawget(_tensor_metatable, _magnitude_name)(self)
+            if magnitude == 0 then return self end
+            for i = 1, #value do value[i] = value[i] / magnitude end
+            return self
+        end)
+
+        _g_rawset(_tensor_metatable, _distance_name, function(self, other)
+            local value = _g_rawget(self, _value_name)
+            local dimension = _g_rawget(self, _dimension_name)
+            local other_values, other_dimension = _tensor_values(other)
+            local self_is_scalar = dimension == 0
+            local other_is_scalar = other_values == nil or other_dimension == 0
+            local count = #value
+
+            if other_values ~= nil and other_dimension ~= 0 then
+                if dimension ~= 0 and dimension ~= other_dimension then
+                    _error("tensor dimension mismatch: expected ", dimension, ", got ", other_dimension)
+                end
+                if #other_values > count then count = #other_values end
+            end
+
+            local result = 0
+            for i = 1, count do
+                local x
+                if self_is_scalar then x = value[1] else x = value[i] or 0 end
+
+                local y
+                if other_values == nil then
+                    y = other
+                elseif other_is_scalar then
+                    y = other_values[1]
+                else
+                    y = other_values[i] or 0
+                end
+                local d = x - y
+                result = result + d * d
+            end
+            return _sqrt(result)
+        end)
+
+        _install(_add_name, function(x, y) return x + y end, { 0, 0 })
+        _install(_subtract_name, function(x, y) return x - y end, { 0, 0 })
+        _install(_multiply_name, function(x, y) return x * y end, { 1, 1 })
+        _install(_divide_name, function(x, y) return x / y end, { 1, 1 })
+        _install(_modulo_name, function(x, y)
+            if y == nil then return x end
+            return x % y
+        end, { 0, nil })
+        _install(_power_name, function(x, y) return x ^ y end, { 1, 1 })
+        _install(_idiv_name, function(x, y) return _floor(x / y) end, { 1, 1 })
+
+        _install(_max_name, function(x, y) return _max(x, y) end, { -_huge, -_huge })
+        _install(_min_name, function(x, y) return _min(x, y) end, { _huge, _huge })
+
+        local _same_value = function(_, x, first_arg)
+            if first_arg ~= nil then return first_arg end
+            return x
         end
-    end
+        local _same_as_left = function(_, x) return x end
 
-    t[_nil_t][_nil_t] = to_identity_f
-    t[_nil_t][_number_t] = function(x) return 0 end
-    t[_nil_t][_boolean_t] = function(x) return false end
-    t[_nil_t][_string_t] = function(x) return "nil" end
-    t[_nil_t][_table_t] = function(x) return {} end
-    t[_nil_t][_function_t] = function(x) return function() return nil end end
+        _install(_equal_name, function(x, y) return x == y end, { _same_value, _same_as_left })
+        _install(_equal_or_lesser_name, function(x, y) return x <= y end, { _same_value, _same_as_left })
+        _install(_equal_or_greater_name, function(x, y) return x >= y end, { _same_value, _same_as_left })
+        _install(_lesser_than_name, function(x, y) return x < y end, { _same_value, _same_as_left })
+        _install(_greater_than_name, function(x, y) return x > y end, { _same_value, _same_as_left })
 
-    t[_table_t][_table_t] = to_identity_f
-    t[_table_t][_function_t] = to_function_f
-    t[_table_t][_number_t] = from_table(_number_t)
-    t[_table_t][_boolean_t] = from_table(_boolean_t)
-    t[_table_t][_string_t] = from_table(_string_t)
-    t[_table_t][_nil_t] = function(x)
-        if _sizeof(x) == 0 then return nil end
-        throw(x, _nil_t)
-        return nil
-    end
+        _install(_not_equal_name, function(x, y) return x ~= y end, { _same_value, _same_as_left })
+        _install(_not_eqaul_or_lesser_name, function(x, y) return not (x <= y) end, { _same_value, _same_as_left })
+        _install(_not_equal_or_greater_name, function(x, y) return not (x >= y) end, { _same_value, _same_as_left })
+        _install(_not_lesser_than_name, function(x, y) return not (x < y) end, { _same_value, _same_as_left })
+        _install(_not_greater_than_name, function(x, y) return not (x > y) end, { _same_value, _same_as_left })
 
-    t[_function_t][_function_t] = to_identity_f
-    t[_function_t][_table_t] = to_table_f
-    t[_function_t][_number_t] = from_function(_number_t)
-    t[_function_t][_boolean_t] = from_function(_boolean_t)
-    t[_function_t][_string_t] = from_function(_string_t)
-    t[_function_t][_nil_t] = function(x)
-        local out = { x() }
-        if _sizeof(out) == 0 then return nil end
-        throw(x, _nil_t)
-        return nil
-    end
+        _install(is_nan_name, function(x) return x ~= x end)
+        _install(is_inf_name, function(x) return x == _huge end)
+        _install(is_negative_inf_name, function(x) return x == -_huge end)
+        _install(is_even, function(x) return x % 2 == 0 end)
+        _install(is_odd, function(x) return _abs(x % 2) == 1 end)
 
-    t[_string_t][_string_t] = to_identity_f
-    t[_string_t][_table_t] = to_table_f
-    t[_string_t][_function_t] = to_function_f
-    t[_string_t][_boolean_t] = function(x)
-        if x == "true" then
-            return true
-        elseif x == "false" then
-            return false
-        else
-            throw(x, _boolean_t)
-            return nil
-        end
-    end
+        _g_rawset(_tensor_metatable, _dup_name, function(self, count)
+            local value = _g_rawget(self, _value_name)
+            count = count or 1
+            _assert(_is_number(count) and count >= 0 and count == _floor(count), "Tensor:dup expects a non-negative integer")
+            local out = {}
+            for _ = 1, count do
+                for i = 1, #value do out[#out + 1] = value[i] end
+            end
+            local dimension = _g_rawget(self, _dimension_name)
+            if dimension == 0 and count > 1 then dimension = 1 end
+            return _tensor_new_values(dimension, out)
+        end)
 
-    t[_string_t][_number_t] = function(x)
-        local out = tonumber(x)
-        if out == nil then
-            throw(x, _number_t)
-            return nil
-        end
-        return out
-    end
+        _g_rawset(_tensor_metatable, _dim, function(self)
+            return _g_rawget(self, _dimension_name)
+        end)
 
-    t[_string_t][_nil_t] = function(x)
-        if x == "nil" then return nil end
-        throw(x, _nil_t)
-        return nil
-    end
+        _g_rawset(_tensor_metatable, _as_string_name, function(self)
+            return _g_rawget(_tensor_metatable, "__tostring")(self)
+        end)
 
-    t[_number_t][_number_t] = to_identity_f
-    t[_number_t][_table_t] = to_table_f
-    t[_number_t][_function_t] = to_function_f
-    t[_number_t][_boolean_t] = function(x)
-        if x == 1 then
-            return true
-        elseif x == 0 then
-            return false
-        else
-            throw(x, _boolean_t)
-            return nil
-        end
-    end
+        _g_rawset(_tensor_metatable, _as_tensor_name, function(self)
+            return _g_rawget(_tensor_metatable, _dup_name)(self)
+        end)
 
-    t[_number_t][_string_t] = function(x)
-        local out = _to_string(x)
-        if out == nil then
-            throw(x, _string_t)
-            return nil
-        end
-        return out
-    end
+        _install(_reciprocal_name, function(x) return 1 / x end)
+        _install(_sqrt_name, _sqrt)
+        _install(_exp_e_name, _exp)
+        _install(_exp_10_name, function(x) return 10 ^ x end)
+        _install(_log_e_name, _log)
+        _install(_log_10_name, function(x) return _log(x) / _log10 end)
 
-    t[_number_t][_nil_t] = function(x)
-        throw(x, _nil_t)
-        return nil
-    end
+        _install(_cos_name, _cos)
+        _install(_sin_name, _sin)
+        _install(_tan_name, _tan)
+        _install(_tanh_name, _tanh)
 
-    t[_boolean_t][_boolean_t] = to_identity_f
-    t[_boolean_t][_table_t] = to_table_f
-    t[_boolean_t][_function_t] = to_function_f
-    t[_boolean_t][_number_t] = function(x)
-        if x == true then
-            return 1
-        elseif x == false then
+        _install(_half_name, function(x) return x * 0.5 end)
+        _install(_double_name, function(x) return x * 2 end)
+
+        _install(_linlin_name, function(x, in_min, in_max, out_min, out_max, clip)
+            local t = (x - in_min) / (in_max - in_min)
+            if clip == "minmax" then t = _clamp(t, 0, 1)
+            elseif clip == "min" then t = _max(t, 0)
+            elseif clip == "max" then t = _min(t, 1) end
+            return out_min + t * (out_max - out_min)
+        end, { 0, 0, 1, 0, 1, nil })
+
+        _install(_linexp_name, function(x, in_min, in_max, out_min, out_max, clip)
+            local t = (x - in_min) / (in_max - in_min)
+            if clip == "minmax" then t = _clamp(t, 0, 1)
+            elseif clip == "min" then t = _max(t, 0)
+            elseif clip == "max" then t = _min(t, 1) end
+            return out_min * ((out_max / out_min) ^ t)
+        end, { 0, 0, 1, 1, 10, nil })
+
+        _install(_clamp_name, _clamp, { 0, -_huge, _huge })
+        _install(_clip_name, _clamp, { 0, -_huge, _huge })
+
+        _install(_softclip_name, function(x)
+            local a = _abs(x)
+            if a <= 0.5 then return x end
+            return (a - 0.25) / x
+        end)
+
+        _install(_mix_name, function(x, y, amount)
+            amount = amount or 0.5
+            return x + (y - x) * amount
+        end, { 0, function(_, x) return x end, 0 })
+
+        _install(_fract_name, function(x) return x - _floor(x) end)
+        _install(_sign_name, function(x)
+            if x > 0 then return 1 end
+            if x < 0 then return -1 end
             return 0
-        else
-            throw(x, _number_t)
-            return nil
-        end
-    end
-
-    t[_boolean_t][_string_t] = function(x)
-        if x == true then
-            return "true"
-        elseif x == false then
-            return "false"
-        else
-            throw(x, _string_t)
-            return nil
-        end
-    end
-
-    t[_boolean_t][_nil_t] = function(x)
-        throw(x, _nil_t)
-        return nil
-    end
-
-    for a, _ in pairs(_all_types) do
-        for b, _ in pairs(_all_types) do
-            _assert(t[a] ~= nil and t[a][b] ~= nil)
-        end
-    end
-
-    return t
-end)()
-
-local _cast = function(to, x)
-    local f = _convert_functions[_type(x)][to]
-    if f == nil then _error("In _convert: no function for types `", _type(x), "` -> `", to, "`") end
-    return f(x)
-end
-
-local _expand = function(self, other)
-
-end
-
-local _new_proxy = function(...)
-    local self = { _ = { ... } }
-
-    local resolve = function(...)
-        local type, f
-        if _select("#", ...) == 2 then
-            type, f = _select(1, ...), _select(2, ...)
-        elseif _select("#", ...) == 1 then
-            f = _select(1, ...)
-        else
-            _error("In _new_proxy.resolve: incorrect number of arguments `", _select("#", ...))
-        end
-
-        local function proxy_resolve_inner(t)
-            for i, v in pairs(t) do
-                if _is_table(v) then
-                    proxy_resolve_inner(v)
-                else
-                    if type ~= nil and _type(v) ~= type then
-                        v = _cast(type, v)
-                    end
-                    
-                    t[i] = f(v)
-                end
-            end
-        end
-
-        proxy_resolve_inner(self._)
-    end
-
-    self.identity = function()
-        return self._
-    end
-
-    self.print = function()
-        local function print_inner(t, indent)
-            indent = indent or ""
-            local next_indent = indent .. "  "
-
-            if not _is_table(t) then
-                if _is_string(t) then
-                    io.write('"', t, '"')
-                else
-                    io.write(_to_string(t))
-                end
-                return
-            end
-
-            local n = _sizeof(t)
-            local is_array = true
-            for k, _ in pairs(t) do
-                if not _is_number(k)
-                    or k < 1
-                    or k > n
-                    or k ~= math.floor(k)
-                then
-                    is_array = false
-                    break
-                end
-            end
-
-            io.write("{\n")
-            if is_array then
-                for i = 1, n do
-                    io.write(next_indent)
-                    print_inner(t[i], next_indent)
-                    io.write(i < n and ",\n" or "\n")
-                end
-            else
-                local keys = {}
-                for k, _ in pairs(t) do keys[_sizeof(keys) + 1] = k end
-                table.sort(keys, function(a, b)
-                    return _to_string(a) < _to_string(b)
-                end)
-
-                for index, k in ipairs(keys) do
-                    io.write(next_indent)
-                    if _is_string(k) then
-                        io.write(k, " = ")
-                    else
-                        io.write("[", _to_string(k), "] = ")
-                    end
-                    print_inner(t[k], next_indent)
-                    io.write(index < _sizeof(keys) and ",\n" or "\n")
-                end
-            end
-            io.write(indent .. "}")
-        end
-
-        print_inner(self._, "")
-        io.write("\n")
-        io.flush()
-        return self
-    end
-
-    self.add = function(to_add)
-        resolve(_number_t, function(x)
-            return x + to_add
-        end)
-        return self
-    end
-
-    self.subtract = function(to_subtract)
-        resolve(_number_t, function(x)
-            return x - to_subtract
-        end)
-        return self
-    end
-
-    self.multiply = function(to_multiply)
-        resolve(_number_t, function(x)
-            return x * to_multiply
-        end)
-        return self
-    end
-
-    self.divide = function(to_divide)
-        resolve(_number_t, function(x)
-            return x / to_divide
-        end)
-        return self
-    end
-
-    self.pow = function(exponent)
-        resolve(_number_t, function(x)
-            return x ^ exponent
-        end)
-        return self
-    end
-
-    self.sin = function()
-        resolve(_number_t, function(x)
-            return math.sin(x)
-        end)
-    end
-
-    self.cos = function()
-        resolve(_number_t, function(x)
-            return math.cos(x)
-        end)
-    end
-
-    self.tan = function()
-        resolve(_number_t, function(x)
-            return math.tan(x)
-        end)
-    end
-
-    self.tanh = function()
-        resolve(_number_t, function(x)
-            if x > 20 then return 1.0 end
-            if x < -20 then return -1.0 end
-            local e2x = math.exp(2 * x)
-            return (e2x - 1) / (e2x + 1)
-        end)
-    end
-
-    self.log = function()
-        resolve(_number_t, function(x)
-            return math.log(x)
-        end)
-    end
-
-    self.exp = function()
-        resolve(_number_t, function(x)
-            return math.exp(x)
-        end)
-    end
-
-    self.log10 = function()
-        resolve(_number_t, function(x)
-            return math.log(x, 10)
-        end)
-    end
-
-    self.exp10 = function()
-        resolve(_number_t, function(x)
-            return 10 ^ x
-        end)
-    end
-
-    self.sqrt = function()
-        resolve(_number_t, function(x)
-            return math.sqrt(x)
-        end)
-        return self
-    end
-
-    self.square = function(exponent)
-        resolve(_number_t, function(x)
-            return x * x
-        end)
-        return self
-    end
-
-    self.double = function(exponent)
-        resolve(_number_t, function(x)
-            return x * 2
-        end)
-        return self
-    end
-
-    self.half = function(exponent)
-        resolve(_number_t, function(x)
-            return x / 2
-        end)
-        return self
-    end
-
-    self.reciprocal = function()
-        resolve(_number_t, function(x)
-            return 1 / x
-        end)
-        return self
-    end
-
-    self.floor = function(n_digits)
-        n_digits = _cast(_number_t, n_digits)
-        resolve(_number_t, function(x)
-            local factor = 10 ^ (n_digits or 0)
-            return math.floor(x * factor) / factor
         end)
 
-        return self
-    end
-
-    self.ceil = function(n_digits)
-        n_digits = _cast(_number_t, n_digits)
-        resolve(_number_t, function(x)
-            local factor = 10 ^ (n_digits or 0)
-            return math.ceil(x * factor) / factor
-        end)
-
-        return self
-    end
-
-    self.round = function(n_digits)
-        n_digits = _cast(_number_t, n_digits)
-        resolve(_number_t, function(x)
-            local factor = 10 ^ (n_digits or 0)
-            if x >= 0 then
-                return math.floor(x * factor + 0.5) / factor
-            else
-                return math.ceil(x * factor - 0.5) / factor
-            end
-        end)
-
-        return self
-    end
-
-    self.linlin = function(from_lower, from_upper, to_lower, to_upper)
-        from_lower, from_upper, to_lower, to_upper = _cast(_number_t, from_lower),
-            _cast(_number_t, from_lower),
-            _cast(_number_t, from_lower),
-            _cast(_number_t, from_lower)
-
-        resolve(_number_t, function(x)
-            local lo, hi = math.min(from_lower, from_upper), math.max(from_lower, from_upper)
-            if x < lo then
-                x = lo
-            elseif x > hi then
-                x = hi
-            end
-
-            if from_upper == from_lower then
-                return to_lower
-            end
-
-            return (x - from_lower) / (from_upper - from_lower) * (to_upper - to_lower) + to_lower
-        end)
-
-        return self
-    end
-
-    self.mix = function(to_lower, to_upper)
-        to_lower, to_upper = _cast(to_lower, _number_t), _cast(to_upper, _number_t)
-        resolve(_number_t, function(x)
-            return to_lower * (1 - x) + to_upper * x
-        end)
-
-        return self
-    end
-
-    self.smoothstep = function(to_lower, to_upper)
-        to_lower, to_upper = _cast(to_lower, _number_t), _cast(to_upper, _number_t)
-        resolve(_number_t, function(x)
-            if to_lower == to_upper then
-                return x < to_lower and 0.0 or 1.0
-            end
-
-            local t = (x - to_lower) / (to_upper - to_lower)
-            if t < 0 then t = 0 elseif t > 1 then t = 1 end
+        _install(_smoothstep_name, function(x, edge0, edge1)
+            local t = _clamp((x - edge0) / (edge1 - edge0), 0, 1)
             return t * t * (3 - 2 * t)
+        end, { 0, 0, 1 })
+
+        _install(_ceil_name, _ceil)
+        _install(_floor_name, _floor)
+        _install(_round_name, _round)
+        _install(_abs_name, _abs)
+
+        _install(_to_radians_name, function(x)
+            return x * _pi / 180
         end)
 
-        return self
-    end
-
-    self.gaussian = function(mean, stddev)
-        if _is_nil(mean) then mean = 0 end
-        if _is_nil(stddev) then stddev = 1 / 1.959963984540054 end -- ~95% in -1, 1
-        mean, stddev = _cast(_number_t, mean), _cast(_number_t, stddev)
-        resolve(_number_t, function(t)
-            local z = (t - mean) / stddev
-            return math.exp(-0.5 * z * z) / (stddev * math.sqrt(math.tau))
+        _install(_to_degrees_name, function(x)
+            return x * 180 / _pi
         end)
-
-        return self
     end
 
-    local success, bit = pcall(require, "bit")
-    if success then
-        local bit_op = function(op)
-            return function(other)
-                other = _cast(_number_t, other)
-                resolve(_number_t, function(x)
-                    return op(bit.tobit(x), bit.tobit(other))
-                end)
-                return self
-            end
-        end
+    _tensor_new_values = function(dimension, values)
+        local out = _new({
+            [_type_name] = _tensor_t,
+            [_value_name] = values,
+            [_state_name] = 1,
+            [_dimension_name] = dimension
+        })
 
-        self.bit_not = bit_op(function(a) return bit.bnot(a) end)
-        self.bit_and = bit_op(function(a, b) return bit.band(a, b) end)
-        self.bit_or = bit_op(function(a, b) return bit.bor(a, b) end)
-        self.bit_xor = bit_op(function(a, b) return bit.bxor(a, b) end)
-        self.bit_left_shift = bit_op(function(a, b) return bit.lshift(a, b) end)
-        self.bit_right_shift = bit_op(function(a, b) return bit.rshift(a, b) end)
-        self.bit_rotate_left = bit_op(function(a, b) return bit.rol(a, b) end)
-        self.bit_rotate_right = bit_op(function(a, b) return bit.ror(a, b) end)
-        self.bit_byte_swap = bit_op(function(a) return bit.bswap(a) end)
-
-        self.is_even = function()
-            resolve(_number_t, function(x)
-                return bit.band(x, 0x1) == 0
-            end)
-            return self
-        end
-
-        self.is_odd = function()
-            resolve(_number_t, function(x)
-                return bit.band(x, 0x1) == 1
-            end)
-            return self
-        end
-    else
-        self.is_even = function()
-            resolve(_number_t, function(x)
-                return x % 2 == 0
-            end)
-            return self
-        end
-
-        self.is_odd = function()
-            resolve(_number_t, function(x)
-                return x % 2 == 1
-            end)
-            return self
-        end
+        setmetatable(out, _tensor_metatable)
+        return _tensor_install(out)
     end
 
-    self.iterate = function()
-        return ipairs(self._)
+    _tensor_new = function(dimension, ...)
+        return _tensor_new_values(dimension, { ... })
     end
 
-    self.series = function(...)
-        local from, to, step
+    functional.scalar = function(v)
+        return _tensor_new(0, v)
+    end
 
-        if not _is_nil(select(1, ...)) then
-            from = _cast(_number_t, select(1, ...))
-        elseif not _is_nil(self._[1]) then
-            from = _cast(_number_t, self._[1])
+    functional.array = function(...)
+        return _tensor_new(1, ...)
+    end
+
+    functional.matrix = function(...)
+        return _tensor_new(2, ...)
+    end
+
+    functional.tensor = function(n_dimensions, ...)
+        return _tensor_new(n_dimensions, ...)
+    end
+end
+do
+    local _tuple_iterator = function(self)
+        local result = self.values[self.state]
+        if result == nil then
+            self.state = 1
+            return nil
         else
-            _error("In series: argument #1 `from` is nil")
+            self.state = self.state + 1
+            return _marshal(result)
         end
+    end
 
-        if not _is_nil(select(2, ...)) then
-            to = _cast(_number_t, select(2, ...))
-        elseif not _is_nil(self._[2]) then
-            to = _cast(_number_t, self._[2])
+    local _series_iterator = function(self)
+        local from, to, step = _unpack(self.values)
+        local result = from + (self.state - 1) * step
+        if step == 0 or (step > 0 and result >= to) or (step < 0 and result <= to) then
+            self.state = 1
+            return nil
         else
-            _error("In series: argument #2 `to` is nil")
-        end
-
-        if not _is_nil(select(3, ...)) then
-            step = _cast(_number_t, select(3, ...))
-        elseif not _is_nil(self._[3]) then
-            step = _cast(_number_t, self._[3])
-        else
-            if from <= to then
-                step = 1
-            else
-                step = -1
-            end
-        end
-
-        if step == 0 then
-            _error("In series: argument #3 `step` is 0")
-        end
-
-        local out = {}
-        local i = 1
-        for v = from, to, step do
-            out[i] = v
-            i = i + 1
-        end
-
-        self._ = out
-        return self
-    end
-
-    self.apply = function(to_apply, ...)
-        local args = { ... }
-        local function apply_inner(t)
-            for i, v in pairs(t) do
-                if _is_table(v) then
-                    apply_inner(v)
-                else
-                    t[i] = to_apply(v, table.unpack(args))
-                end
-            end
-        end
-
-        apply_inner(self._)
-        return self
-    end
-
-    self.collect = function(to_apply, ...)
-        local args = { ... }
-        local function collect_inner(t)
-            local res = {}
-            for i, v in pairs(t) do
-                if _is_table(v) then
-                    res[i] = collect_inner(v)
-                else
-                    res[i] = to_apply(v, table.unpack(args))
-                end
-            end
-            return res
-        end
-
-        self._ = collect_inner(self._)
-        return self
-    end
-
-    local function cast_all(t, type_t)
-        for k, v in pairs(t) do
-            if _is_table(v) then
-                cast_all(v, type_t)
-            else
-                t[k] = _cast(type_t, v)
-            end
+            self.state = self.state + 1
+            return _marshal(result)
         end
     end
 
-    self.to_nil = function()
-        cast_all(self._, _nil_t)
-        return self
-    end
+    local _abs = math.abs
+    local _series_geom_iterator = function(self)
+        local from, to, mul = _unpack(self.values)
+        local result = from * (mul ^ (self.state - 1))
+        local magnitude, limit = _abs(result), _abs(to)
 
-    self.to_number = function()
-        cast_all(self._, _number_t)
-        return self
-    end
-
-    self.to_boolean = function()
-        cast_all(self._, _boolean_t)
-        return self
-    end
-
-    self.to_string = function()
-        cast_all(self._, _string_t)
-        return self
-    end
-
-    self.to_function = function()
-        cast_all(self._, _function_t)
-        return self
-    end
-
-    self.to_table = function()
-        cast_all(self._, _table_t)
-        return self
-    end
-
-    self.at = function(...)
-        local current = self._
-        for i = 1, _select("#", ...) do
-            local index = _select(i, ...)
-            current = _cast(_table_t, current)[index]
-        end
-        return current
-    end
-
-    self.insert = function(i, element)
-        if element == nil then
-            element = i
-            local function add_inner(t)
-                for k, v in pairs(t) do
-                    if _is_table(v) then
-                        add_inner(v)
-                    end
-                end
-                if _is_table(t) then
-                    table.insert(t, element)
-                elseif _is_string(t) then
-                    t = t .. _to_string(element)
-                end
-            end
-            add_inner(self._)
-        else
-            local index = _cast(_number_t, i)
-            local function add_at_inner(t)
-                for k, v in pairs(t) do
-                    if _is_table(v) then
-                        add_at_inner(v)
-                    end
-                end
-                if _is_table(t) then
-                    table.insert(t, math.floor(index), element)
-                elseif _is_string(t) then
-                    local p1 = string.sub(t, 1, math.floor(index) - 1)
-                    local p2 = string.sub(t, math.floor(index))
-                    t = p1 .. _to_string(element) .. p2
-                end
-            end
-            add_at_inner(self._)
-        end
-        return self
-    end
-
-    self.remove = function(element)
-        local function remove_inner(x)
-            if _is_table(x) then
-                local i = 1
-                while i <= #x do
-                    if x[i] == element then
-                        table.remove(x, i)
-                    else
-                        remove_inner(x[i])
-                        i = i + 1
-                    end
-                end
-                for k, v in pairs(x) do
-                    if not _is_number(k) then
-                        if v == element then
-                            x[k] = nil
-                        else
-                            remove_inner(v)
-                        end
-                    end
-                end
-            elseif _is_string(x) and _is_string(element) then
-                return string.gsub(x, element, "")
-            end
-            return x
-        end
-        self._ = remove_inner(self._)
-        return self
-    end
-
-    self.replace = function(element, to_replace_with)
-        local function replace_inner(x)
-            if _is_table(x) then
-                for k, v in pairs(x) do
-                    if v == element then
-                        x[k] = to_replace_with
-                    else
-                        x[k] = replace_inner(v)
-                    end
-                end
-            elseif _is_string(x) and _is_string(element) then
-                return string.gsub(x, element, _to_string(to_replace_with))
-            elseif x == element then
-                return nil
-            end
-            return x
-        end
-        self._ = replace_inner(self._)
-        return self
-    end
-
-    self.remove_at = function(i)
-        local index = _cast(_number_t, i)
-        local function remove_at_inner(x)
-            if _is_table(x) then
-                if index >= 1 and index <= #x and index == math.floor(index) then
-                    table.remove(x, math.floor(index))
-                end
-                for k, v in pairs(x) do
-                    if _is_table(v) then remove_at_inner(v) end
-                end
-            elseif _is_string(x) then
-                local f = math.floor(index)
-                if f >= 1 and f <= string.len(x) then
-                    return string.sub(x, 1, f - 1) .. string.sub(x, f + 1)
-                end
-            elseif index == 1 then
-                return nil
-            end
-            return x
-        end
-        self._ = remove_at_inner(self._)
-        return self
-    end
-
-    self.replace_at = function(i, to_replace_with)
-        local index = _cast(_number_t, i)
-        local function replace_at_inner(x)
-            if _is_table(x) then
-                local f = math.floor(index)
-                if f >= 1 and f <= #x then
-                    x[f] = to_replace_with
-                end
-                for k, v in pairs(x) do
-                    if _is_table(v) then replace_at_inner(v) end
-                end
-            elseif _is_string(x) then
-                local f = math.floor(index)
-                if f >= 1 and f <= string.len(x) then
-                    return string.sub(x, 1, f - 1) .. _to_string(to_replace_with) .. string.sub(x, f + 1)
-                end
-            elseif index == 1 then
-                return to_replace_with
-            end
-            return x
-        end
-        self._ = replace_at_inner(self._)
-        return self
-    end
-
-    self.size = function()
-        return _sizeof(self._)
-    end
-
-    self.duplicate = function(n)
-        n = _cast(_number_t, n or 2)
-        local count = math.floor(n)
-        if count < 0 then count = 0 end
-
-        local function copy(x)
-            if not _is_table(x) then return x end
-            local out = {}
-            for k, v in pairs(x) do out[k] = copy(v) end
-            return out
+        if (_abs(mul) >= 1 and magnitude > limit) or (_abs(mul) < 1 and magnitude < limit) then
+            return nil
         end
 
-        local function duplicate_inner(x)
-            if _is_table(x) then
-                local n_elem = _sizeof(x)
-                local out = {}
-                for c = 1, count do
-                    for i = 1, n_elem do
-                        out[#out + 1] = copy(x[i])
-                    end
-                end
-                for k, v in pairs(x) do
-                    if not (_is_number(k) and k >= 1 and k <= n_elem and k == math.floor(k)) then
-                        out[k] = copy(v)
-                    end
-                end
-                return out
-            elseif _is_string(x) then
-                return string.rep(x, count)
-            else
-                local out = {}
-                for i = 1, count do
-                    out[i] = x
-                end
-                return out
-            end
-        end
-
-        self._ = duplicate_inner(self._)
-        return self
+        self.state = self.state + 1
+        return result
     end
-
-    self.filter = function(f)
-        local function filter_inner(x)
-            if _is_table(x) then
-                local out = {}
-                local n = _sizeof(x)
-                local is_array = true
-                for k, _ in pairs(x) do
-                    if not _is_number(k) or k < 1 or k > n or k ~= math.floor(k) then
-                        is_array = false
-                        break
-                    end
-                end
-
-                if is_array then
-                    for i = 1, n do
-                        local v = x[i]
-                        local res = _is_table(v) and filter_inner(v) or v
-                        if not _cast(_boolean_t, f(res)) then
-                            table.insert(out, res)
-                        end
-                    end
-                else
-                    for k, v in pairs(x) do
-                        local res = _is_table(v) and filter_inner(v) or v
-                        if not _cast(_boolean_t, f(res)) then
-                            out[k] = res
-                        end
-                    end
-                end
-                return out
-            else
-                if _cast(_boolean_t, f(x)) then
-                    return nil
-                else
-                    return x
-                end
-            end
-        end
-
-        self._ = filter_inner(self._)
-        return self
-    end
-
-    self.drop = function(n)
-        n = math.floor(_cast(_number_t, n or 0))
-        local function drop_inner(x)
-            if _is_table(x) then
-                local n_elem = _sizeof(x)
-                local out = {}
-                if n > 0 then
-                    for i = n + 1, n_elem do
-                        out[#out + 1] = x[i]
-                    end
-                elseif n < 0 then
-                    local keep_count = n_elem + n
-                    for i = 1, math.max(0, keep_count) do
-                        out[#out + 1] = x[i]
-                    end
-                else
-                    out = x
-                end
-                for k, v in pairs(x) do
-                    if not (_is_number(k) and k >= 1 and k <= n_elem and k == math.floor(k)) then
-                        out[k] = v
-                    end
-                end
-                return out
-            elseif _is_string(x) then
-                local len = string.len(x)
-                if n > 0 then
-                    return string.sub(x, math.min(len + 1, n + 1))
-                elseif n < 0 then
-                    return string.sub(x, 1, math.max(0, len + n))
-                else
-                    return x
-                end
-            else
-                return x
-            end
-        end
-
-        self._ = drop_inner(self._)
-        return self
-    end
-
-    self.keep = function(n)
-        n = math.floor(_cast(_number_t, n or 0))
-        local function keep_inner(x)
-            if _is_table(x) then
-                local n_elem = _sizeof(x)
-                local out = {}
-                if n > 0 then
-                    for i = 1, math.min(n, n_elem) do
-                        out[#out + 1] = x[i]
-                    end
-                elseif n < 0 then
-                    local abs_n = math.abs(n)
-                    local start_i = math.max(1, n_elem - abs_n + 1)
-                    for i = start_i, n_elem do
-                        out[#out + 1] = x[i]
-                    end
-                end
-                return out
-            elseif _is_string(x) then
-                local len = string.len(x)
-                if n > 0 then
-                    return string.sub(x, 1, math.min(n, len))
-                elseif n < 0 then
-                    local abs_n = math.abs(n)
-                    return string.sub(x, math.max(1, len - abs_n + 1))
-                else
-                    return ""
-                end
-            else
-                return x
-            end
-        end
-
-        self._ = keep_inner(self._)
-        return self
-    end
-
-    self.sub = function(start_i, end_i)
-        start_i = math.floor(_cast(_number_t, start_i or 1))
-        end_i = math.floor(_cast(_number_t, end_i or 1))
-
-        local function sub_inner(x)
-            if _is_table(x) then
-                local n = _sizeof(x)
-                local lo = math.max(0, math.min(start_i, n))
-                local hi = math.max(0, math.min(end_i, n))
-                if lo > hi then lo, hi = hi, lo end
-                local out = {}
-                for i = lo, hi do
-                    out[#out + 1] = x[i]
-                end
-                return out
-            elseif _is_string(x) then
-                local len = string.len(x)
-                local lo = math.max(0, math.min(start_i, len))
-                local hi = math.max(0, math.min(end_i, len))
-                if lo > hi then lo, hi = hi, lo end
-                return string.sub(x, lo, hi)
-            else
-                return x
-            end
-        end
-
-        self._ = sub_inner(self._)
-        return self
-    end
-
-    local function make_comparison(op_func)
-        return function(other)
-            local function compare_inner(x)
-                if _is_table(x) then
-                    local out = {}
-                    for k, v in pairs(x) do
-                        out[k] = compare_inner(v)
-                    end
-                    return out
-                elseif _is_string(x) and _is_string(other) then
-                    return op_func(x, other)
-                else
-                    local nx = _cast(_number_t, x)
-                    local no = _cast(_number_t, other)
-                    return op_func(nx, no)
-                end
-            end
-            self._ = compare_inner(self._)
-            return self
-        end
-    end
-
-    self.less_than = make_comparison(function(a, b) return a < b end)
-    self.less_than_or_equal = make_comparison(function(a, b) return a <= b end)
-    self.equals = make_comparison(function(a, b) return a == b end)
-    self.greater_than_or_equal = make_comparison(function(a, b) return a >= b end)
-    self.greater_than = make_comparison(function(a, b) return a > b end)
-
-    self.append = function(to_append)
-        local function copy(x)
-            if not _is_table(x) then return x end
-            local out = {}
-            for k, v in pairs(x) do out[k] = copy(v) end
-            return out
-        end
-
-        if _is_table(to_append) then
-            local m = _sizeof(to_append)
-
-            local function append_inner_table(t)
-                for _, v in pairs(t) do
-                    if _is_table(v) then append_inner_table(v) end
-                end
-
-                local n = _sizeof(t)
-                for i = 1, m do
-                    t[n + i] = copy(to_append[i])
-                end
-                for k, v in pairs(to_append) do
-                    local in_array = _is_number(k) and k >= 1 and k <= m and k == math.floor(k)
-                    if not in_array then t[k] = copy(v) end
-                end
-            end
-
-            append_inner_table(self._)
-        else
-            local suffix = _cast(_string_t, to_append)
-            local function append_inner_string(t)
-                for i, v in pairs(t) do
-                    if _is_table(v) then
-                        append_inner_string(v)
-                    else
-                        t[i] = _cast(_string_t, v) .. suffix
-                    end
-                end
-            end
-
-            append_inner_string(self._)
-        end
-
-        return self
-    end
-
-    self.reverse = function()
-        local function reverse_inner(x)
-            if _is_string(x) then
-                local to_concat = {}
-                for i = string.len(x), 1, -1 do
-                    to_concat[#to_concat + 1] = string.sub(x, i, i)
-                end
-                return table.concat(to_concat)
-            elseif _is_table(x) then
-                local n = _sizeof(x)
-                local out = {}
-                for k, v in pairs(x) do
-                    if _is_number(k)
-                        and k >= 1
-                        and k <= n
-                        and k == math.floor(k)
-                    then
-                        out[n - k + 1] = reverse_inner(v)
-                    else
-                        out[k] = reverse_inner(v)
-                    end
-                end
-                return out
-            else
-                return x
-            end
-        end
-
-        self._ = reverse_inner(self._)
-        return self
-    end
-
-    self.interlace = function(other)
-        local other_value = _is_table(other) and other or (other._ and other._ or { other })
-        if other._ then other_value = other._ end
-
-        local function interlace_inner(x)
-            if _is_table(x) then
-                local out = {}
-                local max_len = math.max(#x, #other_value)
-                local index = 1
-                for i = 1, max_len do
-                    if i <= #x then
-                        out[index] = interlace_inner(x[i])
-                        index = index + 1
-                    end
-
-                    if i <= #other_value then
-                        out[index] = other_value[i]
-                        index = index + 1
-                    end
-                end
-                return out
-            elseif _is_string(x) then
-                local other_str = _cast(_string_t, other_value[1] or "")
-                local out = {}
-                local max_len = math.max(string.len(x), string.len(other_str))
-                for i = 1, max_len do
-                    if i <= string.len(x) then
-                        table.insert(out, string.sub(x, i, i))
-                    end
-                    if i <= string.len(other_str) then
-                        table.insert(out, string.sub(other_str, i, i))
-                    end
-                end
-                return table.concat(out)
-            else
-                local t = { x }
-                local out = {}
-                local max_len = math.max(1, #other_value)
-                local index = 1
-                for i = 1, max_len do
-                    if i <= 1 then
-                        out[index] = t[1]
-                        index = index + 1
-                    end
-
-                    if i <= #other_value then
-                        out[index] = other_value[i]
-                        index = index + 1
-                    end
-                end
-                return out
-            end
-        end
-
-        self._ = interlace_inner(self._)
-        return self
-    end
-
-    return self
 end
 
-_G.new = function(...)
-    return _new_proxy(...)
-end
+--- @module Functional
+return functional

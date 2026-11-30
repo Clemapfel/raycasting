@@ -61,12 +61,6 @@ local shared_sound_ids = require "menu.menu_sound_ids"
 local _dive_sweep_sound_id = "menu.dive_sweep"
 local _dive_hold_sound_id = "menu.dive_hold"
 
-DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
-    if which == rt.KeyboardKey.L then
-        _title_shader_no_sdf:recompile()
-        _title_shader_sdf:recompile()
-    end
-end)
 
 -- @brief
 function mn.MenuScene:instantiate(state)

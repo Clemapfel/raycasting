@@ -23,6 +23,16 @@ DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
             println(pf:report())
             pf:set_is_recording(false)
         end
+    elseif which == rt.KeyboardKey.L then
+        if not bd.exists("recordings") then
+            bd.create_directory("recordings")
+        end
+
+        if rt.SceneManager:get_is_screen_recording_active() == false then
+            rt.SceneManager:start_screen_recording("recordings/" .. string.unique_timestamp())
+        else
+            rt.SceneManager:stop_screen_recording()
+        end
     end
 end)
 
