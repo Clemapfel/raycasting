@@ -9,7 +9,7 @@ rt.settings.overworld.bubble_field = {
     dt = 0.05,
     damping = 0.99,
     magnitude = 20, -- px
-    deactivation_threshold = 1, -- px
+    deactivation_threshold = 0.1, -- px
 
     -- contour
     segment_length = 7,
@@ -18,7 +18,9 @@ rt.settings.overworld.bubble_field = {
 
     -- base draw
     opacity = 0.4,
-    hue_offset = 0.1
+    hue_offset = 0.1,
+
+    exit_bounce_strength = 0.25 -- fraction
 }
 
 --- @class ow.BubbleField
@@ -75,20 +77,31 @@ function ow.BubbleField:instantiate(object, stage, scene)
         local player = self._scene:get_player()
         if player:get_is_bubble() == (not start_b) then
             player:request_is_bubble(self, start_b)
-
-            local x, y = player:get_position()
-            local vx, vy = player:get_velocity()
-            self:_excite_wave(x, y, vx, vy, -1, false) -- inward
         end
+
+        local x, y = player:get_position()
+        local vx, vy = player:get_velocity()
+        self:_excite_wave(x, y, vx, vy, -1, false) -- inward
     end
 
     self._collision_end = function(self)
         local player = scene:get_player()
         if player:get_is_bubble() == (not end_b) then
             player:request_is_bubble(self, end_b)
-            local x, y = player:get_position()
-            local vx, vy = player:get_velocity()
-            self:_excite_wave(x, y, vx, vy, 1, true) -- outwards
+        end
+
+        local x, y = player:get_position()
+        local vx, vy = player:get_velocity()
+        self:_excite_wave(x, y, vx, vy, 1, true) -- outwards
+
+        local dx, dy = player:get_gravity_direction()
+
+        if not player:get_is_bubble() then
+            -- compensate for gravity when leaving so the player doesn't get stuck at 0 velocity on the boundary
+            vx, vy = math.normalize(vx, vy)
+            local alignment = math.max(0, math.dot(vx, vy, dx, dy))
+            local mag = -rt.settings.overworld.bubble_field.exit_bounce_strength * alignment
+            player:bounce(mag * dx, mag * dy)
         end
     end
 
@@ -175,7 +188,7 @@ function ow.BubbleField:instantiate(object, stage, scene)
         rt.GraphicsBufferUsage.STATIC
     )
     self._shape_mesh:set_vertex_map(
-        rt.DelaunayTriangulation(contour, contour):get_triangle_vertex_map()
+        rt.DelaunayTriangulation(self._contour, self._contour):get_triangle_vertex_map()
     )
 
     free(self._data_mesh)
@@ -198,9 +211,8 @@ function ow.BubbleField:instantiate(object, stage, scene)
         next = table.rep(0, self._n_points)
     }
 
-    self._is_active = true
     self:update(0) -- initialize contour
-    self._is_active = false
+    self._is_active = self._body:test_point(self._scene:get_player():get_position())
 end
 
 --- @brief
@@ -331,9 +343,7 @@ function ow.BubbleField:draw()
     _base_shader:send("hue", hue)
     _base_shader:send("hue_offset", rt.settings.overworld.bubble_field.hue_offset)
     _base_shader:send("lch_texture", _lch_texture)
-
-    love.graphics.draw(self._shape_mesh:get_native())
-
+    self._shape_mesh:draw()
     _base_shader:unbind()
 
     love.graphics.setColor(1, 1, 1, 1)
