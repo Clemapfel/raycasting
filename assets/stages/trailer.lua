@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1451,
+  nextobjectid = 1485,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -435,8 +435,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 4768,
-          y = 1104,
+          x = 4944,
+          y = 224,
           width = 0,
           height = 0,
           rotation = 0,
@@ -806,6 +806,110 @@ return {
             { x = 16, y = -128 },
             { x = -32, y = -80 },
             { x = 16, y = 80 }
+          },
+          properties = {}
+        },
+        {
+          id = 1454,
+          name = "",
+          type = "Wall",
+          shape = "capsule",
+          x = 4784,
+          y = 96,
+          width = 320,
+          height = 240,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["pattern"] = "triangles"
+          }
+        },
+        {
+          id = 1471,
+          name = "DoubleJump",
+          type = "DoubleJumpTether",
+          shape = "point",
+          x = 4848,
+          y = 176,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1481,
+          name = "",
+          type = "BubbleField",
+          shape = "polygon",
+          x = 4880,
+          y = 352,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = false,
+          polygon = {
+            { x = -192, y = 0 },
+            { x = -192, y = -272 },
+            { x = 320, y = -272 },
+            { x = 320, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1482,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 4992,
+          y = 0,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 32 },
+            { x = 96, y = 32 },
+            { x = 96, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1483,
+          name = "DoubleJump",
+          type = "DoubleJumpTether",
+          shape = "point",
+          x = 5040,
+          y = 176,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1484,
+          name = "",
+          type = "CameraFit",
+          shape = "polygon",
+          x = 4624,
+          y = -160,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = -64 },
+            { x = 0, y = 624 },
+            { x = 672, y = 624 },
+            { x = 672, y = -64 }
           },
           properties = {}
         }

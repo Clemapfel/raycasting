@@ -406,6 +406,47 @@ do -- softbody_update
     local clamp = math.clamp
     local mix = math.mix
 
+    -- Shared particle integration kernels. These are pure functions: all
+    -- particle state is passed in and returned explicitly, so callers may
+    -- store particles in different packed layouts.
+    rt.SoftBody._pre_solve = function(
+        position_x, position_y,
+        velocity_x, velocity_y,
+        inverse_mass,
+        acceleration_x, acceleration_y,
+        damping, delta
+    )
+        local previous_x, previous_y = position_x, position_y
+
+        if inverse_mass > 0 then
+            velocity_x = velocity_x * damping + acceleration_x * delta
+            velocity_y = velocity_y * damping + acceleration_y * delta
+            position_x = position_x + velocity_x * delta
+            position_y = position_y + velocity_y * delta
+        else
+            velocity_x, velocity_y = 0, 0
+        end
+
+        return
+        position_x, position_y,
+        velocity_x, velocity_y,
+        previous_x, previous_y
+    end
+
+    rt.SoftBody._post_solve = function(
+        position_x, position_y,
+        previous_x, previous_y,
+        delta
+    )
+        if delta <= 0 then
+            return 0, 0
+        end
+
+        return
+        (position_x - previous_x) / delta,
+        (position_y - previous_y) / delta
+    end
+
     -- Each constraint kernel reads one particle (and, where required, its
     -- neighbourhood) and returns that particle's correction. The update loop
     -- owns all writes and shared-lambda updates.
@@ -712,9 +753,9 @@ do -- softbody_update
         local delta_lambda_y = -(constraint_y + alpha * lambda_y_before) / denominator
 
         return inverse_mass * delta_lambda_x,
-            inverse_mass * delta_lambda_y,
-            lambda_x_before + delta_lambda_x,
-            lambda_y_before + delta_lambda_y
+        inverse_mass * delta_lambda_y,
+        lambda_x_before + delta_lambda_x,
+        lambda_y_before + delta_lambda_y
     end
 
     rt.SoftBody._enforce_anchor = function(inverse_mass, weight, delta_lambda_x, delta_lambda_y)
@@ -726,6 +767,8 @@ do -- softbody_update
         inverse_mass * weight * delta_lambda_y
     end
 
+    local _pre_solve = rt.SoftBody._pre_solve
+    local _post_solve = rt.SoftBody._post_solve
     local _enforce_polygon_collision = rt.SoftBody._enforce_polygon_collision
     local _enforce_exact_distance = rt.SoftBody._enforce_exact_distance
     local _enforce_bending = rt.SoftBody._enforce_bending
@@ -931,27 +974,24 @@ do -- softbody_update
                 -- integrate
                 for particle_i = 1, n_particles do
                     local i = _particle_i_to_data_offset(particle_i)
-                    local position_x = data[i + _x_offset]
-                    local position_y = data[i + _y_offset]
-                    local inverse_mass = data[i + _inverse_mass_offset]
-                    local acceleration_x = gravity_x + force_acceleration_x
-                    local acceleration_y = gravity_y + force_acceleration_y
+                    local new_x, new_y, new_velocity_x, new_velocity_y, previous_x, previous_y = _pre_solve(
+                        data[i + _x_offset],
+                        data[i + _y_offset],
+                        data[i + _velocity_x_offset],
+                        data[i + _velocity_y_offset],
+                        data[i + _inverse_mass_offset],
+                        gravity_x + force_acceleration_x,
+                        gravity_y + force_acceleration_y,
+                        damping,
+                        sub_delta
+                    )
 
-                    local velocity_x, velocity_y = 0, 0
-                    local new_position_x, new_position_y = position_x, position_y
-                    if inverse_mass > 0 then
-                        velocity_x = data[i + _velocity_x_offset] * damping + acceleration_x * sub_delta
-                        velocity_y = data[i + _velocity_y_offset] * damping + acceleration_y * sub_delta
-                        new_position_x = position_x + velocity_x * sub_delta
-                        new_position_y = position_y + velocity_y * sub_delta
-                    end
-
-                    data[i + _x_offset] = new_position_x
-                    data[i + _y_offset] = new_position_y
-                    data[i + _velocity_x_offset] = velocity_x
-                    data[i + _velocity_y_offset] = velocity_y
-                    data[i + _previous_x_offset] = position_x
-                    data[i + _previous_y_offset] = position_y
+                    data[i + _x_offset] = new_x
+                    data[i + _y_offset] = new_y
+                    data[i + _velocity_x_offset] = new_velocity_x
+                    data[i + _velocity_y_offset] = new_velocity_y
+                    data[i + _previous_x_offset] = previous_x
+                    data[i + _previous_y_offset] = previous_y
 
                     data[i + _distance_lambda_offset] = 0
                     data[i + _bending_lambda_offset] = 0
@@ -1318,8 +1358,15 @@ do -- softbody_update
 
                 for particle_i = 1, n_particles do
                     local i = _particle_i_to_data_offset(particle_i)
-                    data[i + _velocity_x_offset] = (data[i + _x_offset] - data[i + _previous_x_offset]) / sub_delta
-                    data[i + _velocity_y_offset] = (data[i + _y_offset] - data[i + _previous_y_offset]) / sub_delta
+                    local velocity_x, velocity_y = _post_solve(
+                        data[i + _x_offset],
+                        data[i + _y_offset],
+                        data[i + _previous_x_offset],
+                        data[i + _previous_y_offset],
+                        sub_delta
+                    )
+                    data[i + _velocity_x_offset] = velocity_x
+                    data[i + _velocity_y_offset] = velocity_y
                 end
             end -- n_sub_steps
         end -- timestep
