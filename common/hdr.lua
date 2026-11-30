@@ -2,7 +2,8 @@ require "common.texture_format"
 require "common.internal_resolution"
 
 rt.settings.hdr = {
-    texture_format = rt.TextureFormat.RG11B10F
+    texture_format = rt.TextureFormat.RG11B10F,
+    texture_format_alpha = rt.TextureFormat.RGBA16F
 }
 
 --- @class rt.HDR
@@ -12,6 +13,7 @@ local _shader = rt.Shader("common/hdr_tonemap.glsl")
 
 --- @brief
 function rt.HDR:instantiate(...)
+    self._has_alpha = false
     self:reinitialize(...)
 end
 
@@ -30,15 +32,21 @@ end
 function rt.HDR:reinitialize(width, height)
     meta.typecheck(width, mt.Number, height, mt.Number)
 
+    local format = ternary(self._has_alpha,
+        rt.settings.hdr.texture_format_alpha,
+        rt.settings.hdr.texture_format
+    )
+
     if self._texture == nil
         or self._texture:get_width() ~= width
         or self._texture:get_height() ~= height
+        or self._texture:get_format() ~= format
         or self._texture:get_msaa() ~= rt.GameState:get_msaa()
     then
         free(self._texture)
         self._texture = rt.RenderTexture(width, height, {
             msaa = rt.GameState:get_msaa(),
-            format = rt.settings.hdr.texture_format,
+            format = format,
             has_stencil = true,
             has_depth = true
         })
@@ -119,4 +127,18 @@ end
 --- @brief
 function rt.HDR:get_size()
     return self._texture:get_size()
+end
+
+--- @brief
+function rt.HDR:set_has_alpha(b)
+    meta.typecheck(b, mt.Boolean)
+    if b ~= self._has_alpha then
+        self._has_alpha = b
+        self:reinitialize(self._texture:get_size())
+    end
+end
+
+--- @brief
+function rt.HDR:get_has_alpha()
+    return self._has_alpha
 end

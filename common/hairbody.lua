@@ -24,7 +24,7 @@ rt.settings.hairbody = {
         angular_momentum_compliance = 1e-7,
         enforce_angular_momentum = true,
 
-        anchor_compliance = math.eps,
+        anchor_compliance = 0,
         enforce_anchor = true,
 
         density = 1

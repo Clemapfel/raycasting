@@ -39,5 +39,5 @@ vec3 tonemap(vec3 rgb) {
 
 vec4 effect(vec4 vertex_color, sampler2D image, vec2 texture_coordinates, vec2 fragment_position) {
     vec4 hdr = texture(image, texture_coordinates);
-    return vec4(tonemap(hdr.rgb), 1.0);
+    return vec4(tonemap(hdr.rgb), hdr.a);
 }

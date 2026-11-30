@@ -413,7 +413,6 @@ function ow.OverworldScene:instantiate(state)
                 rt.settings.overworld_scene.scale_override_max,
                 v
             ))
-            dbg(v)
         end)
 
 

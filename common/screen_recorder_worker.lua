@@ -13,9 +13,9 @@ local USE_FFMPEG_PIPE = true and ffi_available
 local LOG_LEVEL = "error"
 
 -- ffmpeg config
-local VIDEO_FILTER = '"format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1"'
+local VIDEO_FILTER = '"format=rgba,scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,setsar=1"'
 local COLOR_FLAGS = table.concat({
-    "-pix_fmt yuv420p",
+    "-pix_fmt yuva420p",
     "-colorspace bt709",
     "-color_primaries bt709",
     "-color_trc bt709",
@@ -63,7 +63,6 @@ end
 
 local function run_ffmpeg(command, output_path)
     command = command .. " 2>&1 && echo __EXIT__0 || echo __EXIT__1"
-    if _is_windows then command = '"' .. command .. '"' end
 
     local success, process = pcall(io.popen, command, "r")
     if not success or process == nil then
@@ -74,6 +73,7 @@ local function run_ffmpeg(command, output_path)
     process:close()
 
     local log, status = string.match(output, "^(.*)__EXIT__(%d)%s*$")
+
     if status == "0" then
         return true, output_path
     end
@@ -81,7 +81,11 @@ local function run_ffmpeg(command, output_path)
     log = string.match(log or output, "^%s*(.-)%s*$")
     if log == "" then log = "(no output)" end
 
-    return false, string.format("ffmpeg failed to write `%s`:\n%s", output_path, log)
+    return false, string.format(
+        "ffmpeg failed to write `%s`:\n%s",
+        output_path,
+        log
+    )
 end
 
 if ffi ~= nil then
@@ -122,9 +126,12 @@ local open_ffmpeg_pipe = function(path, width, height, fps)
         "-i -", -- read from stdin
         "-an", -- no audio stream
         "-vf", VIDEO_FILTER,
-        "-c:v libx264", -- encode video as H.264
-        "-preset veryfast", -- keep up in real time
+        "-c:v libvpx-vp9", -- encode video as VP9 with alpha
+        "-deadline realtime", -- keep up in real time
+        "-cpu-used 8", -- fastest libvpx mode
         "-crf 20", -- constant quality
+        "-b:v 0", -- use constant-quality mode
+        "-auto-alt-ref 0", -- required for VP9 alpha
         "-g", tostring(fps * 2), -- keyframe frequency
         COLOR_FLAGS,
         "-flush_packets 1",  -- write immediately
@@ -211,11 +218,11 @@ local write_to_ffmpeg_pipe = function(cdata)
     return true, nil
 end
 
-local matroska_to_mp4 = function(path)
+local matroska_to_webm = function(path)
     local native_path = path
     path = bd.normalize_path(bd.as_system_path(path))
     local input_path = bd.join_path(path, TEMP_NAME .. ".mkv")
-    local output_path = bd.join_path(path, TEMP_NAME .. ".mp4")
+    local output_path = bd.join_path(path, TEMP_NAME .. ".webm")
 
     local command = table.concat({
         "ffmpeg",
@@ -227,11 +234,10 @@ local matroska_to_mp4 = function(path)
         "-i", quote(input_path),
         "-map 0:v:0", -- take only first video stream, drop others
         "-c:v copy", -- remux without re-encoding
-        "-tag:v avc1",  -- use the 'avc1' H.264 tag for browser
         "-avoid_negative_ts make_zero", -- shift timestamps so the video starts at 0
         "-map_metadata -1", -- strip mkv-specific metadata (encoder tags, etc.)
-        "-movflags +faststart", -- so playback can start before browser loads full file
-        "-f mp4",
+        "-metadata:s:v:0 alpha_mode=1", -- preserve WebM transparency metadata
+        "-f webm",
         quote(output_path)
     }, " ")
 
@@ -244,7 +250,7 @@ local matroska_to_mp4 = function(path)
     return true, nil
 end
 
-local qoi_to_mp4 = function(path, framerate)
+local qoi_to_webm = function(path, framerate)
     path = bd.normalize_path(bd.as_system_path(path))
 
     if STATE.frame_counter == 0 then
@@ -252,7 +258,7 @@ local qoi_to_mp4 = function(path, framerate)
     end
 
     local input_pattern = bd.join_path(path, STATE.frame_pattern .. ".qoi")
-    local output_path = bd.join_path(path, TEMP_NAME .. ".mkv")
+    local output_path = bd.join_path(path, TEMP_NAME .. ".webm")
 
     local command = table.concat({
         "ffmpeg",
@@ -264,26 +270,25 @@ local qoi_to_mp4 = function(path, framerate)
         "-c:v qoi", -- input format: qoi
         "-i", quote(input_pattern),
         "-vf", VIDEO_FILTER,
-        "-c:v libx264", -- encode for web
-        "-preset slow", -- encoding
+        "-c:v libvpx-vp9", -- encode video as VP9 with alpha
+        "-deadline best", -- encoding
         "-crf 20", -- constant quality
-        "-profile:v high",
+        "-b:v 0", -- use constant-quality mode
+        "-auto-alt-ref 0", -- required for VP9 alpha
         COLOR_FLAGS,
         "-r", tostring(framerate),
         "-g", tostring(framerate * 2), -- keyframe frequency
         "-an", -- no audio stream
-        "-tag:v avc1", -- web-friendly 'avc1' H.264 tag
-        "-movflags +faststart",
-        "-f mp4",
+        "-f webm",
         quote(output_path)
     }, " ")
 
     local success, result = run_ffmpeg(command, output_path)
     if not success then
         return false, result
+    else
+        return true, nil
     end
-
-    return true, nil
 end
 
 -- main
@@ -341,6 +346,8 @@ local success, error_maybe = xpcall(function()
             local recording_path = STATE.active_directory
             local video_path = nil
 
+            rt.log("In rt.ScreenRecorder: stopping recording to `", recording_path, "`")
+
             if USE_FFMPEG_PIPE and STATE.ffmpeg_pipe ~= nil then
                 local closed, close_error = close_ffmpeg_pipe()
 
@@ -359,9 +366,9 @@ local success, error_maybe = xpcall(function()
                 local success, error_maybe
 
                 if USE_FFMPEG_PIPE then
-                    success, error_maybe = matroska_to_mp4(recording_path)
+                    success, error_maybe = matroska_to_webm(recording_path)
                 else
-                    success, error_maybe = qoi_to_mp4(
+                    success, error_maybe = qoi_to_webm(
                         recording_path,
                         STATE.framerate
                     )
@@ -388,14 +395,14 @@ local success, error_maybe = xpcall(function()
             end
 
             if STATE.recording_failed ~= true then
-                local from = bd.join_path(recording_path, TEMP_NAME .. ".mp4")
+                local from = bd.join_path(recording_path, TEMP_NAME .. ".webm")
                 local parent = bd.get_parent_directory(recording_path)
 
                 local to
                 if parent ~= nil then
                     to = bd.join_path(
                         parent,
-                        bd.get_file_name(recording_path) .. ".mp4"
+                        bd.get_file_name(recording_path) .. ".webm"
                     )
 
                     local call_success, move_success =
@@ -444,8 +451,6 @@ local success, error_maybe = xpcall(function()
                 end
             end
 
-            rt.log("In rt.ScreenRecorder: stopped recording to `", recording_path, "`")
-
             if STATE.recording_failed ~= true then
                 rt.log("In rt.ScreenRecorder: exported video to `", bd.as_system_path(video_path), "`")
             end
@@ -468,6 +473,10 @@ local success, error_maybe = xpcall(function()
                             STATE.active_directory,
                             string.format(STATE.frame_pattern, message.frame_index) .. "." .. STATE.frame_format
                         ))
+                    end
+
+                    if message.frame_index == 1 then
+                        message.data:encode("png", "recordings/dbg.png")
                     end
                 end)
 

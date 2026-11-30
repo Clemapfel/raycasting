@@ -725,12 +725,22 @@ function rt.SceneManager:start_screen_recording(path)
     self:set_use_fixed_fps(true)
     self:set_use_fixed_timestep(true)
 
+    -- enable hdr alpha
+    if self._hdr ~= nil then
+        self._hdr:set_has_alpha(true)
+    end
+
     self._screen_recording_active = true
     self._screen_recorder:start(path)
 end
 
 --- @brief
 function rt.SceneManager:stop_screen_recording()
+    self:set_use_fixed_fps(false)
+    if self._hdr ~= nil then
+        self._hdr:set_has_alpha(false)
+    end
+
     self._screen_recorder:stop()
 end
 
@@ -942,6 +952,7 @@ love.run = function()
             local step = 1 / state._draw_fixed_fps
             while state._draw_accumulator >= step do
                 state._screen_recorder:bind()
+                love.graphics.clear(true, true, true)
                 draw()
                 drawn = true
                 state._screen_recorder:unbind()

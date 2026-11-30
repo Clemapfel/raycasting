@@ -14,7 +14,6 @@ rt.settings.overworld.bubble = {
     motion_n_path_nodes = 10,
     outline_min_opacity = 0.5,
 
-
     bounce_impulse = 280, -- constant
     inside_bounce_reference_length = 2000, -- cf. _pop
 

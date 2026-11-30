@@ -283,7 +283,7 @@ function aux.TitleBannerScene:draw()
     love.graphics.scale(1 + scale, 1 + scale)
     love.graphics.translate(-0.5 * love.graphics.getWidth(), -0.5 * love.graphics.getHeight())
 
-    love.graphics.clear()
+    love.graphics.clear(0, 0, 0, 0)
     love.graphics.setBlendMode("alpha", "premultiplied")
     for blob in values(self._blobs) do
         love.graphics.setColor(blob.alpha, blob.alpha, blob.alpha, blob.alpha)
@@ -299,7 +299,6 @@ function aux.TitleBannerScene:draw()
     love.graphics.pop()
 
     love.graphics.setBlendMode("alpha", "premultiplied")
-    love.graphics.clear(0, 0, 0, 0) --rt.Palette.GRAY_8:unpack())
 
     if self._blob_shader ~= nil then
         love.graphics.push("all")
