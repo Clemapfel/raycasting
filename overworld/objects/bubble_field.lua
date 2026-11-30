@@ -20,7 +20,7 @@ rt.settings.overworld.bubble_field = {
     opacity = 0.4,
     hue_offset = 0.1,
 
-    exit_bounce_strength = 0.25 -- fraction
+    min_player_exit_velocity = 200
 }
 
 --- @class ow.BubbleField
@@ -86,23 +86,14 @@ function ow.BubbleField:instantiate(object, stage, scene)
 
     self._collision_end = function(self)
         local player = scene:get_player()
+        local vx, vy = player:get_velocity()
+        local x, y = player:get_position()
+
         if player:get_is_bubble() == (not end_b) then
             player:request_is_bubble(self, end_b)
         end
 
-        local x, y = player:get_position()
-        local vx, vy = player:get_velocity()
         self:_excite_wave(x, y, vx, vy, 1, true) -- outwards
-
-        local dx, dy = player:get_gravity_direction()
-
-        if not player:get_is_bubble() then
-            -- compensate for gravity when leaving so the player doesn't get stuck at 0 velocity on the boundary
-            vx, vy = math.normalize(vx, vy)
-            local alignment = math.max(0, math.dot(vx, vy, dx, dy))
-            local mag = -rt.settings.overworld.bubble_field.exit_bounce_strength * alignment
-            player:bounce(mag * dx, mag * dy)
-        end
     end
 
     local settings = rt.settings.overworld.bubble_field
