@@ -13,7 +13,7 @@ rt.settings.hairbody = {
         enforce_orthogonal = true,
 
         bending_compliance = 0,
-        enforce_bending = true,
+        enforce_bending = false,
 
         contour_collision_compliance = 1e-7,
         enforce_contour_collision = false,
@@ -42,9 +42,9 @@ local _distance_previous_data_i_offset = 9
 local _distance_target_offset = 10
 local _distance_lambda_offset = 11
 
-local _angle_previous_data_i_offset = 12
-local _orthogonal_ai_offset = 13
-local _orthogonal_bi_offset = 14
+local _orthogonal_sign_offset = 12
+local _orthogonal_bi_offset = 13
+local _orthogonal_ci_offset = 14
 local _orthogonal_lambda_offset = 15
 
 local _bending_previous_data_i_offset = 16
@@ -93,13 +93,13 @@ function rt.HairBody:instantiate(
     local add = function(
         px, py,
         distance_previous_i,
-        angle_previous_ai, angle_previous_bi,
+        orthogonal_sign, orthogonal_bi, orthogonal_ci,
         bending_previous_i, bending_next_i,
         radius, mass
     )
         meta.typecheck(px, mt.Number, py, mt.Number,
             distance_previous_i, mt.Number,
-            angle_previous_ai, mt.Number, angle_previous_bi, mt.Number,
+            orthogonal_sign, mt.Number, orthogonal_bi, mt.Number, orthogonal_ci, mt.Number,
             bending_previous_i, mt.Number, bending_next_i, mt.Number,
             radius, mt.Number, mass, mt.Number
         )
@@ -121,8 +121,8 @@ function rt.HairBody:instantiate(
             length = 0
         end
 
-        local angle_direction_data_ai = _particle_i_to_data_offset(angle_previous_ai)
-        local angle_direction_data_bi = _particle_i_to_data_offset(angle_previous_ai)
+        local orthgonal_data_bi = _particle_i_to_data_offset(orthogonal_bi)
+        local orthogonal_data_ci = _particle_i_to_data_offset(orthogonal_ci)
         local bending_previous_data_i = _particle_i_to_data_offset(bending_previous_i)
         local bending_next_data_i = _particle_i_to_data_offset(bending_next_i)
 
@@ -141,8 +141,9 @@ function rt.HairBody:instantiate(
         data[base + _distance_target_offset] = length
         data[base + _distance_lambda_offset] = 0
 
-        data[base + _orthogonal_bi_offset] = angle_direction_data_ai
-        data[base + _orthogonal_ai_offset] = angle_direction_data_bi
+        data[base + _orthogonal_sign_offset] = orthogonal_sign
+        data[base + _orthogonal_bi_offset] = orthgonal_data_bi
+        data[base + _orthogonal_ci_offset] = orthogonal_data_ci
         data[base + _orthogonal_lambda_offset] = 0
 
         data[base + _bending_previous_data_i_offset] = bending_previous_data_i
@@ -162,7 +163,7 @@ function rt.HairBody:instantiate(
     local head_i = add(
         cx, cy,
         _noop_index, -- distance
-        _noop_index, _noop_index, -- angle
+        0, _noop_index, _noop_index, -- orthogonal
         _noop_index, _noop_index, -- bending
         1,
         1
@@ -179,7 +180,7 @@ function rt.HairBody:instantiate(
         local outer_head_i = add(
             px, py,
             head_i, -- distance,
-            _noop_index, _noop_index, -- angle,
+           0,  _noop_index, _noop_index, -- orthogonal
             _noop_index, _noop_index, -- bending set later
             head_radius,
             (math.tau * head_radius) / head_n_particles,
@@ -196,7 +197,7 @@ function rt.HairBody:instantiate(
         return previous, current, next
     end
 
-    local get_angle_indices = function(is, ai, bi)
+    local get_orthogonal_indices = function(is, ai, bi)
         return _particle_i_to_data_offset(is[math.wrap(ai, #is)]),
             _particle_i_to_data_offset(is[math.wrap(bi, #is)])
     end
@@ -249,7 +250,7 @@ function rt.HairBody:instantiate(
         local mid_i = add(
             mid_x, mid_y,
             previous_mid_i, -- distance
-            _noop_index, _noop_index, -- angle set later
+            0, _noop_index, _noop_index, -- orthogonal set later
             _noop_index, _noop_index, -- bending set later
             tail_particle_r,
             mass
@@ -260,7 +261,7 @@ function rt.HairBody:instantiate(
             mid_x + tail_tdx * height,
             mid_y + tail_tdy * height,
             mid_i, -- distance
-            _noop_index, _noop_index, -- angle
+            -1, _noop_index, _noop_index, -- orthogonal
             _noop_index, _noop_index, -- bending
             tail_particle_r,
             mass
@@ -271,7 +272,7 @@ function rt.HairBody:instantiate(
             mid_x + tail_bdx * height,
             mid_y + tail_bdy * height,
             mid_i, -- distance
-            _noop_index, _noop_index, -- angle
+            1, _noop_index, _noop_index, -- orthogonal
             _noop_index, _noop_index, -- bending
             tail_particle_r,
             mass
@@ -291,32 +292,28 @@ function rt.HairBody:instantiate(
         data[current + _bending_next_data_i_offset] = next
 
         -- spine has no angle constraint
-        data[current + _orthogonal_ai_offset] = _noop_index
         data[current + _orthogonal_bi_offset] = _noop_index
+        data[current + _orthogonal_ci_offset] = _noop_index
     end
 
     -- ribs orthogonal to last two spine vertices
     do
-        local spine_i = 1
-        for j = 1, #top_indices, 1 do
-            local particle_i = top_indices[j]
-            local ai, bi = get_angle_indices(spine_indices, spine_i, spine_i - 1)
-            local i = _particle_i_to_data_offset(particle_i)
-            data[i + _orthogonal_ai_offset] = ai
-            data[i + _orthogonal_bi_offset] = bi
-            spine_i = spine_i + 1
-        end
+        rt.assert(#top_indices == #bottom_indices)
+        for j = 1, #top_indices do
+            local current_spine = _particle_i_to_data_offset(spine_indices[j + 1])
+            local previous_spine = _particle_i_to_data_offset(spine_indices[j])
 
-        spine_i = 1
-        for j = 1, #bottom_indices, 1 do
-            local particle_i = bottom_indices[j]
-            local ai, bi = get_angle_indices(spine_indices, spine_i, spine_i - 1)
-            local i = _particle_i_to_data_offset(particle_i)
-            data[i + _orthogonal_ai_offset] = bi -- sic, invert so the rib points downwards
-            data[i + _orthogonal_bi_offset] = ai
-            spine_i = spine_i + 1
+            local top = _particle_i_to_data_offset(top_indices[j])
+            data[top + _orthogonal_bi_offset] = current_spine
+            data[top + _orthogonal_ci_offset] = previous_spine
+
+            local bottom = _particle_i_to_data_offset(bottom_indices[j])
+            data[bottom + _orthogonal_bi_offset] = current_spine
+            data[bottom + _orthogonal_ci_offset] = previous_spine
         end
     end
+
+    self._draw_contour_indices = {}
 
     -- outer ribs connected in a loop, right to left through top, then left to right through bottom
     local tail_contour_indices = {}
@@ -332,6 +329,8 @@ function rt.HairBody:instantiate(
         local previous, current, next = get_bending_indices(tail_contour_indices, j)
         data[current + _bending_previous_data_i_offset] = previous
         data[current + _bending_next_data_i_offset] = next
+
+        table.insert(self._draw_contour_indices, current)
     end
 
     self._tail_end_i = particle_i
@@ -525,16 +524,12 @@ do -- update
                 if enforce_orthogonal then
                     for particle_i = 1, n_particles do
                         local ai = _particle_i_to_data_offset(particle_i)
-                        local bi = data[ai + _orthogonal_ai_offset]
-                        local ci = data[ai + _orthogonal_bi_offset]
+                        local bi = data[ai + _orthogonal_bi_offset]
+                        local ci = data[ai + _orthogonal_ci_offset]
                         if bi ~= _noop_index and ci ~= _noop_index then
+                            local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                             local bx, by = data[bi + _x_offset], data[bi + _y_offset]
                             local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
-                            local ax, ay = data[bi + _x_offset], data[bi + _y_offset]
-
-                            local inverse_mass_self = data[ai + _inverse_mass_offset]
-                            local inverse_mass_a = data[bi + _inverse_mass_offset]
-                            local inverse_mass_b = data[ci + _inverse_mass_offset]
 
                             local lambda_before = data[ai + _orthogonal_lambda_offset]
 
@@ -542,24 +537,25 @@ do -- update
                             correction_bx, correction_by,
                             correction_cx, correction_cy,
                             lambda_new = _enforce_orthogonal(
+                                data[ai + _x_offset], data[ai + _y_offset],
                                 data[bi + _x_offset], data[bi + _y_offset],
                                 data[ci + _x_offset], data[ci + _y_offset],
-                                data[ci + _x_offset], data[ci + _y_offset],
+                                data[ai + _inverse_mass_offset],
                                 data[bi + _inverse_mass_offset],
                                 data[ci + _inverse_mass_offset],
-                                data[ci + _inverse_mass_offset],
+                                data[ai + _orthogonal_sign_offset],
                                 orthogonal_alpha,
                                 lambda_before
                             )
 
-                            data[bi + _x_offset] = data[bi + _x_offset] + correction_ax
-                            data[bi + _y_offset] = data[bi + _y_offset] + correction_ay
-                            data[ci + _x_offset] = data[ci + _x_offset] + correction_bx
-                            data[ci + _y_offset] = data[ci + _y_offset] + correction_by
+                            data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
+                            data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+                            data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
+                            data[bi + _y_offset] = data[bi + _y_offset] + correction_by
                             data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
                             data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
 
-                            data[ci + _orthogonal_lambda_offset] = lambda_new
+                            data[ai + _orthogonal_lambda_offset] = lambda_new -- self stores lambda
                         end
                     end
                 end
@@ -677,11 +673,11 @@ end
 function rt.HairBody:get_draw_contour()
     meta.typecheck(self, rt.HairBody)
 
-    local dbg = {}
-    for particle_i = 1, self._n_particles do
-        local i = _particle_i_to_data_offset(particle_i)
-        table.insert(dbg, self._particles[i + _x_offset])
-        table.insert(dbg, self._particles[i + _y_offset])
+    local data = self._particles
+    local result = {}
+    for i = 1, self._draw_contour_indices do
+        table.insert(result, data[i + _x_offset])
+        table.insert(result, data[i + _y_offset])
     end
 
     return rt.Polyline(dbg)
