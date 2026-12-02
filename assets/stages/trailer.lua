@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1485,
+  nextobjectid = 1510,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -435,8 +435,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 4944,
-          y = 224,
+          x = 3232,
+          y = -64,
           width = 0,
           height = 0,
           rotation = 0,
@@ -912,6 +912,379 @@ return {
             { x = 672, y = -64 }
           },
           properties = {}
+        },
+        {
+          id = 1485,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 3584,
+          y = 80,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = -80, y = 0 },
+            { x = -80, y = -144 },
+            { x = -368, y = -144 },
+            { x = -368, y = -128 },
+            { x = -96, y = -128 },
+            { x = -96, y = 16 },
+            { x = 64, y = 16 },
+            { x = 64, y = -48 },
+            { x = 96, y = -48 },
+            { x = 96, y = 16 },
+            { x = 383.655, y = 16 },
+            { x = 384, y = 160 },
+            { x = 480, y = 160 },
+            { x = 480, y = 144 },
+            { x = 400, y = 144 },
+            { x = 400, y = 16 },
+            { x = 400, y = 0 },
+            { x = 112, y = 0 },
+            { x = 112, y = -64 },
+            { x = 48, y = -64 },
+            { x = 48, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1487,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 3584,
+          y = 64,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = -64, y = 0 },
+            { x = 32, y = 0 },
+            { x = 32, y = -64 },
+            { x = 128, y = -64 },
+            { x = 128, y = 0 },
+            { x = 416, y = 0 },
+            { x = 416, y = 144 },
+            { x = 480, y = 144 },
+            { x = 480, y = 128 },
+            { x = 432, y = 128 },
+            { x = 432, y = -16 },
+            { x = 144, y = -16 },
+            { x = 144, y = -80 },
+            { x = 16, y = -80 },
+            { x = 16, y = -16 },
+            { x = -48, y = -16 },
+            { x = -48, y = -160 },
+            { x = -320, y = -160 },
+            { x = -320, y = -144 },
+            { x = -64, y = -144 }
+          },
+          properties = {}
+        },
+        {
+          id = 1488,
+          name = "",
+          type = "BoostField",
+          shape = "polygon",
+          x = 3264,
+          y = -80,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 16 },
+            { x = 240, y = 16 },
+            { x = 240, y = 160 },
+            { x = 368, y = 160 },
+            { x = 368, y = 96 },
+            { x = 384, y = 96 },
+            { x = 384, y = 80 },
+            { x = 352, y = 80 },
+            { x = 352, y = 144 },
+            { x = 343.164, y = 144 },
+            { x = 256, y = 144 },
+            { x = 256, y = 0 }
+          },
+          properties = {
+            ["path"] = { id = 1489 }
+          }
+        },
+        {
+          id = 1493,
+          name = "",
+          type = "BoostField",
+          shape = "polygon",
+          x = 3744,
+          y = 64,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = -64, y = -64 },
+            { x = -64, y = -48 },
+            { x = -48, y = -48 },
+            { x = -48, y = 16 },
+            { x = 240, y = 16 },
+            { x = 240, y = 160 },
+            { x = 320, y = 160 },
+            { x = 320, y = 144 },
+            { x = 256, y = 144 },
+            { x = 256, y = 0 },
+            { x = -32, y = 0 },
+            { x = -32, y = -64 }
+          },
+          properties = {
+            ["path"] = { id = 1494 }
+          }
+        },
+        {
+          id = 1494,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3702.71,
+          y = 73.3692,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1508 }
+          }
+        },
+        {
+          id = 1495,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3992.84,
+          y = 73.1654,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1496 }
+          }
+        },
+        {
+          id = 1496,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3992.52,
+          y = 218.803,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1497 }
+          }
+        },
+        {
+          id = 1497,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 4057.28,
+          y = 218.329,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 0 }
+          }
+        },
+        {
+          id = 1499,
+          name = "",
+          type = "Hitbox",
+          shape = "polygon",
+          x = 3271,
+          y = -220,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 272, y = 0 },
+            { x = 272, y = 144 },
+            { x = 752, y = 144 },
+            { x = 752, y = 288 },
+            { x = 896, y = 288 },
+            { x = 896, y = -224 },
+            { x = 416, y = -224 },
+            { x = 416, y = -96 },
+            { x = 480, y = -96 },
+            { x = 480, y = 64 },
+            { x = 320, y = 64 },
+            { x = 320, y = -96 },
+            { x = 384, y = -96 },
+            { x = 384, y = -224 },
+            { x = -64, y = -224 },
+            { x = -64, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1500,
+          name = "",
+          type = "Hitbox",
+          shape = "polygon",
+          x = 3264,
+          y = -48,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 224, y = 0 },
+            { x = 224, y = 144 },
+            { x = 384, y = 144 },
+            { x = 384, y = 80 },
+            { x = 416, y = 80 },
+            { x = 416, y = 144 },
+            { x = 704, y = 144 },
+            { x = 704, y = 288 },
+            { x = 896, y = 288 },
+            { x = 896, y = 416 },
+            { x = -64, y = 416 },
+            { x = -64, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1501,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 3584,
+          y = -208,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 16 },
+            { x = 0, y = 176 },
+            { x = 160, y = 176 },
+            { x = 160, y = 16 },
+            { x = 96, y = 16 },
+            { x = 96, y = -112 },
+            { x = 80, y = -112 },
+            { x = 80, y = 32 },
+            { x = 144, y = 32 },
+            { x = 144, y = 160 },
+            { x = 16, y = 160 },
+            { x = 16, y = 32 },
+            { x = 80, y = 32 },
+            { x = 80, y = -112 },
+            { x = 64, y = -112 },
+            { x = 64, y = 16 }
+          },
+          properties = {}
+        },
+        {
+          id = 1502,
+          name = "",
+          type = "Fireflies",
+          shape = "point",
+          x = 3664,
+          y = -112,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["count"] = 16
+          }
+        },
+        {
+          id = 1504,
+          name = "",
+          type = "",
+          shape = "point",
+          x = 3584,
+          y = -448,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1505,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 3200,
+          y = -320,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 688 },
+            { x = 960, y = 688 },
+            { x = 960, y = 0 }
+          },
+          properties = {
+            ["pattern"] = "flat"
+          }
+        },
+        {
+          id = 1508,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3702.7,
+          y = 8.24951,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1509 }
+          }
+        },
+        {
+          id = 1509,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3685.4,
+          y = 7.79705,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
         }
       }
     },
@@ -928,7 +1301,102 @@ return {
       parallaxx = 1,
       parallaxy = 1,
       properties = {},
-      objects = {}
+      objects = {
+        {
+          id = 1489,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3271.68,
+          y = -71.4952,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1490 }
+          }
+        },
+        {
+          id = 1490,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3511.98,
+          y = -72.8911,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1491 }
+          }
+        },
+        {
+          id = 1491,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3511.66,
+          y = 72.073,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1492 }
+          }
+        },
+        {
+          id = 1492,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3624.72,
+          y = 72.2723,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1506 }
+          }
+        },
+        {
+          id = 1506,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3623.66,
+          y = 9.58007,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["next"] = { id = 1507 }
+          }
+        },
+        {
+          id = 1507,
+          name = "",
+          type = "BoostFieldPathNode",
+          shape = "point",
+          x = 3640.96,
+          y = 9.31396,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        }
+      }
     },
     {
       type = "tilelayer",

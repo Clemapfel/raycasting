@@ -14,16 +14,16 @@ rt.settings.softbody = {
         enforce_distance = true,
 
         volume_compliance = 0,
-        enforce_volume = true,
+        enforce_volume = false,
 
         contour_collision_compliance = 0,
-        enforce_contour_collision = true,
+        enforce_contour_collision = false,
 
         bending_compliance = 1e-6,
-        enforce_bending = true,
+        enforce_bending = false,
 
         angular_momentum_compliance = 0,
-        enforce_angular_momentum = true,
+        enforce_angular_momentum = false,
 
         linear_momentum_compliance = 0,
         enforce_linear_momentum = false,

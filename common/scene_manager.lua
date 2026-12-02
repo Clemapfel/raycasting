@@ -712,8 +712,9 @@ function rt.SceneManager:get_hdr()
 end
 
 --- @brief
-function rt.SceneManager:start_screen_recording(path)
-    meta.typecheck(path, mt.String)
+function rt.SceneManager:start_screen_recording(path, filename)
+    meta.typecheck(path, mt.String, filename, mt.Optional(mt.String))
+
     if self._screen_recorder:get_is_active() then
         rt.critical("In rt.SceneManager:start_screen_recording: cannot create screen recording at `", path, "`: a recording is already active")
         return
@@ -731,7 +732,7 @@ function rt.SceneManager:start_screen_recording(path)
     end
 
     self._screen_recording_active = true
-    self._screen_recorder:start(path)
+    self._screen_recorder:start(path, filename)
 end
 
 --- @brief

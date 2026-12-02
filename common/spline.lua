@@ -286,5 +286,5 @@ function rt.Spline:discretize(min_t, max_t)
     add_point(0)
     subdivide(min_t, max_t, 0)
 
-    return result
+    return rt.Polyline(result)
 end

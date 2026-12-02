@@ -788,8 +788,6 @@ do -- hairbody_update
         self._reverse_iteration = reverse_iteration
         self._elapsed = min(self._elapsed, timestep)
 
-        -- Interpolate the render line between the previous frame snapshot and
-        -- the current physical positions, as SoftBody does for its draw contour.
         local draw_vertices = self._draw_line:get_vertices()
         local frame_interpolation_alpha = self._elapsed / timestep
         for particle_i = 1, n_particles do

@@ -69,7 +69,7 @@ function ow.Hitbox:instantiate(object, stage, scene)
         self._body:add_tag(b2.Tag.NO_BLOOD)
     end
 
-    self._body:add_tag(b2.Tag.HITBOX, b2.Tag.STENCIL, b2.Tag.USE_LIGHTING)
+    self._body:add_tag(b2.Tag.HITBOX, b2.Tag.BODY_STENCIL, b2.Tag.USE_LIGHTING)
 
     local friction = object:get_number("friction")
 

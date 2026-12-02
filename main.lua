@@ -87,15 +87,6 @@ love.load = function(args)
     --rt.SceneManager:push(mn.MenuScene, false)
 end
 
-DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
-    if which == rt.KeyboardKey.CIRCUMFLEX then
-        rerequire("common.softbody")
-        rerequire("common.hairbody")
-        rerequire("common.player_body")
-        _init()
-    end
-end)
-
 love.update = function(delta)
     if rt.SceneManager ~= nil then
         rt.SceneManager:update(delta)

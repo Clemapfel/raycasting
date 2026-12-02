@@ -1,9 +1,10 @@
 require "overworld.visibility_query"
 
+local f = 1
 rt.settings.overworld.mirror = {
     distance_threshold = math.huge,
-    player_attenuation_radius = 0.25, -- fraction of screen size
-    segment_detection_radius_factor = 3, -- time player radius
+    player_attenuation_radius = f *  0.25, -- fraction of screen size
+    segment_detection_radius_factor = f * 3, -- time player radius
     max_n_mirror_segments = 8
 }
 

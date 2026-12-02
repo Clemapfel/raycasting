@@ -29,7 +29,7 @@ DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
         end
 
         if rt.SceneManager:get_is_screen_recording_active() == false then
-            rt.SceneManager:start_screen_recording("recordings/" .. string.unique_timestamp())
+            rt.SceneManager:start_screen_recording("recordings/" .. string.unique_timestamp(),
         else
             rt.SceneManager:stop_screen_recording()
         end

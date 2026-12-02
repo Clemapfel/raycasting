@@ -43,6 +43,7 @@ for id in range(
         main -> worker
         type : MessageType
         path : String
+        filename : String?
         width : Number
         height : Number
         framerate : Number
@@ -113,18 +114,18 @@ function rt.ScreenRecorder:instantiate()
 end
 
 --- @brief
-function rt.ScreenRecorder:start(path)
+function rt.ScreenRecorder:start(path, filename)
     if self._recording_active == true or self._is_recording == true or self._is_stopping == true then
         rt.error("In rt.ScreenRecorder: recording already active")
         return
     end
 
-    if self:_start_recording(path) ~= true then return end
+    if self:_start_recording(path, filename) ~= true then return end
     self._recording_active = true
 end
 
 --- @brief
-function rt.ScreenRecorder:_start_recording(path)
+function rt.ScreenRecorder:_start_recording(path, filename)
     if self._worker == nil or self._worker_is_shutdown == true or rt.ThreadManager:get_is_shutdown_active() then
         rt.critical("In rt.ScreenRecorder.start: worker is not available")
         return false
@@ -160,6 +161,7 @@ function rt.ScreenRecorder:_start_recording(path)
     self._main_to_worker:push({
         type = MessageType.RECORDING_START,
         path = self._path,
+        filename = filename or string.unique_timestamp(),
         width = width,
         height = height,
         framerate = framerate,
