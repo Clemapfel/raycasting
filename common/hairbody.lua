@@ -59,7 +59,6 @@ local _particle_i_to_data_offset = function(particle_i)
     return (particle_i - 1) * _stride + 1
 end
 
-
 --- @brief
 function rt.HairBody:instantiate(
     x, y,
@@ -83,7 +82,7 @@ function rt.HairBody:instantiate(
     self._gravity_x, self._gravity_y = 0, 0
     self._anchor_x, self._anchor_y = x, y
     self._anchor_lambda_x, self._anchor_lambda_y = 0, 0
-    self._contraction = 0
+    self._contraction = 1
 
     self._reverse_iteration = true
     self._n_particles = head_n_particles + 1 + 3 * tail_n_particles
