@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1510,
+  nextobjectid = 1514,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -435,8 +435,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 3232,
-          y = -64,
+          x = 4762.83,
+          y = 1098.07,
           width = 0,
           height = 0,
           rotation = 0,
@@ -980,6 +980,9 @@ return {
             { x = 16, y = -16 },
             { x = -48, y = -16 },
             { x = -48, y = -160 },
+            { x = -128, y = -160 },
+            { x = -144, y = -176 },
+            { x = -160, y = -160 },
             { x = -320, y = -160 },
             { x = -320, y = -144 },
             { x = -64, y = -144 }
@@ -1076,7 +1079,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
-            ["next"] = { id = 1496 }
+            ["next"] = { id = 1494 }
           }
         },
         {
@@ -1092,7 +1095,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
-            ["next"] = { id = 1497 }
+            ["next"] = { id = 1495 }
           }
         },
         {
@@ -1279,6 +1282,62 @@ return {
           shape = "point",
           x = 3685.4,
           y = 7.79705,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1510,
+          name = "",
+          type = "Goal",
+          shape = "rectangle",
+          x = 4992,
+          y = 1088,
+          width = 96,
+          height = 96,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1511,
+          name = "",
+          type = "Coin",
+          shape = "point",
+          x = 4768.22,
+          y = 1078.96,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1512,
+          name = "",
+          type = "Coin",
+          shape = "point",
+          x = 4795.4,
+          y = 1074.17,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1513,
+          name = "",
+          type = "Coin",
+          shape = "point",
+          x = 4784.21,
+          y = 1090.15,
           width = 0,
           height = 0,
           rotation = 0,

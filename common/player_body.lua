@@ -196,9 +196,8 @@ function rt.PlayerBody:_initialize()
     self._bubble_body_contour = nil
 
     self._hair_body = rt.HairBody(
-        0, 0,
-        rt.settings.player.radius + rt.settings.player_body.hair_body_radius_offset,
-        12
+        0, 0
+        -- TODO
     )
 
     self._hair_body:set_anchor(center_x, center_y)
@@ -274,8 +273,11 @@ function rt.PlayerBody:update(delta)
 
     for body in range(self._core_body, self._hair_body, self._bubble_body) do
         body:set_gravity(gravity_x, gravity_y)
-        body:update(delta)
     end
+
+    --self._core_body:update(delta)
+    --self._bubble_body:update(delta)
+    self._hair_body:update(delta)
 
     self._triangulate_needed = true
 
@@ -307,6 +309,17 @@ end
 --- @brief
 function rt.PlayerBody:set_core_stencil_bodies(t)
     self._core_stencil_bodies = t
+end
+
+--- @brief
+function rt.PlayerBody:set_should_collide(b)
+    self._hair_body:set_should_collide(b)
+end
+
+--- @brief
+function rt.PlayerBody:set_contour_query(query)
+    meta.typecheck(query, ow.VisibilityQuery)
+    self._hair_body:set_contour_query(query)
 end
 
 --- @brief
@@ -376,6 +389,7 @@ end
 
 --- @brief
 function rt.PlayerBody:_triangulate()
+    --[[
     local hair_body_contour = self._hair_body:get_draw_contour()
     self._hair_body_mesh, self._hair_body_mesh_datas, self._hair_body_contour = _triangulate(
         self._hair_body_mesh,
@@ -396,6 +410,7 @@ function rt.PlayerBody:_triangulate()
         self._core_body_mesh_data,
         contour
     )
+    ]]
 end
 
 --- @brief
@@ -407,22 +422,28 @@ function rt.PlayerBody:draw_body()
 
     love.graphics.push("all")
 
+    --[[
     local stencil_value = rt.graphics.get_stencil_value()
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.DRAW)
     for body in values(self._body_stencil_bodies) do
         body:draw(true) -- mask only
     end
-    
+    ]]
+
     self:_apply_transform()
 
+    --[[
     -- bodies
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
-        
+
     rt.Palette.BLACK:bind()
     self._hair_body_mesh:draw()
     self._bubble_body_mesh:draw()
 
     rt.graphics.set_stencil_mode(nil)
+    ]]
+
+    self._hair_body:debug_draw()
 
     love.graphics.pop()
 end
@@ -469,6 +490,7 @@ function rt.PlayerBody:draw_core()
     local hair_alpha = math.cos(angle)
     local bubble_alpha = math.sin(angle)
 
+    --[[
     love.graphics.setColor(r, g, b, hair_alpha)
     _draw_contour(self._hair_body_contour)
 
@@ -489,6 +511,7 @@ function rt.PlayerBody:draw_core()
     self._color:clone():lighten(0.2):bind()
 
     _draw_contour(self._core_body_contour)
+    ]]
 
     rt.graphics.set_stencil_mode(nil)
 

@@ -8,82 +8,96 @@ import Name from "../../../components/name.astro";
 import Link from "../../../components/link.astro";
 import Image from "../../../components/figure.astro";
 import Video from "../../../components/video.astro";
-import barboach from "../../images/barboach.png";
 
-import flow_img from "../../images/barboach.png";
+import video_collectable_goal from "../../videos/collectible_goal.webm"; // swarm of coins to level completion break
+import video_ghost_chase from "../../videos/ghost_chase.webm"; // chasing ghost, beating it by skipping a pltaform
+import video_level_select from "../../videos/level_select.webm"; // level select with collectible swarm
+import video_shadow_cast from "../../videos/shadow_cast.webm"; // lighting demo
+import video_softbody_bubble from "../../videos/softbody_bubble.webm"; // closupe of player after entering bubble field, colliding with deforming polygon
+import video_nebula from "../../videos/nebula.webm"; // fall through nebula
+import video_platform_skip from "../../videos/autoscroller_platform_skip.webm";
+import video_double_jump_chain from "../../videos/double_jump_chain.webm";
 
-## Overview
+# Design
 
-<Name/> is a physics platformer in which you navigate handcrafted levels. While goal of each level is to get to the end, optionally collecting hard-to-reach collectibles, the focus of the game is on speed, fluidity, and joy of movement.
+## Flow
 
-The control scheme is kept elegantly simple, gameplay depth is instead achieved through the nature of complex physics simulation, which allows the player to deform like rubber. There are many gameplay elements that expand the players movement options, without cluttering up control layout.
+The central design ethos of <Name /> is the concept of **flow**. What is flow? Flow is the feeling of going 120 mp/h on the autobahn at 3am, flawlessly weaving through trees on a mountain bike, realizing your brush is moving on it's own while painting, forgetting there is anything else in the universe other than your screen while writing or programming. Over all else, playing <Name /> (well) is intended to **induce such a flow state**.
 
-°video of collecting coins°
+Contributing to this is
 
-## Design
+<Name /> achieves this be avoiding common pitfalls in other platformers. They often **interrupt flow**. For example, a section may force you to slow down to wait on a platform (or - worse - an autoscroller). Sometimes a games section is so precise you'll die over and over. Even with quick respawns, this kills a sense of progress through the level.
+<Name /> consciously avoids all of these examples and any other obstacles towards the flow state. Instead each level is designed to be moved through as smoothly as possible, without interrupting at a speed directly correlated to your mastery over the complex yet elegantly simple movement mechanics.
 
-### Flow Over Precision
-
-<Name/> features no enemies that can kill the player, and does not use insta-kill object (such as spikes), except to avoid softlocks or accelerate respawn time after a failed section. This is in opposition to how many modern platformers [use spikes to arbitrarily increase the precision necessary to complete a section](<https://gameinformer.com/games/super_meat_boy/b/xbox360/archive/2010/12/28/so-you-wanna-be-the-guy-in-super-meat-boy>). Instead, difficulty in <Name/> is **self-regulating**: the hard part is completing a section as fluidly and quickly as possible, not completing the section at all. Players who do not want to or are incapable of achieving this perfection are free to play through the section casually, focusing on collectibles instead. Players who do want that "best possible run" will find a game that is incredibly challenging and rewarding.
-
-<Image img={flow_img} >
-
-    (left) a hard jump designed to be **consistent** with <Name/>s design philosophy
-    (right) a hard jump **inconsistent** with this same philosophy
-
-</Image>
-
-### "Kaizo" Recombination
-
-"Kaizo" (japanese: <Link text="改造" href="https://jisho.org/search/%E6%94%B9%E9%80%A0%20%23kanji" />) is a popular genre of <Link text="romhack" href="https://en.wikipedia.org/wiki/ROM_hacking" />. The name comes from <Link text="&quot;Kaizo Mario&quot; (2007)" href="https://en.wikipedia.org/wiki/Kaizo_Mario_World" />, a romhack of "Super Mario World" (1992) for the SNES. In it, the developer, T. Takemoto, reshuffled mechanics and tiles already present in SMW to create highly unfair levels, mostly as a joke. Over time, the culture of kaizo romhacking maintained the emphasis on high difficulty, but slowly shifted from plainly unfair level design to intentional subversion of design techniques accepted as common and self-evident in mainstream gamedev, both AAA and indie. Another emphasis in kaizo level design is exhaustive recombination of gameplay elements. Two enemies that are never in the same level in stock SMW may interact in interesting ways, and a kaizo romhack may focus an entire level on only this, never before seen interaction. Inspired by the rejection of mainstream "safe" level design and the focus on recombination over quantity of mechanics, <Name/> created a core set of relatively few level elements intended to unlock new mechanics when combined.
-
-import recombination_video from "../../videos/test_web.mp4";
-
-<Video video={recombination_video} >
-
-    Touching the tether provides the player with a double jump, which can be carried indefinitely until touching the ground, even through interactions with other gameplay elements.
-
-    tether double jump into bubble switch into triple air dash node into double jump untether
-
+<Video vide={video_platform_skip}>
+    Many other games would force you to wait for the cycles of the platforms to line up, instead of moving through the section at your own pace.
 </Video>
 
-### Speedrunners First
+A perfect run of a level will have players forget they are holding a controller, the level geometry seizes to feel like obstacles - instead it becomes a series of instruction. Performing these by moving in the game becomes just as second nature as controlling that car at 120 mp/h.
 
-<Name/> aims to cater to people with an affinity for speedrunning. It features a tick-perfect[^1] microsecond-precision timer, automatic segment timers like in <Link text="LiveSplit" href="https://livesplit.org/" />, and a **ghost**, which replays the movement of the current fastest level completion. For the full release, a global leaderboard and a replay sharing system is planned. A single-segment mode that simply plays all levels in sequence with no menus in between makes full game completion convenient. The full game is intended to be completed in around 6h casually, but around ~45mins when speedrunning.
+A novel algorithm is used to measure the player *flow*, an invisible *flow meter* increases or decreases depending on how error-free and quickly the player moves through levels. This flow meter is used for various graphical elements, and affects the grade you get when beating a level, along with - of course - your completion time.
 
-import ghost_video from "../../videos/test_web.mp4";
+## Inspirations
 
-<Video video={ghost_video} >
-    the current best level completion is automatically saved and replayed as a ghost during time-attack gameplay
+<Name /> is inspired by
+
++ **precision platformers**, such as the [new wave of kaizo mario romhacks](https://www.smwcentral.net//?p=section&a=details&id=19541). It discards the crushing difficulty for a more accessible experience, but maintains the focus on extremely tight, precise controls.
++ **momentum-based platformers**, such as [N++](https://store.steampowered.com/app/230270/N_NPLUSPLUS/), and [OlliOlli World](https://store.steampowered.com/app/1190170/OlliOlli_World/). The focus on the player gaining and retaining momentum as a core concept of how to get the best level time in these games and <Name />.
++ **speedrun-first experiences**, such as [Dustforce DX](https://store.steampowered.com/app/65300/Dustforce_DX/). Relying on the internal motivation of players to beat their or others best time as the drive to replay levels.
++ **physics platformers**, such as [Rain World](https://store.steampowered.com/app/312520/Rain_World/). By rejecting frame-by-frame anmimation in favor of physics-based animation, these games achieve extreme fluidity and responsiveness.
+
+While not cleanly fitting in any of these categories, <Name /> tries to find it's niche especially with players who are strongly drivent to do runs of a game until they get the best time possible.
+
+## Elegancy in Simplicity
+
+Instead of having a wide moveset, the player character in <Name /> can only do two things: move and jump. Both movement and jumping make use of analog controls, allowing for an extreme level fine control. Instead of a adding more buttons to the players moveset, <Name /> instead has context-sensitive abilities: double jumping, air dashing, sliding down slopes, magnetizing to walls or ceilings, etc. is all made possible by interacting with objects in the level instead of being mapped to a separate button.
+
+<Video video={video_double_jump_chain}>
+    While tethered, the player gains 1 additional jump mid-air. This can be chained
 </Video>
 
-[^1] A *tick* is the shortest meaningful amount of time in a games physics simulation. Tick-perfect accuracy is independent of devices' frame rate or lag. It is the best possible source of truth for comparing timings of gameplay across different devices.
+## Speedrunning First
 
+A mario-kart inspired **ghost** replays the current best run of a level. Each run is a race, racing against yourself, the developer, or other players' ghosts.
 
-## Technology
+<Video video={video_ghost_chase}>
+    Every run through a level is recorded in the background. If the run reaches a new best time, the ghost is replaced with this recording.
+</Video>
 
-<Name/> does not use any of the common video game engines, instead relying on a bespoke technology stack. This made it, so we could focus on graphical features that are uncommon among the platformer genre, though <Link text="not unheard of" href="https://store.steampowered.com/app/261570/Ori_and_the_Blind_Forest/" />
+To make a full run of the game easier to do, <Name /> will feature a **speedrun mode**, which plays all levels in sequential order. It will minimize the number of loading screens, skip all animations and level selects, and furthermore will keep it's own, **step-accurate[^1] microsecond timer**. It includes automatic splits, and allows you to export ghost replays to share with others.
 
-°video of slug leaving trail°
+[^1] A *step* is the smallest amount of time the physics simulation processes. This is independent of the games framerate, making step-based timing the most accurate timing possible for RTA, because it eliminates bias from the player machine, for example variable framerate or longer/shorter loading screens.
 
-### Lighting
+## Casual Play
 
-While 3D lighting techniques are largely standardized across fields, <Name/> implements a bespoke 2D lighting system that focuses on color and the number of different light sources. It allows for hundreds of individually moving, light-emitting objects to bake the games athmosphere in a neon glow.
+For players less inclined to grind levels for a best time, <Name /> aims to also give a satisfying experience for casually playing through each level once. Levels contain hidden secrets and collectibles for players to find.
 
-°looping gif of double jump tether particles, and segment lights
+<Video video={video_level_select}>
+    Collectibles follow you through the level select. Collect them all to grow your swarm and unlock secrets!
+</Video>
 
-### Procedural Animation
+# Technology
 
-Using <Link text="physics-based animation" href="https://en.wikipedia.org/wiki/Physically_based_animation" /> and techniques from <Link text="algorithmic" href="https://en.wikipedia.org/wiki/Algorithmic_art" /> (non-AI) art, <Name/> leverages modern gaming hardware to create mathematically infinite, never repeating patterns - without strain on the engine that could impact how smooth it feels to play.
+## Lighting
 
-°video of slug falling°
+<Name /> is built on a custom engine which features a bespoke 2d lighting system that is optimized such that it can have a large number of light sources of different colors, all mixing realistically and affecting textures and other objects. As your flow meter increases, the player will start emitting more and more light, casting shadows and causing other light sources to react to you playing well
 
-### Slopes
+<Video video={video_shadow_cast}>
+    A maximum flow, the player gains a colorful trail, changes hue fasters, and starts emitting more and more light.
+</Video>
 
-While not very impressive conceptually, many platformers do not have sloped surface at any kind of angle, eschewing them in favor of <Link text="tile-based" href="https://store.steampowered.com/app/504230/Celeste/" /> physics. In <Name/> you can wall cling to any (mostly vertical) surface, slide down or up slopes , or travel through loops or ceilings.
+## Physics
 
-### Softbody Simulation
+The players body in <Name /> is a fully simulated [soft-body physics](https://en.wikipedia.org/wiki/Soft-body_dynamics) object. This is an advanced type of physics simulation rarely seen in games. It allows the player to dynamically deform and be springer, like a ball of very soft rubber. Great care was taken for the physics simulation to not take control away from the player.
 
-Almost all physics engines simulate **rigid-body** objects, which are objects that cannot deform under stress - such as a stable rod or piece of stone. <Name/> also incorporates **soft-body** objects, which are considerably harder to simulation and render. Examples include cloth, hair, and rubber. <Link text="This technique" href="https://scholar.google.com/scholar?hl=en&as_sdt=0%2C5&q=extended+position+based+dynamics&btnG=" /> makes it so the player body and various gameplay objects in the world can deform and animate smoothly, reacting to other objects as they would in real life. This increases the sense of fluidity, which can be lost in some hand-drawn animation. The game still employs graphics created using traditional techniques, but notably the player body is entirely animated using physics.
+<Video video={video_softbody_bubble}>
+    The player realistically deforms when colliding with polygonal objects, allowing you to squeeze through gaps or bounce of walls.
+</Video>
 
+## Procedural Art
 
+Many textures in the game are **procedural**. This is a way of generating patterns that **does not involve AI or any deep-learning**. Instead it uses complex mathematical functions that generate textures or object which change with time and space during gameplay. These are never-repeating and infinitely big, which allows them to keep up with the high-velocity gameplay.
+
+<Video video={video_nebula}>
+    Positions of particles, the clouds, and the shape of bodies in the background are all fully procedural. No assets are loaded to render this background
+</Video>

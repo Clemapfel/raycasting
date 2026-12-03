@@ -10,47 +10,28 @@ import RainbowLink from "../../../components/rainbow_link.astro";
 import Figure from "../../../components/figure.astro";
 import Video from "../../../components/video.astro";
 
-import TitleScreenVideo from "../../videos/t.webm"
+import video_title_screen from "../../videos/title_screen.webm"; // animated title screen
+import video_run_gameplay from "../../videos/gameplay.webm"; // flow through section, ghost visible
+import video_collectibles from "../../videos/collectible.webm"; // get two collectibles, with swarm behind you
+import video_softbody_showcase from "../../videos/softbody_showcase.webm"; // player softbody + deceleration surface
+import video_lighting_showcase from "../../videos/lighting_showcase.webm"; // lighting, reflection, procedural wall
 
-<Video video={TitleScreenVideo} />
+<Video video={video_title_screen} />
 
-Welcome to the home page of <Name/>, an upcoming 2d indie game.
+Flow through **hand-crafted** levels like a well-simulated fluid in <Name />, an **upcoming indie platformer**.
 
-°video of movement through level°
+<Video video={video_run_gameplay} />
 
-Flow through hand-crafted levels like a well-simulated fluid in a physics platformer built from the ground up to
+Ascend to a **flow state** by mastering the deep movement mechanics. Beat your best time and collect hard-to-reach collectibles to achieve the best level grade. If you ace everything, something important may unlock!
 
+<Video video={video_collectibles} />
 
-After mastering the elegantly simple yet highly technical movement system,
+**Physics-based animations** and movement, along with a **deformable, rubbery player**, open up gameplay options not found in other games while **retaining tight, precise control**.
 
-With a custom dynamic lighting system capable of
+<Video video={video_softbody_showcase} />
 
-°video of reflections and fireflies°
+**Real-time lighting**, **shadows**, **reflections**, and an art style inspired by *mathematical visualization* and ever-changing textures contribute to a unique look not seen in other games.
 
+<Video video={video_lighting_showcase} />
 
-
-
-
-Inspired the polygonal fluidity and time-attack-first nature of games like  <Link text="Dust Force" href="https://store.steampowered.com/app/65300/Dustforce_DX/" /> and <Link test="N++" href="https://store.steampowered.com/app/230270/N_NPLUSPLUS/" />, **<Name/>** aims to provide deep, yet elegantly simple platforming mechanics. High-level gameplay focuses on speed and fluidity of movement over pixel-perfect precision and overwhelming obstacle or enemy placement.
-
-°video of flowing gameplay°
-
-Using state-of-the-art 2D physics simulation, <Name/> allows the player to freely deform like rubber, allowing for mechanics rarely seen in platformers.
-
-°video of deforming and deceleration surface°
-
-Through a **custom lighting system** and textures which are infinitely generated in real time (without the use of AI),
-
-°video of a million fireflies°
-
-Visit the following page through the links above to learn more about the game:
-
-+ <RainbowLink text="About" href="about" applyLocale={true} />: more info about the game, it's design philosophy, and the technology making it possible
-+ <RainbowLink text="FAQ" href="faq"  applyLocale={true} />: frequently asked questions, including the release date and our AI policy
-+ <RainbowLink text="Contact" href="contact" applyLocale={true}  />: how to best keep in touch with us
-+ <RainbowLink text="Posts" href="posts" applyLocale={true} />: news, discussions, and art pieces related to the game or gamedev in general
-
-To **change the language** of this page, use the bar in the **bottom right** of the page.
-
-To **disable animations**, click the `⏸` in the bottom right of the page.
-
+A **free demo** of <Name /> will be released shortly. Follow us on social media to stay updated!
