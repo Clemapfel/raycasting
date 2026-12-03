@@ -354,6 +354,8 @@ function ow.Stage:instantiate(scene, id)
         self._contour_bodies
     )
 
+    self._scene:get_player():set_contour_query(self._shadow_cast._query)
+
     -- create flow graph
     if table.sizeof(self._flow_graph_nodes) < 2 then
         self._flow_graph = nil

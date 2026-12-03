@@ -5,7 +5,6 @@ rt.settings.softbody = {
         damping = 0.999,
         n_sub_steps = 2,
         n_constraint_iterations = 2,
-        timestep = 1 / 60,
 
         static_friction = 0.7,
         kinetic_friction = 0.9,
@@ -72,7 +71,6 @@ local ConfigSchema = meta.Schema({
     enforce_pinch = BooleanMaybe,
 
     damping = NumberMaybe,
-    timestep = NumberMaybe,
     n_sub_steps = IntegerMaybe,
     n_constraint_iterations = IntegerMaybe
 })
@@ -549,75 +547,87 @@ do -- softbody_update
         local length = magnitude(dx, dy)
 
         if length < eps then
-            return 0, 0, lambda_before
+            return 0, 0, 0, 0, lambda_before
         end
 
         local denominator = inverse_mass + neighbor_inverse_mass + alpha
         if denominator < eps then
-            return 0, 0, lambda_before
+            return 0, 0, 0, 0, lambda_before
         end
 
         local constraint = length - target_distance
         local delta_lambda = -(constraint + alpha * lambda_before) / denominator
         local lambda_new = lambda_before + delta_lambda
-        local scale = inverse_mass * delta_lambda / length
 
-        return dx * scale, dy * scale, lambda_new
+        local nx = dx / length
+        local ny = dy / length
+
+        local scale = inverse_mass * delta_lambda
+        local neighbor_scale = neighbor_inverse_mass * delta_lambda
+
+        -- particle gets +n direction, neighbor gets -n direction
+        return
+        nx * scale, ny * scale,                   -- correction for particle
+        -nx * neighbor_scale, -ny * neighbor_scale, -- correction for neighbor
+        lambda_new
     end
 
-    -- Constrain the orientation of a segment relative to a rest direction.
-    -- This removes the free rotational degree of freedom at a pinned chain root.
-    -- The scalar constraint is the signed angle between the current segment and
-    -- the rest direction; its gradient is the derivative of atan2(y, x).
-    rt.SoftBody._enforce_relative_angle = function(
+    rt.SoftBody._enforce_direction = function(
         ax, ay, bx, by,
         inverse_mass_a, inverse_mass_b,
-        rest_direction_x, rest_direction_y,
+        dx, dy,
         alpha, lambda_before
     )
-        local dx, dy = bx - ax, by - ay
-        local length_squared = dx * dx + dy * dy
-        if length_squared < eps * eps then
+        local target_length = magnitude(dx, dy)
+        if target_length < eps then
             return 0, 0, 0, 0, lambda_before
         end
 
-        local cross_value = rest_direction_x * dy - rest_direction_y * dx
-        local dot_value = rest_direction_x * dx + rest_direction_y * dy
+        local tx, ty = dx / target_length, dy / target_length -- unit target direction
+        local ux, uy = bx - ax, by - ay                       -- current a -> b
 
-        -- Portable atan2: LuaJIT exposes math.atan2 while newer Lua versions
-        -- accept two arguments to math.atan, so use the one-argument form.
-        local angle
-        if dot_value > 0 then
-            angle = math.atan(cross_value / dot_value)
-        elseif dot_value < 0 then
-            angle = math.atan(cross_value / dot_value)
-                + (cross_value >= 0 and math.pi or -math.pi)
-        elseif cross_value > 0 then
-            angle = math.pi * 0.5
-        elseif cross_value < 0 then
-            angle = -math.pi * 0.5
+        local constraint
+        local gradient_x, gradient_y -- dC/db, (dC/da is the negative)
+        local gradient_length_squared
+
+        if dot(ux, uy, tx, ty) >= 0 then
+            -- correct half-plane: drive the perpendicular offset of u from the
+            -- target direction to zero, C = cross(u, t).
+            -- dC/du = (ty, -tx), which is unit length
+            constraint = ux * ty - uy * tx
+            gradient_x, gradient_y = ty, -tx
+            gradient_length_squared = 1
         else
-            angle = 0
+            -- wrong half-plane: cross(u, t) = 0 would also be satisfied by the
+            -- anti-parallel solution, so instead use C = |u| - dot(u, t). It is
+            -- >= 0 everywhere and vanishes only when u points along t. Its gradient
+            -- is singular exactly at that solution, hence the switch to the cross
+            -- form above, which is well behaved there.
+            local length = magnitude(ux, uy)
+            if length < eps then
+                return 0, 0, 0, 0, lambda_before
+            end
+
+            constraint = length - dot(ux, uy, tx, ty)
+            gradient_x = ux / length - tx
+            gradient_y = uy / length - ty
+            gradient_length_squared = dot(gradient_x, gradient_y, gradient_x, gradient_y)
         end
 
-        local inverse_length_squared = 1 / length_squared
-        local gradient_x = -dy * inverse_length_squared
-        local gradient_y = dx * inverse_length_squared
-        local gradient_norm_squared = inverse_length_squared
-        local denominator = (inverse_mass_a + inverse_mass_b) * gradient_norm_squared + alpha
+        -- a receives -gradient, b receives +gradient (translation invariance)
+        local denominator = (inverse_mass_a + inverse_mass_b) * gradient_length_squared + alpha
         if denominator < eps then
             return 0, 0, 0, 0, lambda_before
         end
 
-        local delta_lambda = -(angle + alpha * lambda_before) / denominator
-        local correction_ax = -inverse_mass_a * delta_lambda * gradient_x
-        local correction_ay = -inverse_mass_a * delta_lambda * gradient_y
-        local correction_bx = inverse_mass_b * delta_lambda * gradient_x
-        local correction_by = inverse_mass_b * delta_lambda * gradient_y
+        local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+
+        local scale_a = inverse_mass_a * delta_lambda
+        local scale_b = inverse_mass_b * delta_lambda
 
         return
-        correction_ax, correction_ay,
-        correction_bx, correction_by,
+        -gradient_x * scale_a, -gradient_y * scale_a, -- correction for a
+        gradient_x * scale_b, gradient_y * scale_b,   -- correction for b
         lambda_before + delta_lambda
     end
 
@@ -655,12 +665,12 @@ do -- softbody_update
         local delta_lambda = -(constraint + alpha * lambda_before) / denominator
 
         return
-        ax + inverse_mass_a * delta_lambda * wa * nx,
-        ay + inverse_mass_a * delta_lambda * wa * ny,
-        bx + inverse_mass_b * delta_lambda * wb * nx,
-        by + inverse_mass_b * delta_lambda * wb * ny,
-        cx + inverse_mass_c * delta_lambda * wc * nx,
-        cy + inverse_mass_c * delta_lambda * wc * ny,
+        inverse_mass_a * delta_lambda * wa * nx,
+        inverse_mass_a * delta_lambda * wa * ny,
+        inverse_mass_b * delta_lambda * wb * nx,
+        inverse_mass_b * delta_lambda * wb * ny,
+        inverse_mass_c * delta_lambda * wc * nx,
+        inverse_mass_c * delta_lambda * wc * ny,
         lambda_before + delta_lambda
     end
 
@@ -756,6 +766,78 @@ do -- softbody_update
         inverse_mass * delta_lambda_y,
         lambda_x_before + delta_lambda_x,
         lambda_y_before + delta_lambda_y
+    end
+
+    rt.SoftBody._enforce_orthogonal = function(
+        ax, ay, bx, by, cx, cy,
+        inverse_mass_a, inverse_mass_b, inverse_mass_c,
+        sign,
+        alpha, lambda_before
+    )
+        local ux, uy = ax - bx, ay - by  -- b to a
+        local vx, vy = cx - bx, cy - by  -- b to c
+
+        -- sign = +1: c should lie counter-clockwise of a (cross(u, v) > 0)
+        -- sign = -1: c should lie clockwise of a      (cross(u, v) < 0)
+        local side = sign * (ux * vy - uy * vx)
+
+        local constraint
+        local gradient_ax, gradient_ay
+        local gradient_cx, gradient_cy
+
+        if side >= 0 then
+            -- correct half-plane: plain perpendicularity, C = u . v
+            -- dC/da = v, dC/dc = u
+            constraint = dot(ux, uy, vx, vy)
+            gradient_ax, gradient_ay = vx, vy
+            gradient_cx, gradient_cy = ux, uy
+        else
+            -- wrong half-plane: u . v = 0 would converge to the mirrored solution,
+            -- so instead drive C = sign * cross(u, v) - |u||v| to zero. This is
+            -- <= 0 everywhere and only vanishes at the sign-selected right angle,
+            -- where its gradient is singular, hence the switch to u . v above.
+            local length_u = magnitude(ux, uy)
+            local length_v = magnitude(vx, vy)
+            if length_u < eps or length_v < eps then
+                return 0, 0, 0, 0, 0, 0, lambda_before
+            end
+
+            constraint = side - length_u * length_v
+
+            -- d cross(u, v) / du = ( vy, -vx ),  d cross(u, v) / dv = ( -uy, ux )
+            -- d |u||v| / du = |v| u / |u|,       d |u||v| / dv = |u| v / |v|
+            local v_over_u = length_v / length_u
+            local u_over_v = length_u / length_v
+            gradient_ax = sign * vy - v_over_u * ux
+            gradient_ay = -sign * vx - v_over_u * uy
+            gradient_cx = -sign * uy - u_over_v * vx
+            gradient_cy = sign * ux - u_over_v * vy
+        end
+
+        -- translation invariance: gradients sum to zero
+        local gradient_bx = -(gradient_ax + gradient_cx)
+        local gradient_by = -(gradient_ay + gradient_cy)
+
+        local weight_sum =
+        inverse_mass_a * dot(gradient_ax, gradient_ay, gradient_ax, gradient_ay)
+            + inverse_mass_b * dot(gradient_bx, gradient_by, gradient_bx, gradient_by)
+            + inverse_mass_c * dot(gradient_cx, gradient_cy, gradient_cx, gradient_cy)
+
+        local denominator = weight_sum + alpha
+        if denominator < eps then
+            return 0, 0, 0, 0, 0, 0, lambda_before
+        end
+
+        local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+
+        return
+        inverse_mass_a * delta_lambda * gradient_ax,
+        inverse_mass_a * delta_lambda * gradient_ay,
+        inverse_mass_b * delta_lambda * gradient_bx,
+        inverse_mass_b * delta_lambda * gradient_by,
+        inverse_mass_c * delta_lambda * gradient_cx,
+        inverse_mass_c * delta_lambda * gradient_cy,
+        lambda_before + delta_lambda
     end
 
     rt.SoftBody._enforce_anchor = function(inverse_mass, weight, delta_lambda_x, delta_lambda_y)
@@ -974,7 +1056,7 @@ do -- softbody_update
                 -- integrate
                 for particle_i = 1, n_particles do
                     local i = _particle_i_to_data_offset(particle_i)
-                    local new_x, new_y, new_velocity_x, new_velocity_y, previous_x, previous_y = _pre_solve(
+                    local correction_x, correction_y, correction_velocity_x, correction_velocity_y, previous_x, previous_y = _pre_solve(
                         data[i + _x_offset],
                         data[i + _y_offset],
                         data[i + _velocity_x_offset],
@@ -986,10 +1068,10 @@ do -- softbody_update
                         sub_delta
                     )
 
-                    data[i + _x_offset] = new_x
-                    data[i + _y_offset] = new_y
-                    data[i + _velocity_x_offset] = new_velocity_x
-                    data[i + _velocity_y_offset] = new_velocity_y
+                    data[i + _x_offset] = correction_x
+                    data[i + _y_offset] = correction_y
+                    data[i + _velocity_x_offset] = correction_velocity_x
+                    data[i + _velocity_y_offset] = correction_velocity_y
                     data[i + _previous_x_offset] = previous_x
                     data[i + _previous_y_offset] = previous_y
 
@@ -1017,17 +1099,9 @@ do -- softbody_update
                             local inverse_mass_b = data[bi + _inverse_mass_offset]
                             local lambda_before = data[ai + _distance_lambda_offset]
 
-                            local correction_ax, correction_ay, lambda_new = _enforce_exact_distance(
+                            local correction_ax, correction_ay, correction_bx, correction_by, lambda_new = _enforce_exact_distance(
                                 ax, ay, bx, by,
                                 inverse_mass_a, inverse_mass_b,
-                                data[ai + _rest_length_offset] * contraction,
-                                distance_alpha,
-                                lambda_before
-                            )
-
-                            local correction_bx, correction_by = _enforce_exact_distance(
-                                bx, by, ax, ay,
-                                inverse_mass_b, inverse_mass_a,
                                 data[ai + _rest_length_offset] * contraction,
                                 distance_alpha,
                                 lambda_before
@@ -1048,7 +1122,18 @@ do -- softbody_update
                             local bi = _particle_i_to_data_offset(particle_i + 1, n_particles)
                             local ci = _particle_i_to_data_offset(particle_i + 2, n_particles)
 
-                            local new_ax, new_ay, new_bx, new_by, new_cx, new_cy, new_lambda = _enforce_bending(
+                            local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
+                            local bx, by = data[bi + _x_offset], data[bi + _y_offset]
+                            local cx, cy = data[bi + _x_offset], data[bi + _y_offset]
+                            local inverse_mass_a = data[ai + _inverse_mass_offset]
+                            local inverse_mass_b = data[bi + _inverse_mass_offset]
+                            local inverse_mass_c = data[ci + _inverse_mass_offset]
+
+                            local lambda_before = data[bi + _bending_lambda_offset] -- `current` stroes lambda
+                            local correction_ax, correction_ay,
+                            correction_bx, correction_by,
+                            correction_cx, correction_cy,
+                            lambda_new = _enforce_bending(
                                 data[ai + _x_offset], data[ai + _y_offset],
                                 data[bi + _x_offset], data[bi + _y_offset],
                                 data[ci + _x_offset], data[ci + _y_offset],
@@ -1057,13 +1142,17 @@ do -- softbody_update
                                 data[ci + _inverse_mass_offset],
                                 data[bi + _bending_rest_offset] * contraction,
                                 bending_alpha,
-                                data[ai + _bending_lambda_offset]
+                                lambda_before
                             )
 
-                            data[ai + _x_offset], data[ai + _y_offset] = new_ax, new_ay
-                            data[bi + _x_offset], data[bi + _y_offset] = new_bx, new_by
-                            data[ci + _x_offset], data[ci + _y_offset] = new_cx, new_cy
-                            data[ai + _bending_lambda_offset] = new_lambda
+                            data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
+                            data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+                            data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
+                            data[bi + _y_offset] = data[bi + _y_offset] + correction_by
+                            data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
+                            data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
+
+                            data[bi + _bending_lambda_offset] = lambda_new
                         end
                     end
 

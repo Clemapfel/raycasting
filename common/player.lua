@@ -840,9 +840,9 @@ function rt.Player:update(delta)
             self._graphics_body:set_core_stencil_bodies(core_stencil)
 
             if self:get_is_ghost() == true or self:get_is_disabled() == true then
-                self._graphics_body:set_colliding_bodies({})
+                self._graphics_body:set_should_collide(false)
             else
-                self._graphics_body:set_colliding_bodies(body_stencil)
+                self._graphics_body:set_should_collide(true)
             end
         end
     end
@@ -3666,4 +3666,10 @@ end
 --- @brief
 function rt.Player:get_mass()
     return ternary(self:get_is_bubble(), self._bubble_mass, self._mass)
+end
+
+--- @brief
+function rt.Player:set_contour_query(query)
+    meta.typecheck(query, ow.VisibilityQuery)
+    self._graphics_body:set_contour_query(query)
 end
