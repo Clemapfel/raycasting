@@ -39,16 +39,16 @@ function ow.ShatterSurface:instantiate(scene, world, x, y, width, height, angle)
 
     do
         local mesh_x, mesh_y = -0.5 * width, -0.5 * height
-        local contour = {
+        local contour = rt.Polyline({
             mesh_x, mesh_y,
             mesh_x + width, mesh_y,
             mesh_x + width, mesh_y + height,
             mesh_x, mesh_y + height
-        }
+        })
 
         free(self._pre_shatter_mesh)
         self._pre_shatter_mesh = self._generate_mesh(contour, mesh_x, mesh_y, mesh_x + width, mesh_y + height)
-        self._contour = rt.contour.close(contour)
+        self._contour = contour:close()
     end
 
     self._offset_x, self._offset_y = 0, 0
@@ -143,7 +143,7 @@ function ow.ShatterSurface:shatter(origin_x, origin_y, velocity_x, velocity_y)
             part.body:set_rotation(self._rotation)
             part.body:add_tag(
                 b2.Tag.STENCIL,
-                b2.Tag.UNJUMABLE,
+                b2.Tag.UNJUMPABLE,
                 b2.Tag.UNWALKABLE,
                 b2.Tag.SLIPPERY,
                 b2.Tag.POINT_LIGHT_SOURCE
@@ -165,8 +165,8 @@ function ow.ShatterSurface:shatter(origin_x, origin_y, velocity_x, velocity_y)
             part.body:set_restitution(1)
 
             free(part.mesh)
-            part.mesh = self._generate_mesh(part.vertices, -0.5 * w - part.x, -0.5 * h - part.y, 0.5 * w - part.x, 0.5 * h - part.y)
-            part.contour = rt.contour.close(table.deepcopy(part.vertices))
+            part.contour = rt.Polyline(table.deepcopy(part.vertices)):close()
+            part.mesh = self._generate_mesh(part.contour, -0.5 * w - part.x, -0.5 * h - part.y, 0.5 * w - part.x, 0.5 * h - part.y)
         end
 
         self._is_done = true
@@ -225,7 +225,7 @@ function ow.ShatterSurface:draw()
             love.graphics.push()
             love.graphics.translate(part.x, part.y)
             love.graphics.rotate(part.body:get_rotation()) -- part centered at origin
-            love.graphics.draw(part.mesh:get_native())
+            part.mesh:draw()
             love.graphics.pop()
         end
     end
@@ -236,7 +236,7 @@ function ow.ShatterSurface:draw()
         love.graphics.push()
         love.graphics.translate(self._offset_x, self._offset_y)
         love.graphics.rotate(self._rotation)
-        love.graphics.line(self._contour)
+        self._contour:draw()
         love.graphics.pop()
     else
         for part in values(self._parts) do
@@ -244,7 +244,7 @@ function ow.ShatterSurface:draw()
             love.graphics.push()
             love.graphics.translate(part.x, part.y)
             love.graphics.rotate(part.body:get_rotation())
-            love.graphics.line(part.contour)
+            part.contour:draw()
             love.graphics.pop()
         end
     end
@@ -306,8 +306,8 @@ function ow.ShatterSurface._generate_mesh(contour, min_x, min_y, max_x, max_y)
     _triangulator:triangulate(contour)
 
     local data, indices = {}, {}
-    for i = 1, #contour, 2 do
-        local x, y = contour[i], contour[i+1]
+    for i = 1, contour:get_n_vertices() do
+        local x, y = contour:get_vertex(i)
         table.insert(data, { x, y, 0, 0, 1, 1, 1, 1 })
     end
 

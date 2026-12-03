@@ -15,7 +15,11 @@ function rt.Polyline:instantiate(first, ...)
     local vertices
     if meta.is_table(first) then
         meta.typecheck(first, mt.Table, select(1, ...), mt.Nil)
-        vertices = first
+        if meta.isa(first, rt.Polyline) then
+            vertices = first:get_vertices()
+        else
+            vertices = first
+        end
     else
         vertices = { first, ... }
         local n = select("#", ...)

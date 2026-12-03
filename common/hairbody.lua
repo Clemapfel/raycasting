@@ -6,7 +6,7 @@ rt.settings.hairbody = {
         n_sub_steps = 4,
         n_constraint_iterations = 4,
 
-        distance_compliance = 0,
+        distance_compliance = 1e-7,
         enforce_distance = true,
 
         orthogonal_compliance = 0,
@@ -15,8 +15,11 @@ rt.settings.hairbody = {
         bending_compliance = 0,
         enforce_bending = false,
 
-        contour_collision_compliance = 1e-7,
-        enforce_contour_collision = false,
+        contour_collision_compliance = 0,
+        enforce_contour_collision = true,
+
+        enforce_angle = true,
+        angle_compliance = 0,
 
         anchor_compliance = 0,
         enforce_anchor = true
@@ -52,8 +55,12 @@ local _bending_previous_data_i_offset = 16
 local _bending_next_data_i_offset = 17
 local _bending_lambda_offset = 18
 
+local _angle_dx_offset = 19
+local _angle_dy_offset = 20
+local _angle_lambda_offset = 21
+
 local _noop_index = 0
-local _stride = _bending_lambda_offset + 1
+local _stride = _angle_lambda_offset + 1
 local _particle_i_to_data_offset = function(particle_i)
     if particle_i == _noop_index then return _noop_index end
     return (particle_i - 1) * _stride + 1
@@ -78,12 +85,14 @@ function rt.HairBody:instantiate(
 
     self._particles = {}
     self._collision_contours = {}
+    self._contour_collision_lambdas = {}
+    self._query = nil
 
     self._gravity_x, self._gravity_y = 0, 0
     self._anchor_x, self._anchor_y = x, y
     self._anchor_lambda_x, self._anchor_lambda_y = 0, 0
     self._contraction = 1
-
+    self._should_collide = true
     self._reverse_iteration = true
     self._n_particles = head_n_particles + 1 + 3 * tail_n_particles
 
@@ -95,12 +104,14 @@ function rt.HairBody:instantiate(
         distance_previous_i,
         orthogonal_sign, orthogonal_bi, orthogonal_ci,
         bending_previous_i, bending_next_i,
+        angle_dx, angle_dy,
         radius, mass
     )
         meta.typecheck(px, mt.Number, py, mt.Number,
             distance_previous_i, mt.Number,
             orthogonal_sign, mt.Number, orthogonal_bi, mt.Number, orthogonal_ci, mt.Number,
             bending_previous_i, mt.Number, bending_next_i, mt.Number,
+            angle_dx, mt.Number, angle_dy, mt.Number,
             radius, mt.Number, mass, mt.Number
         )
 
@@ -150,6 +161,10 @@ function rt.HairBody:instantiate(
         data[base + _bending_next_data_i_offset] = bending_next_data_i
         data[base + _bending_lambda_offset] = 0
 
+        data[base + _angle_dx_offset] = angle_dx
+        data[base + _angle_dy_offset] = angle_dy
+        data[base + _angle_lambda_offset] = 0
+
         return particle_i
     end
 
@@ -165,9 +180,16 @@ function rt.HairBody:instantiate(
         _noop_index, -- distance
         0, _noop_index, _noop_index, -- orthogonal
         _noop_index, _noop_index, -- bending
+        0, 0, -- angle
         1,
         1
     )
+
+    do -- overwrite mass data
+        local i = _particle_i_to_data_offset(head_i)
+        data[i + _mass_offset] = 0
+        data[i + _inverse_mass_offset] = 0
+    end
 
     self._head_start_i = particle_i + 1
 
@@ -175,13 +197,15 @@ function rt.HairBody:instantiate(
     for j = 1, head_n_particles do
         local angle = (j - 1) / head_n_particles * math.tau
 
-        local px = cx + math.cos(angle) * head_radius
-        local py = cy + math.sin(angle) * head_radius
+        local dx, dy = math.cos(angle), math.sin(angle)
+        local px = cx + dx * head_radius
+        local py = cy + dy * head_radius
         local outer_head_i = add(
             px, py,
             head_i, -- distance,
-           0,  _noop_index, _noop_index, -- orthogonal
+            0,  _noop_index, _noop_index, -- orthogonal no applicable
             _noop_index, _noop_index, -- bending set later
+            dx, dy, -- angle
             head_radius,
             (math.tau * head_radius) / head_n_particles,
             1
@@ -199,7 +223,7 @@ function rt.HairBody:instantiate(
 
     local get_orthogonal_indices = function(is, ai, bi)
         return _particle_i_to_data_offset(is[math.wrap(ai, #is)]),
-            _particle_i_to_data_offset(is[math.wrap(bi, #is)])
+        _particle_i_to_data_offset(is[math.wrap(bi, #is)])
     end
 
     -- for head, bending is applied around circular contour
@@ -252,6 +276,7 @@ function rt.HairBody:instantiate(
             previous_mid_i, -- distance
             0, _noop_index, _noop_index, -- orthogonal set later
             _noop_index, _noop_index, -- bending set later
+            0, 0,
             tail_particle_r,
             mass
         )
@@ -263,6 +288,7 @@ function rt.HairBody:instantiate(
             mid_i, -- distance
             -1, _noop_index, _noop_index, -- orthogonal
             _noop_index, _noop_index, -- bending
+            0, 0,
             tail_particle_r,
             mass
         )
@@ -274,6 +300,7 @@ function rt.HairBody:instantiate(
             mid_i, -- distance
             1, _noop_index, _noop_index, -- orthogonal
             _noop_index, _noop_index, -- bending
+            0, 0,
             tail_particle_r,
             mass
         )
@@ -336,12 +363,21 @@ function rt.HairBody:instantiate(
     self._tail_end_i = particle_i
 end
 
-function rt.HairBody:set_collision_contours(contours)
-    -- TODO
+function rt.HairBody:set_contour_query(query)
+    meta.typecheck(query, ow.VisibilityQuery)
+    self._query = query
+    self._collision_contours = query:get_collision_contours()
+    self._contour_collision_lambdas = {}
+    return self
+end
+
+function rt.HairBody:set_should_collide(b)
+    meta.typecheck(b, mt.Boolean)
+    self._should_collide = b
 end
 
 function rt.HairBody:get_collision_contours()
-    -- TODO
+    return self._collision_contours
 end
 
 function rt.HairBody:set_gravity(dx, dy)
@@ -384,6 +420,7 @@ do -- update
     local _enforce_bending = rt.SoftBody._enforce_bending
     local _enforce_orthogonal = rt.SoftBody._enforce_orthogonal
     local _enforce_polygon_collision = rt.SoftBody._enforce_polygon_collision
+    local _enforce_direction = rt.SoftBody._enforce_direction
     local _pre_solve = rt.SoftBody._pre_solve
     local _post_solve = rt.SoftBody._post_solve
 
@@ -421,17 +458,22 @@ do -- update
         local contour_alpha = get_setting("contour_collision_compliance") / sub_delta_sq
         local bending_alpha = get_setting("bending_compliance") / sub_delta_sq
         local orthogonal_alpha = get_setting("orthogonal_compliance") / sub_delta_sq
+        local angle_alpha = get_setting("angle_compliance") / sub_delta_sq
 
         local enforce_distance = get_setting("enforce_distance")
         local enforce_contour_collision = get_setting("enforce_contour_collision")
         local enforce_bending = get_setting("enforce_bending")
         local enforce_anchor = get_setting("enforce_anchor")
+        local enforce_angle = get_setting("enforce_angle")
         local enforce_orthogonal = get_setting("enforce_orthogonal")
+
+        enforce_contour_collision = enforce_contour_collision and self._should_collide
 
         local data = self._particles
         local n_particles = self._n_particles
-        local collision_contours = self._collision_contours
-        local n_collision_contours = #collision_contours
+        local collision_query = self._query
+        local collision_lambdas = self._contour_collision_lambdas
+        local nearby_contours = {}
 
         local anchor_x, anchor_y = self._anchor_x, self._anchor_y
         enforce_anchor = enforce_anchor and anchor_x ~= nil and anchor_y ~= nil
@@ -470,6 +512,17 @@ do -- update
             self._anchor_lambda_x = 0
             self._anchor_lambda_y = 0
 
+            if enforce_contour_collision then
+                for particle_i = 1, n_particles do
+                    local lambdas = collision_lambdas[particle_i]
+                    if lambdas ~= nil then
+                        for contour in keys(lambdas) do
+                            lambdas[contour] = nil
+                        end
+                    end
+                end
+            end
+
             reverse_iteration = not reverse_iteration
             local first_particle_i, last_particle_i, particle_step
             if reverse_iteration then
@@ -478,15 +531,19 @@ do -- update
                 first_particle_i, last_particle_i, particle_step = 1, n_particles, 1
             end
 
+            -- TODO
+            self._head_lambdas = {}
+            for i = 1, self._head_end_i - self._head_start_i do
+                self._head_lambdas[i] = 0
+            end
+
             for _ = 1, n_constraint_iterations do
                 if enforce_distance then
                     for particle_i = first_particle_i, last_particle_i, particle_step do
-
                         -- distance
                         if enforce_distance then
                             local ai = _particle_i_to_data_offset(particle_i)
                             local bi = data[ai + _distance_previous_data_i_offset]
-
                             if bi ~= _noop_index then
                                 local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                                 local bx, by = data[bi + _x_offset], data[bi + _y_offset]
@@ -494,17 +551,9 @@ do -- update
                                 local inverse_mass_b = data[bi + _inverse_mass_offset]
                                 local lambda_before = data[ai + _distance_lambda_offset]
 
-                                local correction_ax, correction_ay, lambda_new = _enforce_distance(
+                                local correction_ax, correction_ay, correction_bx, correction_by, lambda_new = _enforce_distance(
                                     ax, ay, bx, by,
                                     inverse_mass_a, inverse_mass_b,
-                                    data[ai + _distance_target_offset] * contraction,
-                                    distance_alpha,
-                                    lambda_before
-                                )
-
-                                local correction_bx, correction_by = _enforce_distance(
-                                    bx, by, ax, ay,
-                                    inverse_mass_b, inverse_mass_a,
                                     data[ai + _distance_target_offset] * contraction,
                                     distance_alpha,
                                     lambda_before
@@ -569,7 +618,7 @@ do -- update
                         if ai ~= _noop_index and ci ~= _noop_index then
                             local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                             local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-                            local cx, cy = data[bi + _x_offset], data[bi + _y_offset]
+                            local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
                             local inverse_mass_a = data[ai + _inverse_mass_offset]
                             local inverse_mass_b = data[bi + _inverse_mass_offset]
                             local inverse_mass_c = data[ci + _inverse_mass_offset]
@@ -598,6 +647,82 @@ do -- update
                             data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
 
                             data[bi + _bending_lambda_offset] = lambda_new
+                        end
+                    end
+                end
+
+                if enforce_angle then
+                    local bi = _particle_i_to_data_offset(1)
+
+                    for particle_i = 1, n_particles do
+                        local ai = _particle_i_to_data_offset(particle_i)
+                        local dx, dy = data[ai + _angle_dx_offset], data[ai + _angle_dy_offset]
+
+                        if dx ~= 0 or dy ~= 0 then
+                            local correction_ax, correction_ay, correction_bx, correction_by, lambda_new = _enforce_direction(
+                                data[ai + _x_offset], data[ai + _y_offset],
+                                data[bi + _x_offset], data[bi + _y_offset],
+                                data[ai + _inverse_mass_offset],
+                                data[bi + _inverse_mass_offset],
+                                dx, dy,
+                                angle_alpha,
+                                data[ai + _angle_lambda_offset]
+                            )
+
+                            data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
+                            data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+                            data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
+                            data[bi + _y_offset] = data[bi + _y_offset] + correction_by
+                            data[ai + _angle_lambda_offset] = lambda_new
+                        end
+                    end
+                end
+
+                if enforce_contour_collision and collision_query ~= nil then
+                    for particle_i = first_particle_i, last_particle_i, particle_step do
+                        local ai = _particle_i_to_data_offset(particle_i)
+                        local inverse_mass = data[ai + _inverse_mass_offset]
+                        if inverse_mass > 0 then
+                            local x = data[ai + _x_offset]
+                            local y = data[ai + _y_offset]
+                            local radius = 1 -- data[ai + _radius_offset]
+
+                            collision_query:get_contours_in_area(
+                                x - radius, y - radius,
+                                2 * radius, 2 * radius,
+                                nearby_contours
+                            )
+
+                            if #nearby_contours > 0 then
+                                local lambdas = collision_lambdas[particle_i]
+                                if lambdas == nil then
+                                    lambdas = {}
+                                    collision_lambdas[particle_i] = lambdas
+                                end
+
+                                for contour_i = 1, #nearby_contours do
+                                    local contour = nearby_contours[contour_i]
+                                    local lambda_before = lambdas[contour] or 0
+                                    local correction_x, correction_y, lambda_new = _enforce_polygon_collision(
+                                        x - contour.offset_x,
+                                        y - contour.offset_y,
+                                        inverse_mass,
+                                        radius,
+                                        contour.edges,
+                                        contour.n_edges,
+                                        contour_alpha,
+                                        lambda_before,
+                                        contour.keep_outside
+                                    )
+
+                                    x = x + correction_x
+                                    y = y + correction_y
+                                    lambdas[contour] = lambda_new
+                                end
+
+                                data[ai + _x_offset] = x
+                                data[ai + _y_offset] = y
+                            end
                         end
                     end
                 end
@@ -664,10 +789,12 @@ function rt.HairBody:debug_draw()
     love.graphics.setLineWidth(2)
     rt.Palette.TRUE_MAGENTA:bind()
 
-    love.graphics.line(outer)
+    --love.graphics.line(outer)
     for line in values(pairings) do
-        love.graphics.line(line)
+        --love.graphics.line(line)
     end
+
+    self:get_draw_contour():draw()
 end
 
 function rt.HairBody:get_draw_contour()
@@ -675,10 +802,118 @@ function rt.HairBody:get_draw_contour()
 
     local data = self._particles
     local result = {}
-    for i = 1, self._draw_contour_indices do
-        table.insert(result, data[i + _x_offset])
-        table.insert(result, data[i + _y_offset])
+
+    -- top ribs run from the head towards the tail, bottom ribs run back
+    -- towards the head. This already gives us one continuous side of the
+    -- outline, including the tail tip.
+    local contour_indices = self._draw_contour_indices
+    for i = 1, #contour_indices do
+        local point_i = contour_indices[i]
+        table.insert(result, data[point_i + _x_offset])
+        table.insert(result, data[point_i + _y_offset])
     end
 
-    return rt.Polyline(dbg)
+    local head_start_i = self._head_start_i
+    local head_end_i = self._head_end_i
+    local head_n = head_end_i - head_start_i + 1
+
+    if #contour_indices == 0 then
+        -- A body without a tail is just the complete head contour.
+        for particle_i = head_start_i, head_end_i do
+            local i = _particle_i_to_data_offset(particle_i)
+            table.insert(result, data[i + _x_offset])
+            table.insert(result, data[i + _y_offset])
+        end
+    elseif head_n > 0 then
+        -- The head arc must close the tail along the side opposite its
+        -- direction. Use the first spine segment as the local tail direction;
+        -- it determines which half of the head ring remains exposed.
+        local root_i = _particle_i_to_data_offset(1)
+        local center_x = data[root_i + _x_offset]
+        local center_y = data[root_i + _y_offset]
+
+        local tail_dx, tail_dy = 0, 0
+        for particle_i = self._tail_start_i, self._tail_end_i, 3 do
+            local i = _particle_i_to_data_offset(particle_i)
+            tail_dx = data[i + _x_offset] - center_x
+            tail_dy = data[i + _y_offset] - center_y
+            if math.magnitude(tail_dx, tail_dy) > math.eps then
+                break
+            end
+        end
+
+        local tail_length = math.magnitude(tail_dx, tail_dy)
+        if tail_length > math.eps then
+            tail_dx = tail_dx / tail_length
+            tail_dy = tail_dy / tail_length
+        else
+            tail_dx, tail_dy = 1, 0
+        end
+
+        -- The stored head particles advance in increasing angular order.
+        -- Walk backwards from the lower side to the upper side to select the
+        -- rear semicircle, without sorting points or computing a convex hull.
+        local bottom_dx, bottom_dy = math.turn_left(tail_dx, tail_dy)
+        local top_dx, top_dy = math.turn_right(tail_dx, tail_dy)
+
+        local bottom_particle_i = head_start_i
+        local bottom_alignment = -math.huge
+        for particle_i = head_start_i, head_end_i do
+            local i = _particle_i_to_data_offset(particle_i)
+            local dx = data[i + _x_offset] - center_x
+            local dy = data[i + _y_offset] - center_y
+            local length = math.magnitude(dx, dy)
+            if length > math.eps then
+                local alignment = (dx * bottom_dx + dy * bottom_dy) / length
+                if alignment > bottom_alignment then
+                    bottom_alignment = alignment
+                    bottom_particle_i = particle_i
+                end
+            end
+        end
+
+        local top_particle_i = bottom_particle_i
+        local top_alignment = -math.huge
+        for particle_i = head_start_i, head_end_i do
+            if particle_i ~= bottom_particle_i then
+                local i = _particle_i_to_data_offset(particle_i)
+                local dx = data[i + _x_offset] - center_x
+                local dy = data[i + _y_offset] - center_y
+                local length = math.magnitude(dx, dy)
+                if length > math.eps then
+                    local alignment = (dx * top_dx + dy * top_dy) / length
+                    if alignment > top_alignment then
+                        top_alignment = alignment
+                        top_particle_i = particle_i
+                    end
+                end
+            end
+        end
+
+        local particle_i = bottom_particle_i
+        local n_sampled = 0
+        while true do
+            local i = _particle_i_to_data_offset(particle_i)
+            table.insert(result, data[i + _x_offset])
+            table.insert(result, data[i + _y_offset])
+
+            if particle_i == top_particle_i or n_sampled >= head_n - 1 then
+                break
+            end
+
+            particle_i = particle_i - 1
+            if particle_i < head_start_i then
+                particle_i = head_end_i
+            end
+            n_sampled = n_sampled + 1
+        end
+    end
+
+    -- rt.Spline detects a closed contour from an explicit repeated endpoint.
+    if #result >= 2 then
+        table.insert(result, result[1])
+        table.insert(result, result[2])
+    end
+
+    return rt.Polyline(result)
 end
