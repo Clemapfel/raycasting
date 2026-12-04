@@ -2,11 +2,11 @@ require "common.interpolation_functions"
 
 rt.settings.hairbody = {
     default = {
-        damping = 0.95,
+        damping = 0.98,
         n_sub_steps = 4,
         n_constraint_iterations = 4,
 
-        distance_compliance = 1e-7,
+        distance_compliance = 0,
         enforce_distance = true,
 
         orthogonal_compliance = 0,
@@ -92,7 +92,7 @@ function rt.HairBody:instantiate(
     if head_radius == nil then head_radius = rt.settings.player.radius end
     if head_n_particles == nil then head_n_particles = 16 end
     if tail_length == nil then tail_length = 4 * head_radius end
-    if tail_n_particles == nil then tail_n_particles = 24 end
+    if tail_n_particles == nil then tail_n_particles = 19 end
 
     meta.typecheck(
         x, mt.Number, y, mt.Number,
@@ -256,7 +256,7 @@ function rt.HairBody:instantiate(
     self._head_end_i = particle_i
 
     local tail_height_easing = function(t)
-        return (1 - t) * head_radius
+        return math.max(4, (1 - t) * head_radius)
     end
 
     local tail_mass_easing = function(t)
@@ -394,43 +394,8 @@ function rt.HairBody:instantiate(
         self._bounds = rt.AABB(min_x, min_y, max_x - min_y, max_y - min_y)
     end
 
-    self._mesh_data = {}
-    self._triangulation = {}
-
-    local add_vertex = function(x, y)
-        table.insert(self._mesh_data, { x, y, 0, 0, 1, 1, 1, 1 })
-        return #self._mesh_data -- 1-based vertex index
-    end
-
-    do -- head triangle fan
-        local center_data_i = _particle_i_to_data_offset(1)
-        local center_vertex_i = add_vertex(
-            data[center_data_i + _x_offset],
-            data[center_data_i + _y_offset]
-        )
-        data[center_data_i + _mesh_vertex_index_offset] = center_vertex_i
-
-        local rim_vertex_indices = {}
-        for particle_i = self._head_start_i, self._head_end_i do
-            local i = _particle_i_to_data_offset(particle_i)
-            local vertex_i = add_vertex(data[i + _x_offset], data[i + _y_offset])
-            data[i + _mesh_vertex_index_offset] = vertex_i
-            table.insert(rim_vertex_indices, vertex_i)
-        end
-
-        local n = #rim_vertex_indices
-        for j = 1, n do
-            local current = rim_vertex_indices[j]
-            local next = rim_vertex_indices[math.wrap(j + 1, n)]
-
-            table.insert(self._triangulation, center_vertex_i)
-            table.insert(self._triangulation, current)
-            table.insert(self._triangulation, next)
-        end
-    end
-
-    self._mesh = rt.Mesh(self._mesh_data, rt.MeshDrawMode.TRIANGLES)
-    self._mesh:set_vertex_map(self._triangulation)
+    self:_update_mesh()
+    self._mesh_update_needed = false
 end
 
 function rt.HairBody:set_contour_query(query)
@@ -847,21 +812,76 @@ do -- update
         end -- n_sub_steps
 
         self._reverse_iteration = reverse_iteration
-
-        local mesh_data = self._mesh_data
-        for particle_i = 1, self._n_particles do
-            local i = _particle_i_to_data_offset(particle_i)
-            local vertex = mesh_data[data[i + _mesh_vertex_index_offset]]
-            if vertex ~= nil then
-                vertex[1] = data[i + _x_offset]
-                vertex[2] = data[i + _y_offset]
-            end
-        end
-
-        self._mesh:replace_data(mesh_data)
+        self._mesh_update_needed = true
 
         return self
     end
+end
+
+function rt.HairBody:_update_mesh()
+    local data = self._particles
+
+    if self._mesh_contour == nil then
+        self._mesh_contour = {}
+    end
+
+    local points = self._mesh_contour
+    local point_i = 0
+
+    if self._mesh_data == nil then
+        self._mesh_data = {}
+        local mesh_data = self._mesh_data
+        for particle_i = 1, self._n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local x, y =  data[i + _x_offset], data[i + _y_offset]
+            table.insert(mesh_data, {
+                x, y,
+                0, 0, 1, 1, 1, 1
+            })
+
+            point_i = point_i + 1
+            points[point_i] = x
+            point_i = point_i + 1
+            points[point_i] = y
+        end
+    else
+        local mesh_data = self._mesh_data
+        for particle_i = 1, self._n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local x, y =  data[i + _x_offset], data[i + _y_offset]
+
+            local vertex = mesh_data[particle_i]
+            vertex[1] = x
+            vertex[2] = y
+
+            point_i = point_i + 1
+            points[point_i] = x
+            point_i = point_i + 1
+            points[point_i] = y
+        end
+    end
+
+    if self._mesh == nil then
+        self._mesh = rt.Mesh(
+            self._mesh_data,
+            rt.MeshDrawMode.TRIANGLES,
+            nil, -- default vertex format
+            rt.GraphicsBufferUsage.STREAM
+        )
+    else
+        self._mesh:replace_data(self._mesh_data)
+    end
+
+
+    if self._triangulator == nil then
+        self._triangulator = rt.DelaunayTriangulation()
+    end
+
+    self._triangulator:triangulate(points)
+    self._mesh:set_vertex_map(self._triangulator:get_triangle_vertex_map())
+
+    require "common.spline"
+    self._mesh_draw_contour = rt.Spline(self._triangulator:get_hull():close():get_vertices()):discretize()
 end
 
 function rt.HairBody:debug_draw()
@@ -898,15 +918,25 @@ function rt.HairBody:debug_draw()
     end
 
 
+    if self._mesh_update_needed then
+        self:_update_mesh()
+    end
+
     rt.Palette.BLACK:bind()
     self._mesh:draw()
+
+    love.graphics.setLineWidth(3)
+    love.graphics.setLineJoin("bevel")
+
+    rt.Palette.WHITE:bind()
+    self._mesh_draw_contour:draw()
 
     love.graphics.setLineWidth(2)
     rt.Palette.TRUE_MAGENTA:bind()
 
-    love.graphics.line(outer)
+    --love.graphics.line(outer)
     for line in values(pairings) do
-        love.graphics.line(line)
+        --love.graphics.line(line)
     end
 
     if self._subsegment_cache ~= nil then
