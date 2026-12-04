@@ -26,7 +26,7 @@ rt.settings.overworld.checkpoint = {
 --- @types Point
 ow.Checkpoint = meta.class("Checkpoint")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     is_invisible = mt.Optional(ow.Boolean),
 })
 

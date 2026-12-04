@@ -28,7 +28,7 @@ rt.settings.overworld.bubble_field = {
 --- @field inverted Boolean? if false, non-bubble -> bubble, otherwise bubble -> non-bubble
 ow.BubbleField = meta.class("BubbleField", ow.MovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     is_inverted = mt.Optional(ow.Boolean)
 })
 

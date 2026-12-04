@@ -38,7 +38,7 @@ rt.HairBody = meta.class("HairBody")
 local NumberMaybe = mt.Optional(mt.Number)
 local BooleanMaybe = mt.Optional(mt.Boolean)
 local IntegerMaybe = mt.Optional(mt.Integer)
-local HairBodyConfigSchema = meta.Schema({
+local HairBodyConfigSchema = meta.schema({
     static_friction = NumberMaybe,
     kinetic_friction = NumberMaybe,
 

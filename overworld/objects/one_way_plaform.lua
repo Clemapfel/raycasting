@@ -16,13 +16,13 @@ rt.settings.overworld.one_way_platform = {
 --- @types Rectangle
 ow.OneWayPlatform = meta.class("OneWayPlatform", ow.SolidMovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     other = ow.Object,
     has_end_cap = mt.Optional(ow.Boolean),
     hue = mt.Union(mt.Nil, ow.Number, ow.String), -- hue or "player"
 })
 
-local other_schema = meta.Schema({}) -- no custom attributes `other`
+local other_schema = meta.schema({}) -- no custom attributes `other`
 
 --- @class ow.OneWayPlatformNode
 ow.OneWayPlatformNode = meta.class("OneWayPlatformNode", ow.MovableObject)

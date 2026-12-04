@@ -1580,20 +1580,20 @@ do
         end
     end
 
-    --- @class meta.Schema
-    meta.Schema = meta.class("Schema")
+    --- @class meta.schema
+    meta.schema = meta.class("Schema")
 
     local _schema_to_is_validated = meta.make_weak({}, true, true)
     -- use external flag so schema can be it's own layout
 
     --- @brief
-    function meta.Schema:instantiate(layout)
+    function meta.schema:instantiate(layout)
         _schema_to_is_validated[self] = false
         meta.install(self, layout)
     end
 
     --- @brief
-    function meta.Schema:try_validate(x)
+    function meta.schema:try_validate(x)
         meta.typecheck(x, meta.Table)
 
         if _schema_to_is_validated[self] ~= true then
@@ -1610,12 +1610,12 @@ do
     end
 
     --- @brief
-    function meta.Schema:validate(x)
+    function meta.schema:validate(x)
         meta.typecheck(x, meta.Table)
 
         local success, error = self:try_validate(x)
         if success == false then
-            rt.error("In meta.Schema.validate:", error)
+            rt.error("In meta.schema.validate:", error)
         end
         return success
     end

@@ -7,7 +7,7 @@
 ow.OverlapTrigger = meta.class("OverlapTrigger")
 meta.add_signals(ow.OverlapTrigger, "activate")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     target = ow.Object,
     signal = ow.String,
     value = mt.Union(mt.Nil, ow.Number, ow.Integer, ow.Boolean, ow.String)

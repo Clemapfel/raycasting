@@ -2,7 +2,7 @@
 --- @types Rectangle
 ow.CameraBounds = meta.class("CameraBounds")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     scale = mt.Optional(ow.Number),
     body = mt.Optional(ow.Object),
     should_apply_bounds = mt.Optional(ow.Boolean),

@@ -26,7 +26,7 @@ meta.add_signals(ow.Path,
     "reset"
 )
 
-local schema = meta.Schema({
+local schema = meta.schema({
     n_cycles = mt.Optional(ow.Number),
     should_loop = mt.Optional(ow.Boolean),
     is_smooth = mt.Optional(ow.Boolean),

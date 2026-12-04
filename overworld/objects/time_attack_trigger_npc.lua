@@ -15,7 +15,7 @@ rt.settings.overworld.time_attack_trigger_npc = {
 --- @class ow.TimeAttackTriggerNPC
 ow.TimeAttackTriggerNPC = meta.class("TimeAttackTriggerNPC")
 
-local schema = meta.Schema({}) -- no custom attributes
+local schema = meta.schema({}) -- no custom attributes
 
 --- @brief
 function ow.TimeAttackTriggerNPC:instantiate(object, stage, scene)

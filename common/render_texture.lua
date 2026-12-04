@@ -12,7 +12,7 @@ rt.TextureType = meta.enum("TextureType", rt.TextureType)
 -- @class rt.RenderTexture
 rt.RenderTexture = meta.class("RenderTexture", rt.Texture)
 
-local _schema = meta.Schema({
+local _schema = meta.schema({
     format = mt.Optional(rt.TextureFormat),  -- texture format
     is_compute = mt.Optional(mt.Boolean), -- is readable / writable in (compute) shader
     msaa = mt.Optional(mt.Number),  -- msaa

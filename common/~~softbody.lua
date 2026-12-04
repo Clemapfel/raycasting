@@ -39,7 +39,7 @@ local NumberMaybe = mt.Optional(mt.Number)
 local BooleanMaybe = mt.Optional(mt.Boolean)
 local IntegerMaybe = mt.Optional(mt.Integer)
 
-local ConfigSchema = meta.Schema({
+local ConfigSchema = meta.schema({
     static_friction = NumberMaybe,
     kinetic_friction = NumberMaybe,
 

@@ -44,7 +44,7 @@ local _fizz_sound_id = "bubble.fizz"
 local _shader = rt.Shader("overworld/objects/bubble.glsl")
 local _n_hue_steps = 13
 
-local schema = meta.Schema({
+local schema = meta.schema({
     should_move_in_place = mt.Optional(ow.Boolean),
     hue = mt.Union(mt.Nil, ow.Number, ow.String)
 })

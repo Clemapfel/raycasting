@@ -10,7 +10,7 @@ rt.settings.overworld.eye = {
 --- @class ow.Eye
 ow.Eye = meta.class("OverworldEye")
 
-local schema = meta.Schema({}) -- no custom attributes
+local schema = meta.schema({}) -- no custom attributes
 
 local _new_transform = function()
     return {

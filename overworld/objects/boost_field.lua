@@ -35,7 +35,7 @@ rt.settings.overworld.boost_field = {
     }
 }
 
-local schema = meta.Schema({
+local schema = meta.schema({
     axis_x = mt.Optional(ow.Number),
     axis_y = mt.Optional(ow.Number),
     axis = mt.Optional(ow.Object),
@@ -47,7 +47,7 @@ local schema = meta.Schema({
     hue = mt.Union(mt.Nil, ow.String, ow.Number)
 })
 
-local path_node_schema = meta.Schema({
+local path_node_schema = meta.schema({
     next = mt.Optional(ow.Object)
 })
 

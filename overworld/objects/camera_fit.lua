@@ -2,7 +2,7 @@
 --- @types Rectangle
 ow.CameraFit = meta.class("CameraFit")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     scale_speed = mt.Optional(ow.Number),
     move_speed = mt.Optional(ow.Number),
     body = mt.Optional(ow.Object)

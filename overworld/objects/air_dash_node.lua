@@ -30,7 +30,7 @@ ow.AirDashNode = meta.class("AirDashNode", ow.MovableObject)
 --- @class AirDashNodeDirection
 ow.AirDashNodeDirection = meta.class("AirDashNodeDirection")
 
-local circle_schema = meta.Schema({
+local circle_schema = meta.schema({
     angle_range = mt.Optional(ow.Number), -- angle range
     angle = mt.Optional(ow.Number),
     direction = mt.Optional(ow.Object),
@@ -39,7 +39,7 @@ local circle_schema = meta.Schema({
     velocity = mt.Optional(ow.Number) -- factor
 })
 
-local point_schema = meta.Schema({
+local point_schema = meta.schema({
     other = mt.Optional(ow.Object),
     angle_range = mt.Optional(ow.Number),
     angle = mt.Optional(ow.Number),

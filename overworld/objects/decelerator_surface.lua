@@ -9,7 +9,7 @@ rt.settings.overworld.decelerator_surface = {
 --- @class ow.DeceleratorSurface
 ow.DeceleratorSurface = meta.class("DeceleratorSurface") -- not movable: , ow.MovableObject)
 
-local schema = meta.Schema({}) -- no custom attributes
+local schema = meta.schema({}) -- no custom attributes
 
 local padding = 20
 local first, scale = true, 0

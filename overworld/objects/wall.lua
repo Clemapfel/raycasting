@@ -6,7 +6,7 @@ rt.settings.overworld.wall = {
     world_size = 2048,
 }
 
-local schema = meta.Schema({
+local schema = meta.schema({
     opacity = mt.Optional(ow.Number),
     pattern = mt.Optional(ow.String)
 })

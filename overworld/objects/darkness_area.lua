@@ -1,7 +1,7 @@
 --- @class ow.DarknessArea
 ow.DarknessArea = meta.class("DarknessArea", ow.MovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     strength = mt.Optional(ow.Number),
 })
 

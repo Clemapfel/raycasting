@@ -107,7 +107,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         waveform = meta.Optional(rt.SoundEffectWaveform),
         lfo_phase_difference = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
@@ -155,7 +155,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         fuzziness = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         gain = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
@@ -203,7 +203,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         delay = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         tap_delay = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
@@ -249,7 +249,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         waveform = meta.Optional(rt.SoundEffectWaveform),
         lfo_phase_difference = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
@@ -297,7 +297,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         frequency = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_8000), -- Hz
         waveform = meta.Optional(rt.SoundEffectWaveform),
@@ -327,7 +327,7 @@ do
 end
 
 do
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE)
     })
 
@@ -350,7 +350,7 @@ do
     local high_mid_min, high_mid_max = 1000, 8000
     local high_cutoff_min, high_cutoff_max = 4000, 16000
 
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
 
         low_gain = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
@@ -433,7 +433,7 @@ end
 
 do
     local min_seconds, max_seconds = 0, 20
-    local _schema = meta.Schema({
+    local _schema = meta.schema({
         volume = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         coloration = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),
         diffusion = meta.Optional(rt.SoundEffect.INTERVAL_ZERO_ONE),

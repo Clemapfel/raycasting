@@ -14,7 +14,7 @@ rt.settings.overworld.double_jump_tether = {
 ow.DoubleJumpTether = meta.class("DoubleJumpThether", ow.MovableObject)
 meta.add_signal(ow.DoubleJumpTether, "removed")
 
-local schema = meta.Schema({}) -- no custom attributes
+local schema = meta.schema({}) -- no custom attributes
 
 local _shader
 

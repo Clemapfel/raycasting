@@ -20,7 +20,7 @@ ow.Portal = meta.class("Portal", ow.MovableObject)
 --- @class ow.PortalNode
 ow.PortalNode = meta.class("PortalNode") -- dummy
 
-local schema = meta.Schema({
+local schema = meta.schema({
     other = ow.Object,
     target = mt.Optional(ow.Object),
     left_or_right = mt.Optional(ow.Boolean)

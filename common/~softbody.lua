@@ -21,7 +21,7 @@ rt.settings.softbody = {
 }
 
 local Op = mt.Optional(mt.Number)
-local config_schema = meta.Schema({
+local config_schema = meta.schema({
     static_friction = Op,
     kinetic_friction = Op,
     distance_compliance = Op,

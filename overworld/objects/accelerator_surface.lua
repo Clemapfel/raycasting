@@ -26,7 +26,7 @@ rt.settings.overworld.accelerator_surface = {
 --- @field friction Number? defaults to -1, negative friction speeds up player
 ow.AcceleratorSurface = meta.class("AcceleratorSurface", ow.SolidMovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     friction = mt.Optional(ow.Number)
 })
 

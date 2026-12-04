@@ -14,7 +14,7 @@ rt.settings.overworld.hook = {
 --- @types Point
 ow.Hook = meta.class("OverworldHook", ow.MovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     hue = meta.Union(mt.Nil, ow.Number) -- "player" hue not supported
 })
 

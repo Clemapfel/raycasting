@@ -14,7 +14,7 @@ rt.settings.overworld.npc = {
 --- @class ow.NPC
 ow.NPC = meta.class("NPC")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     dialog_id = ow.String
 })
 

@@ -2,7 +2,7 @@
 --- @types Rectangle
 ow.FlowOverride = meta.class("FlowOverride")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     value = mt.Optional(ow.Number)
 })
 

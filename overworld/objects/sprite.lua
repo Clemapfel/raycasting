@@ -3,7 +3,7 @@
 --- @field render_priority Number?
 ow.Sprite = meta.class("OverworldSprite") -- not a rt.Drawable
 
-local schema = meta.Schema({}) -- image id set natively in ObjectWrapper
+local schema = meta.schema({}) -- image id set natively in ObjectWrapper
 
 -- sprite atlas has to list of sprites, sorted by render priority
 local _render_priority_to_batches = {} -- Table<Number, Table<love.Texture, Table<ow.Sprite>>>

@@ -4,7 +4,7 @@
 --- @field should_emit_particles Boolean?
 ow.ControlIndicatorTrigger = meta.class("ControlIndicatorTrigger")
 
-local schema = meta.Schema({
+local schema = meta.schema({
     type = ow.String,
     should_emit_particles = mt.Optional(ow.Boolean)
 })

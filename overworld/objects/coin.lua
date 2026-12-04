@@ -21,7 +21,7 @@ rt.settings.overworld.coin = {
 --- @field should_move_in_place Boolean? whether to add noise while stationary
 ow.Coin = meta.class("Coin", ow.MovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     should_move_in_place = mt.Optional(ow.Boolean)
 })
 

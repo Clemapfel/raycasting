@@ -19,7 +19,7 @@ rt.settings.overworld.kill_plane = {
 --- @types Polygon, Rectangle, Ellipse
 ow.KillPlane = meta.class("KillPlane", ow.SolidMovableObject)
 
-local schema = meta.Schema({
+local schema = meta.schema({
     should_explode = mt.Optional(ow.Boolean),
     is_visible = mt.Optional(ow.Boolean)
 })

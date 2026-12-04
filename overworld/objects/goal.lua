@@ -21,7 +21,7 @@ rt.settings.overworld.goal.time_dilation_duration = rt.settings.overworld.shatte
 --- @types Point
 ow.Goal = meta.class("Goal")
 
-local schema = meta.Schema({}) -- no custom attributes
+local schema = meta.schema({}) -- no custom attributes
 
 local _indicator_shader = rt.Shader("overworld/objects/goal_indicator.glsl")
 local _outline_shader = rt.Shader("overworld/objects/checkpoint_platform.glsl")

@@ -26,7 +26,7 @@ ow.StickyHitbox = function(object, stage, scene)
     return ow.Hitbox(object, stage, scene)
 end
 
-local schema = meta.Schema({
+local schema = meta.schema({
     slippery = mt.Optional(ow.Boolean),
     sticky = mt.Optional(ow.Boolean),
     unjumpable = mt.Optional(ow.Boolean),
