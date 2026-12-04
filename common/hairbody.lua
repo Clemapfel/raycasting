@@ -15,7 +15,7 @@ rt.settings.hairbody = {
         bending_compliance = 0,
         enforce_bending = false,
 
-        contour_collision_compliance = 0,
+        contour_collision_compliance = 1e-7,
         enforce_contour_collision = true,
 
         enforce_angle = true,
@@ -59,8 +59,10 @@ local _angle_dx_offset = 19
 local _angle_dy_offset = 20
 local _angle_lambda_offset = 21
 
+local _mesh_vertex_index_offset = 22
+
 local _noop_index = 0
-local _stride = _angle_lambda_offset + 1
+local _stride = _mesh_vertex_index_offset + 1
 local _particle_i_to_data_offset = function(particle_i)
     if particle_i == _noop_index then return _noop_index end
     return (particle_i - 1) * _stride + 1
@@ -164,6 +166,7 @@ function rt.HairBody:instantiate(
         data[base + _angle_dx_offset] = angle_dx
         data[base + _angle_dy_offset] = angle_dy
         data[base + _angle_lambda_offset] = 0
+        data[base + _mesh_vertex_index_offset] = 0
 
         return particle_i
     end
@@ -361,12 +364,62 @@ function rt.HairBody:instantiate(
     end
 
     self._tail_end_i = particle_i
+
+    do
+        local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
+        for i = 1, self._n_particles do
+            local x, y = data[i + _x_offset], data[i + _y_offset]
+            min_x = math.min(min_x, x)
+            min_y = math.min(min_y, y)
+            max_x = math.max(max_x, x)
+            max_y = math.max(max_y, y)
+        end
+
+        self._bounds = rt.AABB(min_x, min_y, max_x - min_y, max_y - min_y)
+    end
+
+    self._mesh_data = {}
+    self._triangulation = {}
+
+    local add_vertex = function(x, y)
+        table.insert(self._mesh_data, { x, y, 0, 0, 1, 1, 1, 1 })
+        return #self._mesh_data -- 1-based vertex index
+    end
+
+    do -- head triangle fan
+        local center_data_i = _particle_i_to_data_offset(1)
+        local center_vertex_i = add_vertex(
+            data[center_data_i + _x_offset],
+            data[center_data_i + _y_offset]
+        )
+        data[center_data_i + _mesh_vertex_index_offset] = center_vertex_i
+
+        local rim_vertex_indices = {}
+        for particle_i = self._head_start_i, self._head_end_i do
+            local i = _particle_i_to_data_offset(particle_i)
+            local vertex_i = add_vertex(data[i + _x_offset], data[i + _y_offset])
+            data[i + _mesh_vertex_index_offset] = vertex_i
+            table.insert(rim_vertex_indices, vertex_i)
+        end
+
+        local n = #rim_vertex_indices
+        for j = 1, n do
+            local current = rim_vertex_indices[j]
+            local next = rim_vertex_indices[math.wrap(j + 1, n)]
+
+            table.insert(self._triangulation, center_vertex_i)
+            table.insert(self._triangulation, current)
+            table.insert(self._triangulation, next)
+        end
+    end
+
+    self._mesh = rt.Mesh(self._mesh_data, rt.MeshDrawMode.TRIANGLES)
+    self._mesh:set_vertex_map(self._triangulation)
 end
 
 function rt.HairBody:set_contour_query(query)
     meta.typecheck(query, ow.VisibilityQuery)
     self._query = query
-    self._collision_contours = query:get_collision_contours()
     self._contour_collision_lambdas = {}
     return self
 end
@@ -374,10 +427,6 @@ end
 function rt.HairBody:set_should_collide(b)
     meta.typecheck(b, mt.Boolean)
     self._should_collide = b
-end
-
-function rt.HairBody:get_collision_contours()
-    return self._collision_contours
 end
 
 function rt.HairBody:set_gravity(dx, dy)
@@ -411,9 +460,14 @@ function rt.HairBody:set_config(config)
 end
 
 function rt.HairBody:relax()
-    -- TODO
+    local data = self._particles
+    local x, y = self._anchor_x, self._anchor_y
+    for particle_i = 1, self._n_particles do
+        local i = _particle_i_to_data_offset(particle_i)
+        data[i + _x_offset] = x
+        data[i + _y_offset] = y
+    end
 end
-
 
 do -- update
     local _enforce_distance = rt.SoftBody._enforce_exact_distance
@@ -480,6 +534,14 @@ do -- update
 
         local gravity_x, gravity_y = self._gravity_x / damping, self._gravity_y / damping
 
+        local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
+        local subsegments = self._query:get_visible_subsegments(
+            data[1 + _x_offset],
+            data[1 + _y_offset],
+            self._bounds,
+            false -- no visibility polygon
+        )
+
         local reverse_iteration = self._reverse_iteration or false
         for _ = 1, n_sub_steps do
             -- pre solve
@@ -529,12 +591,6 @@ do -- update
                 first_particle_i, last_particle_i, particle_step = n_particles, 1, -1
             else
                 first_particle_i, last_particle_i, particle_step = 1, n_particles, 1
-            end
-
-            -- TODO
-            self._head_lambdas = {}
-            for i = 1, self._head_end_i - self._head_start_i do
-                self._head_lambdas[i] = 0
             end
 
             for _ = 1, n_constraint_iterations do
@@ -679,6 +735,7 @@ do -- update
                 end
 
                 if enforce_contour_collision and collision_query ~= nil then
+                    local max = 0
                     for particle_i = first_particle_i, last_particle_i, particle_step do
                         local ai = _particle_i_to_data_offset(particle_i)
                         local inverse_mass = data[ai + _inverse_mass_offset]
@@ -686,12 +743,6 @@ do -- update
                             local x = data[ai + _x_offset]
                             local y = data[ai + _y_offset]
                             local radius = 1 -- data[ai + _radius_offset]
-
-                            collision_query:get_contours_in_area(
-                                x - radius, y - radius,
-                                2 * radius, 2 * radius,
-                                nearby_contours
-                            )
 
                             if #nearby_contours > 0 then
                                 local lambdas = collision_lambdas[particle_i]
@@ -736,19 +787,40 @@ do -- update
 
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
-                local velocity_x, velocity_y = _post_solve(
+                local velocity_x, velocity_y, new_x, new_y = _post_solve(
                     data[i + _x_offset],
                     data[i + _y_offset],
                     data[i + _previous_x_offset],
                     data[i + _previous_y_offset],
                     sub_delta
                 )
+
+                if new_x < min_x then min_x = new_x end
+                if new_y < min_y then min_y = new_y end
+                if new_x > max_x then max_x = new_x end
+                if new_y > max_y then max_y = new_y end
+
                 data[i + _velocity_x_offset] = velocity_x
                 data[i + _velocity_y_offset] = velocity_y
             end
+
+            self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
         end -- n_sub_steps
 
         self._reverse_iteration = reverse_iteration
+
+        local mesh_data = self._mesh_data
+        for particle_i = 1, self._n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local vertex = mesh_data[data[i + _mesh_vertex_index_offset]]
+            if vertex ~= nil then
+                vertex[1] = data[i + _x_offset]
+                vertex[2] = data[i + _y_offset]
+            end
+        end
+
+        self._mesh:replace_data(mesh_data)
+
         return self
     end
 end
@@ -794,7 +866,7 @@ function rt.HairBody:debug_draw()
         --love.graphics.line(line)
     end
 
-    self:get_draw_contour():draw()
+    self._mesh:draw()
 end
 
 function rt.HairBody:get_draw_contour()
