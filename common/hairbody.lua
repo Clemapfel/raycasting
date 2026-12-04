@@ -15,7 +15,7 @@ rt.settings.hairbody = {
         bending_compliance = 0,
         enforce_bending = false,
 
-        contour_collision_compliance = 1e-7,
+        contour_collision_compliance = 0,
         enforce_contour_collision = true,
 
         enforce_angle = true,
@@ -62,10 +62,25 @@ local _angle_lambda_offset = 21
 local _mesh_vertex_index_offset = 22
 
 local _noop_index = 0
-local _stride = _mesh_vertex_index_offset + 1
 local _particle_i_to_data_offset = function(particle_i)
     if particle_i == _noop_index then return _noop_index end
-    return (particle_i - 1) * _stride + 1
+    return (particle_i - 1) * (_mesh_vertex_index_offset + 1) + 1
+end
+
+local _segment_ax_offset = 0
+local _segment_ay_offset = 1
+local _segment_bx_offset = 2
+local _segment_by_offset = 3
+local _segment_nx_offset = 4
+local _segment_ny_offset = 5
+local _segment_stride = 6
+
+local _segment_i_to_data_offset = function(segment_i)
+    return (segment_i - 1) * _segment_stride + 1
+end
+
+local _get_segment_lambda_i = function(particle_i, segment_i, n_particles)
+    return (segment_i - 1) * n_particles + particle_i
 end
 
 --- @brief
@@ -95,6 +110,9 @@ function rt.HairBody:instantiate(
     self._should_collide = true
     self._reverse_iteration = true
     self._n_particles = head_n_particles + 1 + 3 * tail_n_particles
+
+    self._collision_segments = {}
+    self._collision_lambdas = table.new(self._n_particles, 0)
 
     local particle_i = 0
     local data = self._particles
@@ -531,13 +549,13 @@ do -- update
         local angle_alpha = get_setting("angle_compliance") / sub_delta_sq
 
         local enforce_distance = get_setting("enforce_distance")
-        local enforce_contour_collision = get_setting("enforce_contour_collision")
+        local enforce_collision = get_setting("enforce_contour_collision")
         local enforce_bending = get_setting("enforce_bending")
         local enforce_anchor = get_setting("enforce_anchor")
         local enforce_angle = get_setting("enforce_angle")
         local enforce_orthogonal = get_setting("enforce_orthogonal")
 
-        enforce_contour_collision = enforce_contour_collision and self._should_collide
+        enforce_collision = enforce_collision and self._should_collide
 
         local data = self._particles
         local n_particles = self._n_particles
@@ -551,9 +569,13 @@ do -- update
 
         local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
 
-        if self._subsegment_cache == nil then self._subsegment_cache = {} end
-        local subsegments = self._subsegment_cache
-        table.clear(self._subsegment_cache)
+        table.clear(self._collision_segments)
+        table.clear(self._collision_lambdas)
+
+        local segments = self._collision_segments
+        local segment_lambdas = self._collision_lambdas
+
+        local n_segments = 0
         for segment_data in values(self._query:get_oriented_segments_in_area(
             self._bounds.x + 0.5 * self._bounds.width,
             self._bounds.y + 0.5 * self._bounds.height,
@@ -561,10 +583,15 @@ do -- update
         )) do
             local ax, ay, bx, by = table.unpack(segment_data.segment)
             local nx, ny = segment_data.normal_x, segment_data.normal_y
-            table.insert(subsegments, {
-                data = { ax, ay, bx, by, nx, ny },
-                lambdas = {}
-            })
+            local base = _segment_i_to_data_offset(n_segments + 1)
+            segments[base + _segment_ax_offset] = ax
+            segments[base + _segment_ay_offset] = ay
+            segments[base + _segment_bx_offset] = bx
+            segments[base + _segment_by_offset] = by
+            segments[base + _segment_nx_offset] = nx
+            segments[base + _segment_ny_offset] = ny
+
+            n_segments = n_segments + 1
         end
 
         local reverse_iteration = self._reverse_iteration or false
@@ -598,6 +625,11 @@ do -- update
 
             self._anchor_lambda_x = 0
             self._anchor_lambda_y = 0
+
+            -- reset, also preallocate lambdas
+            for i = 1, n_particles * n_segments do
+                segment_lambdas[i] = 0
+            end
 
             reverse_iteration = not reverse_iteration
             local first_particle_i, last_particle_i, particle_step
@@ -748,16 +780,25 @@ do -- update
                     end
                 end
 
-                if enforce_contour_collision and collision_query ~= nil then
-                    for _, segment in ipairs(subsegments) do
-                        local ax, ay, bx, by, nx, ny = table.unpack(segment.data)
+                if enforce_collision and collision_query ~= nil then
+                    for segment_i = 1, n_segments do
+                        local si = _segment_i_to_data_offset(segment_i)
+                        local ax, ay, bx, by, nx, ny =
+                            segments[si + _segment_ax_offset],
+                            segments[si + _segment_ay_offset],
+                            segments[si + _segment_bx_offset],
+                            segments[si + _segment_by_offset],
+                            segments[si + _segment_nx_offset],
+                            segments[si + _segment_ny_offset]
+
                         for particle_i = 1, n_particles, 1 do
                             local i = _particle_i_to_data_offset(particle_i)
                             local x, y = data[i + _x_offset], data[i + _y_offset]
                             local radius = 1 --data[i + _radius_offset]
 
                             if _point_segment_distance(x, y, ax, ay, bx, by) <= radius then
-                                local lambda = segment.lambdas[particle_i] or 0
+                                local lambda_i = _get_segment_lambda_i(particle_i, segment_i, n_particles)
+                                local lambda = segment_lambdas[lambda_i] or 0
                                 local correction_x, correction_y, new_lambda = _enforce_line_segment_collision(
                                     x, y,
                                     data[i + _inverse_mass_offset],
@@ -769,7 +810,7 @@ do -- update
 
                                 data[i + _x_offset] = x + correction_x
                                 data[i + _y_offset] = y + correction_y
-                                segment.lambdas[particle_i] = new_lambda
+                                segment_lambdas[lambda_i] = new_lambda
                             end
                         end
                     end
