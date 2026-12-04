@@ -86,8 +86,6 @@ function rt.HairBody:instantiate(
     )
 
     self._particles = {}
-    self._collision_contours = {}
-    self._contour_collision_lambdas = {}
     self._query = nil
 
     self._gravity_x, self._gravity_y = 0, 0
@@ -420,7 +418,6 @@ end
 function rt.HairBody:set_contour_query(query)
     meta.typecheck(query, ow.VisibilityQuery)
     self._query = query
-    self._contour_collision_lambdas = {}
     return self
 end
 
@@ -475,8 +472,27 @@ do -- update
     local _enforce_orthogonal = rt.SoftBody._enforce_orthogonal
     local _enforce_polygon_collision = rt.SoftBody._enforce_polygon_collision
     local _enforce_direction = rt.SoftBody._enforce_direction
+    local _enforce_line_segment_collision = rt.SoftBody._enforce_line_segment_collision
     local _pre_solve = rt.SoftBody._pre_solve
     local _post_solve = rt.SoftBody._post_solve
+
+    local _point_segment_distance = function(px, py, ax, ay, bx, by)
+        local abx, aby = bx - ax, by - ay
+        local length_squared = abx * abx + aby * aby
+
+        if length_squared <= math.eps then
+            return math.magnitude(px - ax, py - ay), ax, ay
+        end
+
+        local t = ((px - ax) * abx + (py - ay) * aby) / length_squared
+
+        if t < 0 then t = 0 elseif t > 1 then t = 1 end
+
+        local closest_x = ax + t * abx
+        local closest_y = ay + t * aby
+
+        return math.magnitude(px - closest_x, py - closest_y), closest_x, closest_y
+    end
 
     function rt.HairBody:update(delta)
         meta.typecheck(self, rt.HairBody, delta, mt.Number)
@@ -526,7 +542,6 @@ do -- update
         local data = self._particles
         local n_particles = self._n_particles
         local collision_query = self._query
-        local collision_lambdas = self._contour_collision_lambdas
         local nearby_contours = {}
 
         local anchor_x, anchor_y = self._anchor_x, self._anchor_y
@@ -535,12 +550,22 @@ do -- update
         local gravity_x, gravity_y = self._gravity_x / damping, self._gravity_y / damping
 
         local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
-        local subsegments = self._query:get_visible_subsegments(
-            data[1 + _x_offset],
-            data[1 + _y_offset],
-            self._bounds,
-            false -- no visibility polygon
-        )
+
+        if self._subsegment_cache == nil then self._subsegment_cache = {} end
+        local subsegments = self._subsegment_cache
+        table.clear(self._subsegment_cache)
+        for segment_data in values(self._query:get_oriented_segments_in_area(
+            self._bounds.x + 0.5 * self._bounds.width,
+            self._bounds.y + 0.5 * self._bounds.height,
+            self._bounds
+        )) do
+            local ax, ay, bx, by = table.unpack(segment_data.segment)
+            local nx, ny = segment_data.normal_x, segment_data.normal_y
+            table.insert(subsegments, {
+                data = { ax, ay, bx, by, nx, ny },
+                lambdas = {}
+            })
+        end
 
         local reverse_iteration = self._reverse_iteration or false
         for _ = 1, n_sub_steps do
@@ -573,17 +598,6 @@ do -- update
 
             self._anchor_lambda_x = 0
             self._anchor_lambda_y = 0
-
-            if enforce_contour_collision then
-                for particle_i = 1, n_particles do
-                    local lambdas = collision_lambdas[particle_i]
-                    if lambdas ~= nil then
-                        for contour in keys(lambdas) do
-                            lambdas[contour] = nil
-                        end
-                    end
-                end
-            end
 
             reverse_iteration = not reverse_iteration
             local first_particle_i, last_particle_i, particle_step
@@ -735,44 +749,27 @@ do -- update
                 end
 
                 if enforce_contour_collision and collision_query ~= nil then
-                    local max = 0
-                    for particle_i = first_particle_i, last_particle_i, particle_step do
-                        local ai = _particle_i_to_data_offset(particle_i)
-                        local inverse_mass = data[ai + _inverse_mass_offset]
-                        if inverse_mass > 0 then
-                            local x = data[ai + _x_offset]
-                            local y = data[ai + _y_offset]
-                            local radius = 1 -- data[ai + _radius_offset]
+                    for _, segment in ipairs(subsegments) do
+                        local ax, ay, bx, by, nx, ny = table.unpack(segment.data)
+                        for particle_i = 1, n_particles, 1 do
+                            local i = _particle_i_to_data_offset(particle_i)
+                            local x, y = data[i + _x_offset], data[i + _y_offset]
+                            local radius = 1 --data[i + _radius_offset]
 
-                            if #nearby_contours > 0 then
-                                local lambdas = collision_lambdas[particle_i]
-                                if lambdas == nil then
-                                    lambdas = {}
-                                    collision_lambdas[particle_i] = lambdas
-                                end
+                            if _point_segment_distance(x, y, ax, ay, bx, by) <= radius then
+                                local lambda = segment.lambdas[particle_i] or 0
+                                local correction_x, correction_y, new_lambda = _enforce_line_segment_collision(
+                                    x, y,
+                                    data[i + _inverse_mass_offset],
+                                    radius,
+                                    ax, ay, bx, by, nx, ny,
+                                    contour_alpha,
+                                    lambda
+                                )
 
-                                for contour_i = 1, #nearby_contours do
-                                    local contour = nearby_contours[contour_i]
-                                    local lambda_before = lambdas[contour] or 0
-                                    local correction_x, correction_y, lambda_new = _enforce_polygon_collision(
-                                        x - contour.offset_x,
-                                        y - contour.offset_y,
-                                        inverse_mass,
-                                        radius,
-                                        contour.edges,
-                                        contour.n_edges,
-                                        contour_alpha,
-                                        lambda_before,
-                                        contour.keep_outside
-                                    )
-
-                                    x = x + correction_x
-                                    y = y + correction_y
-                                    lambdas[contour] = lambda_new
-                                end
-
-                                data[ai + _x_offset] = x
-                                data[ai + _y_offset] = y
+                                data[i + _x_offset] = x + correction_x
+                                data[i + _y_offset] = y + correction_y
+                                segment.lambdas[particle_i] = new_lambda
                             end
                         end
                     end
@@ -795,10 +792,11 @@ do -- update
                     sub_delta
                 )
 
-                if new_x < min_x then min_x = new_x end
-                if new_y < min_y then min_y = new_y end
-                if new_x > max_x then max_x = new_x end
-                if new_y > max_y then max_y = new_y end
+                local radius = data[i + _radius_offset]
+                if new_x - radius < min_x then min_x = new_x - radius end
+                if new_y - radius < min_y then min_y = new_y - radius end
+                if new_x + radius > max_x then max_x = new_x + radius end
+                if new_y + radius > max_y then max_y = new_y + radius end
 
                 data[i + _velocity_x_offset] = velocity_x
                 data[i + _velocity_y_offset] = velocity_y
@@ -858,15 +856,24 @@ function rt.HairBody:debug_draw()
         })
     end
 
+
+    rt.Palette.BLACK:bind()
+    self._mesh:draw()
+
     love.graphics.setLineWidth(2)
     rt.Palette.TRUE_MAGENTA:bind()
 
-    --love.graphics.line(outer)
+    love.graphics.line(outer)
     for line in values(pairings) do
-        --love.graphics.line(line)
+        love.graphics.line(line)
     end
 
-    self._mesh:draw()
+    if self._subsegment_cache ~= nil then
+        for entry in values(self._subsegment_cache) do
+            local data = entry.data
+            love.graphics.line(data[1], data[2], data[3], data[4])
+        end
+    end
 end
 
 function rt.HairBody:get_draw_contour()
