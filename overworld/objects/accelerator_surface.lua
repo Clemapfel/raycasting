@@ -185,6 +185,8 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
         data[2] = data[2] - y
     end
 
+    rt.critical("In rt.AcceleratorSurface: TODO create mesh from rounded contour")
+
     -- mesh
 
     self._outline = object:create_contour(true):close():round(10)

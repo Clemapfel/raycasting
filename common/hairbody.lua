@@ -256,7 +256,7 @@ function rt.HairBody:instantiate(
     self._head_end_i = particle_i
 
     local tail_height_easing = function(t)
-        return math.max(4, (1 - t) * head_radius)
+        return math.clamp(0.05, 0.5, (1 - t)) * head_radius
     end
 
     local tail_mass_easing = function(t)
@@ -404,7 +404,7 @@ function rt.HairBody:set_contour_query(query)
     return self
 end
 
-function rt.HairBody:set_should_collide(b)
+function rt.HairBody:set_use_collision(b)
     meta.typecheck(b, mt.Boolean)
     self._should_collide = b
 end

@@ -442,7 +442,8 @@ do -- softbody_update
 
         return
         (position_x - previous_x) / delta,
-        (position_y - previous_y) / delta
+        (position_y - previous_y) / delta,
+        position_x, position_y
     end
 
     -- Each constraint kernel reads one particle (and, where required, its
@@ -768,6 +769,82 @@ do -- softbody_update
         lambda_y_before + delta_lambda_y
     end
 
+    rt.SoftBody._enforce_line_segment_collision = function(
+        position_x, position_y, inverse_mass,
+        radius,
+        ax, ay, bx, by,
+        normal_x, normal_y,
+        alpha,
+        lambda_before
+    )
+        if inverse_mass <= 0 then
+            return 0, 0, lambda_before, 0, 0
+        end
+
+        local dx, dy = bx - ax, by - ay
+        local length_squared = dot(dx, dy, dx, dy)
+
+        local px, py = position_x - ax, position_y - ay
+
+        -- unclamped projection parameter along the segment
+        local t = 0
+        if length_squared > eps then
+            t = dot(px, py, dx, dy) / length_squared
+        end
+
+        local signed_distance
+        local contact_nx, contact_ny
+
+        if t > 0 and t < 1 then
+            -- within the segment's extent: flat contact, signed by the supplied normal.
+            -- negative values mean the particle is on the wrong side (penetrating),
+            -- in which case it is pushed back out along +normal
+            local n_x, n_y = normalize(normal_x, normal_y)
+            signed_distance = dot(px, py, n_x, n_y)
+            contact_nx, contact_ny = n_x, n_y
+        else
+            -- beyond an end: round cap around the nearest endpoint
+            local cx, cy
+            if t <= 0 then
+                cx, cy = ax, ay
+            else
+                cx, cy = bx, by
+            end
+
+            local offset_x = position_x - cx
+            local offset_y = position_y - cy
+            local distance = magnitude(offset_x, offset_y)
+
+            signed_distance = distance
+            if distance > eps then
+                contact_nx, contact_ny = offset_x / distance, offset_y / distance
+            else
+                -- exactly on the endpoint, fall back to the supplied normal
+                contact_nx, contact_ny = normalize(normal_x, normal_y)
+            end
+        end
+
+        local constraint = signed_distance - radius
+        if constraint >= 0 then
+            return 0, 0, lambda_before, 0, 0
+        end
+
+        local denominator = inverse_mass + alpha
+        if denominator < eps then
+            return 0, 0, lambda_before, 0, 0
+        end
+
+        -- unilateral constraint: lambda is clamped to be non-negative
+        local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+        local lambda_new = max(lambda_before + delta_lambda, 0)
+        delta_lambda = lambda_new - lambda_before
+
+        local correction_x = inverse_mass * delta_lambda * contact_nx
+        local correction_y = inverse_mass * delta_lambda * contact_ny
+
+        return correction_x, correction_y, lambda_new, contact_nx, contact_ny
+    end
+
     rt.SoftBody._enforce_orthogonal = function(
         ax, ay, bx, by, cx, cy,
         inverse_mass_a, inverse_mass_b, inverse_mass_c,
@@ -879,7 +956,7 @@ do -- softbody_update
         end
 
         local damping = get_setting("damping")
-        local timestep = get_setting("timestep")
+        local timestep = delta
         local n_sub_steps = get_setting("n_sub_steps")
         local n_constraint_iterations = get_setting("n_constraint_iterations")
         local max_n_steps = rt.settings.softbody.max_n_steps

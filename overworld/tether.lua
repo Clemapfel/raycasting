@@ -1,4 +1,4 @@
-require "common.softbody"
+require "common.soft_body"
 require "common.path"
 
 rt.settings.overworld.tether = {

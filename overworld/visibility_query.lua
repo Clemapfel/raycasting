@@ -17,119 +17,11 @@ local function _dedupe(list, eps)
     return result
 end
 
--- layout expected by rt.SoftBody._enforce_polygon_collision
-local _edge_x1_offset = 0
-local _edge_y1_offset = 1
-local _edge_dx_offset = 2
-local _edge_dy_offset = 3
-local _edge_inverse_length_squared_offset = 4
-local _edge_normal_x_offset = 5
-local _edge_normal_y_offset = 6
-local _edge_inverse_dy_offset = 7
-local _edge_stride = 8
-
-local _edge_i_to_data_offset = function(edge_i)
-    return (edge_i - 1) * _edge_stride + 1
-end
-
-local _contour_cell_size = 256
-local _max_contour_cells = 64
-local _max_query_cells = 256
-
-local function _create_collision_contour(entry)
-    local contour = entry.contour
-    local n_points = #contour / 2
-    if n_points < 3 then return nil end
-
-    local first_x, first_y = contour[1], contour[2]
-    local last_x, last_y = contour[#contour - 1], contour[#contour]
-    local is_closed = first_x == last_x and first_y == last_y
-    local n_points_without_duplicate = is_closed and (n_points - 1) or n_points
-    local n_edges = n_points_without_duplicate
-    if n_edges < 3 then return nil end
-
-    local min_x, min_y = math.huge, math.huge
-    local max_x, max_y = -math.huge, -math.huge
-    local signed_area_twice = 0
-
-    for point_i = 1, n_points_without_duplicate do
-        local i = (point_i - 1) * 2 + 1
-        local next_i = (point_i % n_points_without_duplicate) * 2 + 1
-        local x1, y1 = contour[i], contour[i + 1]
-        local x2, y2 = contour[next_i], contour[next_i + 1]
-
-        min_x, min_y = math.min(min_x, x1), math.min(min_y, y1)
-        max_x, max_y = math.max(max_x, x1), math.max(max_y, y1)
-        signed_area_twice = signed_area_twice + x1 * y2 - x2 * y1
-    end
-
-    local edges = table.new(n_edges * _edge_stride, 0)
-    local edge_count = 0
-    local is_counter_clockwise = signed_area_twice >= 0
-
-    for edge_i = 1, n_edges do
-        local i = (edge_i - 1) * 2 + 1
-        local next_i = (edge_i % n_edges) * 2 + 1
-        local x1, y1 = contour[i], contour[i + 1]
-        local x2, y2 = contour[next_i], contour[next_i + 1]
-        local dx, dy = x2 - x1, y2 - y1
-        local length_squared = dx * dx + dy * dy
-
-        if length_squared > 1e-12 then
-            edge_count = edge_count + 1
-            local data_i = _edge_i_to_data_offset(edge_count)
-            local inverse_length = 1 / math.sqrt(length_squared)
-            local normal_x, normal_y
-            if is_counter_clockwise then
-                normal_x, normal_y = dy * inverse_length, -dx * inverse_length
-            else
-                normal_x, normal_y = -dy * inverse_length, dx * inverse_length
-            end
-
-            edges[data_i + _edge_x1_offset] = x1
-            edges[data_i + _edge_y1_offset] = y1
-            edges[data_i + _edge_dx_offset] = dx
-            edges[data_i + _edge_dy_offset] = dy
-            edges[data_i + _edge_inverse_length_squared_offset] = 1 / length_squared
-            edges[data_i + _edge_normal_x_offset] = normal_x
-            edges[data_i + _edge_normal_y_offset] = normal_y
-            edges[data_i + _edge_inverse_dy_offset] = dy ~= 0 and (1 / dy) or 0
-        end
-    end
-
-    if edge_count < 3 then return nil end
-
-    local keep_outside = entry.keep_outside
-    if keep_outside == nil then keep_outside = true end
-    rt.assert(meta.is_boolean(keep_outside),
-        "In ow.VisibilityQuery: contour `keep_outside` must be a boolean")
-
-    return {
-        index = 0,
-        entry = entry,
-        edges = edges,
-        n_edges = edge_count,
-        is_dynamic = entry.is_dynamic,
-        keep_outside = keep_outside,
-        offset_x = 0,
-        offset_y = 0,
-        local_min_x = min_x,
-        local_min_y = min_y,
-        local_max_x = max_x,
-        local_max_y = max_y,
-        min_x = min_x,
-        min_y = min_y,
-        max_x = max_x,
-        max_y = max_y
-    }
-end
-
 --- @brief
 ---
 --- input format: {
 ---     contour : Table<Number>
 ---     is_dynamic : Boolean
----     keep_outside : Boolean, optional, defaults to true for polygon collision
 --- }
 ---
 --- output format: {
@@ -166,98 +58,6 @@ function ow.VisibilityQuery:initialize(entries)
 
     self._cache_hash = nil
     self._cache = nil
-
-    -- prepare full polygon data separately from the visibility segments
-    self._collision_contours = {}
-    local entry_to_collision_contour = {}
-    for _, entry in ipairs(entries) do
-        local collision_contour = _create_collision_contour(entry)
-        if collision_contour ~= nil then
-            collision_contour.index = #self._collision_contours + 1
-            table.insert(self._collision_contours, collision_contour)
-            entry_to_collision_contour[entry] = collision_contour
-        end
-    end
-
-    -- Uniform-grid broadphase for contour AABBs. Large contours are kept in
-    -- a separate list so they do not occupy an excessive number of cells.
-    self._contour_grid = {}
-    self._large_collision_contours = {}
-    self._contour_query_stamp = 0
-
-    local remove_collision_contour_from_grid = function(collision_contour)
-        if collision_contour._is_large then
-            local index = collision_contour._large_index
-            local last_index = #self._large_collision_contours
-            local last = self._large_collision_contours[last_index]
-            self._large_collision_contours[index] = last
-            self._large_collision_contours[last_index] = nil
-            if last ~= collision_contour then
-                last._large_index = index
-            end
-            collision_contour._large_index = nil
-            collision_contour._is_large = nil
-        elseif collision_contour._grid_positions ~= nil then
-            for key, index in pairs(collision_contour._grid_positions) do
-                local cell = self._contour_grid[key]
-                local last_index = #cell
-                local last = cell[last_index]
-                cell[index] = last
-                cell[last_index] = nil
-                if last ~= collision_contour then
-                    last._grid_positions[key] = index
-                end
-                if #cell == 0 then self._contour_grid[key] = nil end
-            end
-            collision_contour._grid_positions = nil
-        end
-    end
-
-    local insert_collision_contour_into_grid = function(collision_contour)
-        local min_cell_x = math.floor(collision_contour.min_x / _contour_cell_size)
-        local min_cell_y = math.floor(collision_contour.min_y / _contour_cell_size)
-        local max_cell_x = math.floor(collision_contour.max_x / _contour_cell_size)
-        local max_cell_y = math.floor(collision_contour.max_y / _contour_cell_size)
-        local n_cells = (max_cell_x - min_cell_x + 1) * (max_cell_y - min_cell_y + 1)
-
-        if n_cells > _max_contour_cells then
-            local index = #self._large_collision_contours + 1
-            self._large_collision_contours[index] = collision_contour
-            collision_contour._is_large = true
-            collision_contour._large_index = index
-            return
-        end
-
-        local positions = {}
-        collision_contour._grid_positions = positions
-        for cell_y = min_cell_y, max_cell_y do
-            for cell_x = min_cell_x, max_cell_x do
-                local key = cell_x .. "_" .. cell_y
-                local cell = self._contour_grid[key]
-                if cell == nil then
-                    cell = {}
-                    self._contour_grid[key] = cell
-                end
-
-                local index = #cell + 1
-                cell[index] = collision_contour
-                positions[key] = index
-            end
-        end
-    end
-
-    local update_collision_contour_index = function(collision_contour)
-        remove_collision_contour_from_grid(collision_contour)
-        collision_contour.min_x = collision_contour.local_min_x + collision_contour.offset_x
-        collision_contour.min_y = collision_contour.local_min_y + collision_contour.offset_y
-        collision_contour.max_x = collision_contour.local_max_x + collision_contour.offset_x
-        collision_contour.max_y = collision_contour.local_max_y + collision_contour.offset_y
-        insert_collision_contour_into_grid(collision_contour)
-    end
-
-    for _, collision_contour in ipairs(self._collision_contours) do
-        insert_collision_contour_into_grid(collision_contour)
-    end
 
     local create_raw = function(entry, ax, ay, bx, by)
         meta.typecheck(entry, mt.Table, ax, mt.Number, ay, mt.Number, bx, mt.Number, by, mt.Number)
@@ -377,15 +177,11 @@ function ow.VisibilityQuery:initialize(entries)
     local variable_userdatas = {}
     for _, final in ipairs(final_segments) do
         local body, shape = nil, nil
-        local collision_contour = entry_to_collision_contour[final.entry]
         if final.entry.is_dynamic then
             body = entry_to_body[final.entry]
             if body == nil then
                 body = love.physics.newBody(self._world, 0, 0, b2.BodyType.STATIC)
                 entry_to_body[final.entry] = body
-                if collision_contour ~= nil then
-                    collision_contour.body = body
-                end
             end
 
             -- if dynamic, use per-entry body
@@ -406,11 +202,6 @@ function ow.VisibilityQuery:initialize(entries)
                 meta.typecheck(self, mt.Table, x, mt.Number, y, mt.Number)
                 if body ~= nil then
                     body:setPosition(x, y)
-                    if collision_contour ~= nil then
-                        collision_contour.offset_x = x
-                        collision_contour.offset_y = y
-                        update_collision_contour_index(collision_contour)
-                    end
                 else
                     rt.error("In ow.VisibilityQuery: trying to call userdata `set_offset`, but the segments for this userdata where declared as non-dynamic")
                 end
@@ -454,93 +245,56 @@ function ow.VisibilityQuery:get_segments_in_area(aabb)
     return result
 end
 
---- @brief return full polygon contours whose bounds overlap an area
---- @param aabb_or_x rt.AABB | Number
---- @param y Number? area y when numeric arguments are used
---- @param width Number? area width when numeric arguments are used
---- @param height Number? area height when numeric arguments are used
---- @param result Table? optional reusable result table
-function ow.VisibilityQuery:get_contours_in_area(aabb_or_x, y, width, height, result)
-    local min_x, min_y, max_x, max_y
-    if not meta.is_number(aabb_or_x) then
-        meta.typecheck(aabb_or_x, rt.AABB)
-        local aabb = aabb_or_x
-        min_x, min_y = aabb.x, aabb.y
-        max_x, max_y = aabb.x + aabb.width, aabb.y + aabb.height
-        result = y
-    else
-        meta.typecheck(
-            aabb_or_x, mt.Number,
-            y, mt.Number,
-            width, mt.Number,
-            height, mt.Number
-        )
-        min_x, min_y = aabb_or_x, y
-        max_x, max_y = min_x + width, min_y + height
-    end
+--- @brief Get all line segments intersecting an axis-aligned bounding box.
+--- Each result contains a world-space `segment` and a unit normal pointing
+--- toward the query point (`px`, `py`). If the point lies on the segment's
+--- line, the left normal is used.
+function ow.VisibilityQuery:get_visible_segments(px, py, aabb)
+    meta.typecheck(aabb, rt.AABB, px, mt.Number, py, mt.Number)
 
-    if result == nil then
-        result = {}
-    else
-        meta.typecheck(result, mt.Table)
-        for i = #result, 1, -1 do
-            result[i] = nil
+    local shapes = self._world:getShapesInArea(
+        aabb.x,
+        aabb.y,
+        aabb.x + aabb.width,
+        aabb.y + aabb.height
+    )
+
+    local result = {}
+    for _, shape in ipairs(shapes) do
+        local userdata = shape:getUserData()
+        local ax, ay, bx, by = table.unpack(userdata.segment)
+
+        if userdata.body ~= nil then
+            local offset_x, offset_y = userdata.body:getPosition()
+            ax = ax + offset_x
+            ay = ay + offset_y
+            bx = bx + offset_x
+            by = by + offset_y
         end
-    end
 
-    if min_x > max_x then min_x, max_x = max_x, min_x end
-    if min_y > max_y then min_y, max_y = max_y, min_y end
+        local dx, dy = bx - ax, by - ay
+        local length = math.magnitude(dx, dy)
+        local normal_x, normal_y = 0, 0
+        if length > 1e-12 then
+            normal_x = -dy / length
+            normal_y = dx / length
 
-    self._contour_query_stamp = self._contour_query_stamp + 1
-    local query_stamp = self._contour_query_stamp
-
-    local add_if_overlapping = function(collision_contour)
-        if collision_contour._query_stamp ~= query_stamp
-            and collision_contour.min_x <= max_x
-            and collision_contour.max_x >= min_x
-            and collision_contour.min_y <= max_y
-            and collision_contour.max_y >= min_y
-        then
-            collision_contour._query_stamp = query_stamp
-            table.insert(result, collision_contour)
-        end
-    end
-
-    local min_cell_x = math.floor(min_x / _contour_cell_size)
-    local min_cell_y = math.floor(min_y / _contour_cell_size)
-    local max_cell_x = math.floor(max_x / _contour_cell_size)
-    local max_cell_y = math.floor(max_y / _contour_cell_size)
-    local n_cells = (max_cell_x - min_cell_x + 1) * (max_cell_y - min_cell_y + 1)
-
-    if n_cells > _max_query_cells then
-        for _, collision_contour in ipairs(self._collision_contours) do
-            add_if_overlapping(collision_contour)
-        end
-    else
-        for cell_y = min_cell_y, max_cell_y do
-            for cell_x = min_cell_x, max_cell_x do
-                local key = cell_x .. "_" .. cell_y
-                local cell = self._contour_grid[key]
-                if cell ~= nil then
-                    for i = 1, #cell do
-                        add_if_overlapping(cell[i])
-                    end
-                end
+            local midpoint_x = (ax + bx) * 0.5
+            local midpoint_y = (ay + by) * 0.5
+            if dx * (py - midpoint_y) - dy * (px - midpoint_x) < 0 then
+                normal_x = -normal_x
+                normal_y = -normal_y
             end
         end
 
-        for _, collision_contour in ipairs(self._large_collision_contours) do
-            add_if_overlapping(collision_contour)
-        end
+        table.insert(result, {
+            segment = { ax, ay, bx, by },
+            normal_x = normal_x,
+            normal_y = normal_y
+        })
     end
 
-    table.sort(result, function(a, b) return a.index < b.index end)
     return result
-end
-
---- @brief get all prepared polygon collision contours
-function ow.VisibilityQuery:get_collision_contours()
-    return self._collision_contours
 end
 
 do
@@ -605,6 +359,7 @@ do
     local empty = {}
 
     --- @brief get all subsegments that are visible from a point
+    --- Each returned item contains `normal`, a unit vector pointing toward the query origin.
     function ow.VisibilityQuery:get_visible_subsegments(x, y, bounds, compute_polygon)
         if compute_polygon == nil then compute_polygon = false end
         meta.typecheck(x, mt.Number, y, mt.Number, bounds, rt.AABB, compute_polygon, mt.Boolean)
@@ -747,15 +502,48 @@ do
         local current_start_x, current_start_y = nil, nil
         local current_end_x, current_end_y = nil, nil
 
+        -- Return a unit normal for the segment, choosing the side that contains
+        -- the query origin. If the origin lies on the line, use the left normal.
+        local function get_normal_towards_origin(ax, ay, bx, by, length)
+            local dx, dy = bx - ax, by - ay
+            if length <= 1e-12 then
+                return 0, 0
+            end
+
+            local nx, ny = -dy / length, dx / length
+            local midpoint_x = (ax + bx) * 0.5
+            local midpoint_y = (ay + by) * 0.5
+
+            -- The sign of this cross product selects the side of the line
+            -- containing the origin without another normalization or sqrt.
+            if dx * (y - midpoint_y) - dy * (x - midpoint_x) < 0 then
+                nx, ny = -nx, -ny
+            end
+
+            return nx, ny
+        end
+
         local function push_current()
             if current_edge ~= nil
                 and (not compute_polygon or edge_to_is_bound[current_edge] ~= true)
                 and current_start_x ~= nil
             then
-                if math.distance(current_start_x, current_start_y, current_end_x, current_end_y) > 1 then
+                local dx = current_end_x - current_start_x
+                local dy = current_end_y - current_start_y
+                local length = math.magnitude(dx, dy)
+                if length > 1 then
+                    local segment = { current_start_x, current_start_y, current_end_x, current_end_y }
+                    local normal_x, normal_y = get_normal_towards_origin(
+                        current_start_x, current_start_y,
+                        current_end_x, current_end_y,
+                        length
+                    )
+
                     table.insert(subsegments, {
                         edge = current_edge,
-                        subsegment = { current_start_x, current_start_y, current_end_x, current_end_y }
+                        subsegment = segment,
+                        normal_x = normal_x,
+                        normal_y = normal_y
                     })
                 end
             end
@@ -1021,6 +809,12 @@ do
             local last = subsegments[#subsegments]
             last.subsegment[3] = first.subsegment[3]
             last.subsegment[4] = first.subsegment[4]
+
+            -- The wrapped segment changed endpoints, so refresh its normal.
+            local ax, ay = last.subsegment[1], last.subsegment[2]
+            local bx, by = last.subsegment[3], last.subsegment[4]
+            local dx, dy = bx - ax, by - ay
+            last.normal_x, last.normal_y = get_normal_towards_origin(ax, ay, bx, by, math.magnitude(dx, dy))
         end
 
         self._cache = {

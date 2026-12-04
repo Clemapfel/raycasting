@@ -597,7 +597,6 @@ function rt.Player:update(delta)
 
             local anchor_body = is_bubble and self._bubble_body or self._body
             local player_velocity_x, player_velocity_y = anchor_body:get_velocity()
-            self._graphics_body:set_player_velocity(player_velocity_x, player_velocity_y)
 
             local gm = self:get_gravity_multiplier()
             local gx, gy = self:get_gravity_direction()
@@ -840,9 +839,9 @@ function rt.Player:update(delta)
             self._graphics_body:set_core_stencil_bodies(core_stencil)
 
             if self:get_is_ghost() == true or self:get_is_disabled() == true then
-                self._graphics_body:set_should_collide(false)
+                self._graphics_body:set_use_collision(false)
             else
-                self._graphics_body:set_should_collide(true)
+                self._graphics_body:set_use_collision(true)
             end
         end
     end
