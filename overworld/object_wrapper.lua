@@ -912,7 +912,7 @@ local _default_schema = {
 
 --- @brief
 function ow.ObjectWrapper:validate_schema(schema, ...)
-    meta.typecheck(schema, mt.Schema)
+    meta.typecheck(schema, mt.schema)
     if select("#", ...) <= 0 then rt.error("In ow.ObjectWrapper.validate_schema: argument #2 is nil, no shape type provided") end
 
     for k, v in pairs(_default_schema) do schema[k] = v end

@@ -100,8 +100,8 @@ return {
           name = "Speed",
           type = "CameraFit",
           shape = "polygon",
-          x = 4704,
-          y = 832,
+          x = 4640,
+          y = 800,
           width = 0,
           height = 0,
           rotation = 0,
@@ -109,9 +109,9 @@ return {
           visible = true,
           polygon = {
             { x = 0, y = 32 },
-            { x = 0, y = 528 },
-            { x = 592, y = 528 },
-            { x = 592, y = 32 }
+            { x = 0, y = 608 },
+            { x = 752, y = 608 },
+            { x = 752, y = 32 }
           },
           properties = {}
         },
