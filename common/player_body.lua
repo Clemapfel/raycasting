@@ -17,8 +17,12 @@ rt.settings.player_body = {
     hair_radius_offset = 0,
     bubble_radius_offset = -2,
 
+    hair_stretch = 2,
+
+    outline_width = 2,
+
     squish_speed = 2, -- fraction
-    squish_magnitude = 0.2 -- fraction
+    squish_magnitude = 0.2, -- fraction
 }
 
 --- @class rt.PlayerBody
@@ -56,7 +60,9 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._opacity = 1
     self._saturation = 1
 
-    self._contraction_motion = rt.SmoothedMotion1D(1)
+    self._bubble_contraction_motion = rt.SmoothedMotion1D(1)
+    self._hair_contraction_motion = rt.SmoothedMotion1D(1)
+    self._global_contraction_motion = rt.SmoothedMotion1D(1)
 
     self._position_x = position_x
     self._position_y = position_y
@@ -78,35 +84,16 @@ function rt.PlayerBody:instantiate(position_x, position_y)
             rt.settings.player_body.bubble_n_particles
         )
 
-        local hair_contour
-        do
-            local vertices = {}
-            local n = rt.settings.player_body.hair_n_particles
-            local cx, cy = position_x, position_y
-            local radius = rt.settings.player.radius + rt.settings.player_body.hair_radius_offset
-            local bulge = 50         -- bulge height relative to radius
-            local bulge_center = 0.25 * math.pi     -- angle (radians) of the bulge's peak
-            local sharpness = 100     -- higher = narrower bulge
+        local hair_contour = rt.PolylineCircle(
+            position_x, position_y,
+            rt.settings.player.radius + rt.settings.player_body.hair_radius_offset,
+            rt.settings.player_body.hair_n_particles
+        )
 
-            for i = 1, n do
-                local t = (i - 1) / n
-                local angle = t * math.tau
-
-                -- smooth periodic bump: 1 at bulge_center, decays toward 0 on the far side
-                local bump = math.exp(sharpness * (math.cos(angle - bulge_center) - 1))
-
-                local r = radius * (1 + bulge * bump)
-
-                table.insert(vertices, cx + math.cos(angle) * r)
-                table.insert(vertices, cy + math.sin(angle) * r)
-            end
-
-            hair_contour = rt.Polyline(vertices)
-        end
-
-        --self._bubble_body = rt.SoftBody(bubble_contour)
+        self._bubble_body = rt.SoftBody(bubble_contour)
         self._core_body = rt.SoftBody(core_contour)
         self._hair_body = rt.SoftBody(hair_contour)
+        self._hair_body:set_stretch(true, rt.settings.player_body.hair_stretch)
     end
 
     self._body_stencil_bodies = {}
@@ -160,18 +147,23 @@ end
 
 --- @brief
 function rt.PlayerBody:update(delta)
-    local contraction = self._contraction_motion:get_value()
     for body in range(
         self._core_body,
         self._bubble_body,
         self._hair_body
     ) do
         body:update(delta)
-        body:set_contraction(contraction)
     end
 
+    local t = self._global_contraction_motion:get_value()
+    self._bubble_body:set_contraction(t * self._bubble_contraction_motion:get_value())
+    self._hair_body:set_contraction(t * self._hair_contraction_motion:get_value())
+
     for motion in range(
-        self._contraction_motion,
+        self._bubble_contraction_motion,
+        self._hair_contraction_motion,
+        self._global_contraction_motion,
+
         self._down_squish_motion,
         self._right_squish_motion,
         self._up_squish_motion,
@@ -200,7 +192,7 @@ end
 
 --- @brief
 function rt.PlayerBody:set_contraction(t)
-    self._contraction_motion:set_target_value(t)
+    self._global_contraction_motion:set_target_value(t)
 end
 
 --- @brief
@@ -280,6 +272,9 @@ function rt.PlayerBody:draw_body()
         self._bubble_body:draw_base()
     end
 
+    love.graphics.setLineStyle("smooth")
+    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+    love.graphics.setLineJoin("bevel")
     self._color:bind()
 
     if self._hair_body ~= nil then
@@ -311,8 +306,9 @@ function rt.PlayerBody:draw_core()
 
     self:_apply_transform()
 
-    love.graphics.setLineWidth(2)
-    love.graphics.setLineJoin("none")
+    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+    love.graphics.setLineJoin("miter")
+    self._color:bind()
 
     local r, g, b = self._color:unpack()
 
@@ -326,7 +322,6 @@ function rt.PlayerBody:draw_core()
     self._core_body:draw_base()
     core_shader:unbind()
 
-    love.graphics.setLineJoin("none")
     self._color:clone():lighten(0.2):bind()
     self._core_body:draw_outline()
 
@@ -371,13 +366,25 @@ end
 --- @brief
 function rt.PlayerBody:set_state(state)
     self._state = state
-
-    -- TODO
+    if state == rt.PlayerBodyState.BUBBLE then
+        self._bubble_contraction_motion:set_target_value(1)
+        self._hair_contraction_motion:set_target_value(0)
+    else
+        self._bubble_contraction_motion:set_target_value(0)
+        self._hair_contraction_motion:set_target_value(1)
+    end
 end
 
 --- @brief
 function rt.PlayerBody:draw_bloom()
-    -- TODO
+    love.graphics.setLineStyle("smooth")
+    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+    love.graphics.setLineJoin("bevel")
+    self._color:bind()
+
+    for body in range(self._core_body, self._bubble_body, self._hair_body) do
+        body:draw_outline()
+    end
 end
 
 --- @brief

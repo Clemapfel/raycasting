@@ -118,7 +118,7 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
             local line_width = 6
             love.graphics.setLineWidth(line_width)
             love.graphics.setLineStyle("smooth")
-            love.graphics.setLineJoin("none")
+            love.graphics.setLineJoin("bevel")
 
             _particle_texture:bind()
             love.graphics.translate(x + center_x - centroid_x, y + center_y - centroid_y)

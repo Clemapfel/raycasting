@@ -117,10 +117,8 @@ function rt.SoftBody:instantiate(contour)
     self._collision_lambdas = {}
 
     self._volume_lambda = 0
-    self._volume_gradient = table.new(2 * n) -- reusable scratch for the area constraint
+    self._volume_gradient = table.new(2 * n, 0)
     self._angular_momentum_lambda = 0
-
-    self._rest_area = rest_area
 
     -- data
     self._particles = {}
@@ -188,20 +186,33 @@ function rt.SoftBody:instantiate(contour)
 
     local anchor_x = self._bounds.x + 0.5 * self._bounds.width
     local anchor_y = self._bounds.y + 0.5 * self._bounds.height
+    self._offset_x = anchor_x
+    self._offset_y = anchor_y
+    self._translation_to_origin_required = true
+
+    rest_area = 0
+    local previous_x = positions[2 * n - 1] - anchor_x
+    local previous_y = positions[2 * n] - anchor_y
+    for particle_i = 1, n do
+        local x = positions[2 * particle_i - 1] - anchor_x
+        local y = positions[2 * particle_i] - anchor_y
+        rest_area = rest_area + 0.5 * (previous_x * y - previous_y * x)
+        previous_x, previous_y = x, y
+    end
+    self._rest_area = rest_area
+
     self._rest_contour = contour:clone():translate(-anchor_x, -anchor_y)
     self._anchor_x = anchor_x
     self._anchor_y = anchor_y
 
+    -- Internal motion history for anchor interpolation and velocity.
     self._previous_anchor_x = anchor_x
     self._previous_anchor_y = anchor_y
 
     self._anchor_lambda_x = 0
     self._anchor_lambda_y = 0
 
-    -- Express the anchor as an affine material point in the particle layout.
-    -- This lets the constraint preserve the body's translation pivot without
-    -- pinning an arbitrary contour vertex.
-    self._anchor_weights = table.new(n)
+    self._anchor_weights = table.new(n, 0)
     do
         local total_mass = 0
         local center_x, center_y = 0, 0
@@ -210,8 +221,8 @@ function rt.SoftBody:instantiate(contour)
             local i = _particle_i_to_data_offset(particle_i)
             local mass = data[i + _mass_offset]
             total_mass = total_mass + mass
-            center_x = center_x + mass * data[i + _x_offset]
-            center_y = center_y + mass * data[i + _y_offset]
+            center_x = center_x + mass * (data[i + _x_offset] - anchor_x)
+            center_y = center_y + mass * (data[i + _y_offset] - anchor_y)
         end
 
         if total_mass > math.eps then
@@ -222,42 +233,38 @@ function rt.SoftBody:instantiate(contour)
             for particle_i = 1, n do
                 local i = _particle_i_to_data_offset(particle_i)
                 local mass = data[i + _mass_offset]
-                local qx = data[i + _x_offset] - center_x
-                local qy = data[i + _y_offset] - center_y
+                local qx = data[i + _x_offset] - anchor_x - center_x
+                local qy = data[i + _y_offset] - anchor_y - center_y
                 sxx = sxx + mass * qx * qx
                 sxy = sxy + mass * qx * qy
                 syy = syy + mass * qy * qy
             end
 
-            local offset_x = anchor_x - center_x
-            local offset_y = anchor_y - center_y
+            local offset_x = -center_x
+            local offset_y = -center_y
             local determinant = sxx * syy - sxy * sxy
             local determinant_scale = sxx * syy
 
-            -- Use a relative threshold because the determinant has units of
-            -- distance^4 and an absolute epsilon would reject small bodies.
-            if determinant_scale > 0
-                and determinant > math.eps * determinant_scale
+            if determinant_scale > 0 and determinant > math.eps * determinant_scale
             then
                 local ux = (syy * offset_x - sxy * offset_y) / determinant
                 local uy = (-sxy * offset_x + sxx * offset_y) / determinant
                 for particle_i = 1, n do
                     local i = _particle_i_to_data_offset(particle_i)
                     local mass = data[i + _mass_offset]
-                    local qx = data[i + _x_offset] - center_x
-                    local qy = data[i + _y_offset] - center_y
+                    local qx = data[i + _x_offset] - anchor_x - center_x
+                    local qy = data[i + _y_offset] - anchor_y - center_y
                     self._anchor_weights[particle_i] = mass / total_mass
                         + mass * (qx * ux + qy * uy)
                 end
             else
-                -- Degenerate fallback: keep the mass-weighted centroid.
                 for particle_i = 1, n do
                     local i = _particle_i_to_data_offset(particle_i)
                     self._anchor_weights[particle_i] = data[i + _mass_offset] / total_mass
                 end
             end
         else
-            -- All particles are massless; use a harmless uniform pivot.
+            -- fallback
             local weight = 1 / n
             for particle_i = 1, n do
                 self._anchor_weights[particle_i] = weight
@@ -268,7 +275,7 @@ function rt.SoftBody:instantiate(contour)
     self._mesh = nil -- rt.Mesh
     self._mesh_data = nil -- rt.Table<Vertex>
     self._mesh_contour = nil -- rt.Polyline
-    self._mesh_draw_contour = nil -- rt.Polyline (spline smoothed)
+    self._mesh_draw_contour = nil -- rt.Polyline
 
     self:_update_mesh()
     self._mesh_update_needed = false
@@ -281,8 +288,12 @@ function rt.SoftBody:draw_base()
         self._mesh_update_needed = false
     end
 
+    love.graphics.push()
+    love.graphics.translate(self._offset_x, self._offset_y)
+
     self._mesh:draw()
 
+    --[[
     local data = self._collision_segments
     for i = 1, #data, _segment_stride do
         love.graphics.line(
@@ -292,6 +303,9 @@ function rt.SoftBody:draw_base()
             data[i + _segment_by_offset]
         )
     end
+    ]]
+
+    love.graphics.pop()
 end
 
 --- @brief
@@ -301,7 +315,19 @@ function rt.SoftBody:draw_outline()
         self._mesh_update_needed = false
     end
 
-    self._mesh_draw_contour:draw()
+    local r = love.graphics.getLineWidth() / 2
+
+    love.graphics.push("all")
+    love.graphics.translate(self._offset_x, self._offset_y)
+    love.graphics.line(self._mesh_draw_contour:get_vertices())
+    love.graphics.setLineJoin("none")
+
+    for i = 1, self._mesh_draw_contour:get_n_vertices() do
+        local x, y = self._mesh_draw_contour:get_vertex(i)
+        love.graphics.circle("fill", x, y, r)
+    end
+
+    love.graphics.pop()
 end
 
 --- @brief
@@ -365,8 +391,12 @@ function rt.SoftBody:relax(x, y)
     local data = self._particles
     local n = self._n_particles
 
-    x = x or self._anchor_x
-    y = y or self._anchor_y
+    x = x or self._anchor_x or self._offset_x
+    y = y or self._anchor_y or self._offset_y
+
+    self._offset_x = x
+    self._offset_y = y
+    self._translation_to_origin_required = false
 
     local positions = self._rest_contour:get_vertices()
 
@@ -374,8 +404,8 @@ function rt.SoftBody:relax(x, y)
         local base = _particle_i_to_data_offset(particle_i)
         local previous_i = math.wrap(particle_i - 1, n)
 
-        local px = positions[2 * particle_i - 1] + x
-        local py = positions[2 * particle_i + 0] + y
+        local px = positions[2 * particle_i - 1]
+        local py = positions[2 * particle_i + 0]
 
         data[base + _x_offset] = px
         data[base + _y_offset] = py
@@ -406,7 +436,13 @@ function rt.SoftBody:relax(x, y)
         max_x = math.max(max_x, px)
         max_y = math.max(max_y, py)
     end
-    self._bounds = rt.AABB(min_x, min_y, max_x - min_x, max_y - min_y)
+
+    self._bounds = rt.AABB(
+        min_x + self._offset_x,
+        min_y + self._offset_y,
+        max_x - min_x,
+        max_y - min_y
+    )
 
     self:_update_mesh()
     self._mesh_update_needed = false
@@ -417,6 +453,10 @@ end
 --- @brief
 function rt.SoftBody:_update_mesh()
     local data = self._particles
+    local offset_x, offset_y = 0, 0
+    if self._translation_to_origin_required then
+        offset_x, offset_y = self._offset_x, self._offset_y
+    end
 
     if self._mesh_contour == nil then
         self._mesh_contour = {}
@@ -430,7 +470,8 @@ function rt.SoftBody:_update_mesh()
         local mesh_data = self._mesh_data
         for particle_i = 1, self._n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            local x, y =  data[i + _x_offset], data[i + _y_offset]
+            local x = data[i + _x_offset] - offset_x
+            local y = data[i + _y_offset] - offset_y
             table.insert(mesh_data, {
                 x, y,
                 0, 0, 1, 1, 1, 1
@@ -445,7 +486,8 @@ function rt.SoftBody:_update_mesh()
         local mesh_data = self._mesh_data
         for particle_i = 1, self._n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            local x, y =  data[i + _x_offset], data[i + _y_offset]
+            local x = data[i + _x_offset] - offset_x
+            local y = data[i + _y_offset] - offset_y
 
             local vertex = mesh_data[particle_i]
             vertex[1] = x
@@ -563,8 +605,7 @@ do -- update
         local scale = inverse_mass * delta_lambda
         local neighbor_scale = neighbor_inverse_mass * delta_lambda
 
-        return
-        nx * scale, ny * scale,
+        return nx * scale, ny * scale,
         -nx * neighbor_scale, -ny * neighbor_scale,
         lambda_new
     end
@@ -723,37 +764,74 @@ do -- update
         inverse_mass * weight * delta_lambda_y
     end
 
-    local _get_angular_momentum = function(
-        particle_data,
-        start_i, end_i, i_step,
+    local _compute_angular_momentum = function(
+        particle_data, n_particles,
         pivot_x, pivot_y,
         pivot_velocity_x, pivot_velocity_y,
         delta
     )
-        if delta <= eps then
-            return 0
-        end
+        if pivot_x == nil or pivot_y == nil then
+            local total_mass = 0
+            local center_x, center_y = 0, 0
+            local center_velocity_x, center_velocity_y = 0, 0
 
-        local angular_momentum = 0
-        for particle_i = start_i, end_i, i_step do
-            local i = _particle_i_to_data_offset(particle_i)
-            local mass = particle_data[i + _mass_offset]
+            for particle_i = 1, n_particles do
+                local i = _particle_i_to_data_offset(particle_i)
+                local mass = particle_data[i + _mass_offset]
 
-            if mass > 0 then
-                local x, y = particle_data[i + _x_offset], particle_data[i + _y_offset]
-                local previous_x = particle_data[i + _previous_x_offset]
-                local previous_y = particle_data[i + _previous_y_offset]
-                local offset_x = x - pivot_x
-                local offset_y = y - pivot_y
-                local velocity_x = (x - previous_x) / delta - pivot_velocity_x
-                local velocity_y = (y - previous_y) / delta - pivot_velocity_y
+                total_mass = total_mass + mass
+                center_x = center_x + mass * particle_data[i + _x_offset]
+                center_y = center_y + mass * particle_data[i + _y_offset]
+                center_velocity_x = center_velocity_x
+                    + mass * (particle_data[i + _x_offset] - particle_data[i + _previous_x_offset])
+                center_velocity_y = center_velocity_y
+                    + mass * (particle_data[i + _y_offset] - particle_data[i + _previous_y_offset])
+            end
 
-                angular_momentum = angular_momentum + mass
-                    * (offset_x * velocity_y - offset_y * velocity_x)
+            if total_mass > eps then
+                center_x = center_x / total_mass
+                center_y = center_y / total_mass
+                center_velocity_x = center_velocity_x / (total_mass * delta)
+                center_velocity_y = center_velocity_y / (total_mass * delta)
+            end
+
+            if pivot_x == nil then
+                pivot_x = center_x
+                pivot_velocity_x = center_velocity_x
+            end
+
+            if pivot_y == nil then
+                pivot_y = center_y
+                pivot_velocity_y = center_velocity_y
             end
         end
 
-        return angular_momentum
+        local target_angular_momentum = 0
+        if delta > eps then
+            local inverse_delta = 1 / delta
+
+            for particle_i = 1, n_particles do
+                local i = _particle_i_to_data_offset(particle_i)
+                local mass = particle_data[i + _mass_offset]
+
+                if mass > 0 then
+                    local x, y = particle_data[i + _x_offset], particle_data[i + _y_offset]
+                    local previous_x = particle_data[i + _previous_x_offset]
+                    local previous_y = particle_data[i + _previous_y_offset]
+                    local offset_x = x - pivot_x
+                    local offset_y = y - pivot_y
+                    local velocity_x = (x - previous_x) * inverse_delta - pivot_velocity_x
+                    local velocity_y = (y - previous_y) * inverse_delta - pivot_velocity_y
+
+                    target_angular_momentum = target_angular_momentum + mass
+                        * (offset_x * velocity_y - offset_y * velocity_x)
+                end
+            end
+        end
+
+        return pivot_x, pivot_y,
+            pivot_velocity_x, pivot_velocity_y,
+            target_angular_momentum
     end
 
     local _enforce_angular_momentum = function(
@@ -859,8 +937,6 @@ do -- update
 
         local n_sub_steps = get_setting("n_sub_steps")
         local n_constraint_iterations = get_setting("n_constraint_iterations")
-        rt.assert(n_sub_steps > 0,
-            "In rt.SoftBody.update: substep count must be positive")
 
         local timestep = delta
         local sub_delta = timestep / n_sub_steps
@@ -882,29 +958,45 @@ do -- update
 
         local data = self._particles
         local n_particles = self._n_particles
+        local previous_offset_x, previous_offset_y = self._offset_x, self._offset_y
+        local translation_required = self._translation_to_origin_required
 
         local damping = get_setting("damping")
         local contraction = self._contraction
         local rest_volume = self._rest_area
 
-        -- The anchor is a moving kinematic target.
-        -- Interpolate its position over the substeps and derive its velocity
-        -- from the displacement over the complete frame.
         local anchor_target_x, anchor_target_y = self._anchor_x, self._anchor_y
         local previous_anchor_x, previous_anchor_y =
         self._previous_anchor_x, self._previous_anchor_y
 
-        local anchor_start_x, anchor_start_y = anchor_target_x, anchor_target_y
         local anchor_delta_x, anchor_delta_y = 0, 0
 
         if anchor_target_x ~= nil and previous_anchor_x ~= nil then
-            anchor_start_x = previous_anchor_x
             anchor_delta_x = anchor_target_x - previous_anchor_x
         end
 
         if anchor_target_y ~= nil and previous_anchor_y ~= nil then
-            anchor_start_y = previous_anchor_y
             anchor_delta_y = anchor_target_y - previous_anchor_y
+        end
+
+        local translation_offset_delta_x, translation_offset_delta_y = anchor_delta_x, anchor_delta_y
+        local translation_offset_x = previous_offset_x + translation_offset_delta_x
+        local translation_offset_y = previous_offset_y + translation_offset_delta_y
+        self._offset_x = translation_offset_x
+        self._offset_y = translation_offset_y
+
+        local anchor_start_x, anchor_start_y
+        if anchor_target_x ~= nil then anchor_start_x = anchor_target_x - translation_offset_x
+        end
+        if anchor_target_y ~= nil then anchor_start_y = anchor_target_y - translation_offset_y
+        end
+
+        if anchor_target_x ~= nil and previous_anchor_x ~= nil then
+            anchor_start_x = previous_anchor_x - translation_offset_x
+        end
+
+        if anchor_target_y ~= nil and previous_anchor_y ~= nil then
+            anchor_start_y = previous_anchor_y - translation_offset_y
         end
 
         local anchor_step_x = anchor_delta_x / n_sub_steps
@@ -914,7 +1006,6 @@ do -- update
         local anchor_velocity_y = anchor_delta_y / timestep
 
         local gravity_x, gravity_y = self._gravity_x, self._gravity_y
-
         local reverse_iteration = self._reverse_iteration
 
         local segments = self._collision_segments
@@ -924,12 +1015,15 @@ do -- update
         table.clear(self._collision_segments)
         table.clear(self._collision_lambdas)
 
-        if self._query ~= nil then -- query collision segments
+        if self._query ~= nil then
             local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
 
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
                 local x, y = data[i + _x_offset], data[i + _y_offset]
+                if not translation_required then
+                    x, y = x + previous_offset_x, y + previous_offset_y
+                end
                 local radius = data[i + _radius_offset]
 
                 if x - radius < min_x then min_x = x - radius end
@@ -950,10 +1044,10 @@ do -- update
 
                 local base = _segment_i_to_data_offset(n_segments + 1)
 
-                segments[base + _segment_ax_offset] = ax
-                segments[base + _segment_ay_offset] = ay
-                segments[base + _segment_bx_offset] = bx
-                segments[base + _segment_by_offset] = by
+                segments[base + _segment_ax_offset] = ax - translation_offset_x
+                segments[base + _segment_ay_offset] = ay - translation_offset_y
+                segments[base + _segment_bx_offset] = bx - translation_offset_x
+                segments[base + _segment_by_offset] = by - translation_offset_y
                 segments[base + _segment_nx_offset] = nx
                 segments[base + _segment_ny_offset] = ny
 
@@ -961,11 +1055,13 @@ do -- update
             end
         end
 
-        for sub_step_i = 1, n_sub_steps do
-            -- Advance the anchor to the end of this substep.
-            -- Computing from the initial position avoids accumulated rounding error.
-            local anchor_x, anchor_y
+        local particle_offset_x, particle_offset_y = translation_offset_delta_x, translation_offset_delta_y
+        if translation_required then
+            particle_offset_x, particle_offset_y = translation_offset_x, translation_offset_y
+        end
 
+        for sub_step_i = 1, n_sub_steps do
+            local anchor_x, anchor_y
             if anchor_start_x ~= nil then
                 anchor_x = anchor_start_x + anchor_step_x * sub_step_i
             end
@@ -977,11 +1073,18 @@ do -- update
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
 
+                local position_x, position_y = data[i + _x_offset], data[i + _y_offset]
+                if self._translation_to_origin_required == true then
+                    position_x = position_x - particle_offset_x
+                    position_y = position_y - particle_offset_y
+                    self._translation_to_origin_required = false
+                end
+
                 local new_x, new_y,
                 new_velocity_x, new_velocity_y,
                 previous_x, previous_y = _pre_solve(
-                    data[i + _x_offset],
-                    data[i + _y_offset],
+                    position_x,
+                    position_y,
                     data[i + _velocity_x_offset],
                     data[i + _velocity_y_offset],
                     data[i + _inverse_mass_offset],
@@ -1002,73 +1105,18 @@ do -- update
                 data[i + _bending_lambda_offset] = 0
             end
 
-            -- Determine the angular-momentum reference frame.
-            -- A constrained anchor axis uses its prescribed velocity;
-            -- an unconstrained axis falls back to the center-of-mass velocity.
-            local angular_momentum_pivot_x, angular_momentum_pivot_y = anchor_x, anchor_y
-
-            local angular_momentum_pivot_velocity_x = 0
-            local angular_momentum_pivot_velocity_y = 0
-
-            if anchor_x ~= nil then
-                angular_momentum_pivot_velocity_x = anchor_velocity_x
-            end
-
-            if anchor_y ~= nil then
-                angular_momentum_pivot_velocity_y = anchor_velocity_y
-            end
-
-            if angular_momentum_pivot_x == nil or angular_momentum_pivot_y == nil then
-                local total_mass = 0
-                local center_x, center_y = 0, 0
-                local center_velocity_x, center_velocity_y = 0, 0
-
-                for particle_i = 1, n_particles do
-                    local i = _particle_i_to_data_offset(particle_i)
-                    local mass = data[i + _mass_offset]
-
-                    total_mass = total_mass + mass
-
-                    center_x = center_x + mass * data[i + _x_offset]
-                    center_y = center_y + mass * data[i + _y_offset]
-
-                    center_velocity_x = center_velocity_x
-                        + mass * (data[i + _x_offset] - data[i + _previous_x_offset])
-
-                    center_velocity_y = center_velocity_y
-                        + mass * (data[i + _y_offset] - data[i + _previous_y_offset])
-                end
-
-                if total_mass > eps then
-                    center_x = center_x / total_mass
-                    center_y = center_y / total_mass
-
-                    center_velocity_x = center_velocity_x / (total_mass * sub_delta)
-                    center_velocity_y = center_velocity_y / (total_mass * sub_delta)
-                end
-
-                if angular_momentum_pivot_x == nil then
-                    angular_momentum_pivot_x = center_x
-                    angular_momentum_pivot_velocity_x = center_velocity_x
-                end
-
-                if angular_momentum_pivot_y == nil then
-                    angular_momentum_pivot_y = center_y
-                    angular_momentum_pivot_velocity_y = center_velocity_y
-                end
-            end
-
-            -- Preserve the angular momentum predicted for this substep instead
-            -- of driving it to zero. This removes solver-induced spin while
-            -- allowing the contour to rotate around its moving anchor.
-            local target_angular_momentum = 0
+            local angular_momentum_pivot_x, angular_momentum_pivot_y,
+            angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
+            target_angular_momentum;
 
             if enforce_angular_momentum then
-                target_angular_momentum = _get_angular_momentum(
-                    data,
-                    1, n_particles, 1,
-                    angular_momentum_pivot_x, angular_momentum_pivot_y,
-                    angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
+                angular_momentum_pivot_x, angular_momentum_pivot_y,
+                angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
+                target_angular_momentum = _compute_angular_momentum(
+                    data, n_particles,
+                    anchor_x, anchor_y,
+                    (anchor_x ~= nil) and anchor_velocity_x or 0,
+                    (anchor_y ~= nil) and anchor_velocity_y or 0,
                     sub_delta
                 )
             end
@@ -1082,10 +1130,9 @@ do -- update
                 segment_lambdas[i] = 0
             end
 
+            -- switch gauss-seidel direction, prevents rotation artifacts
             reverse_iteration = not reverse_iteration
-
             local start_i, end_i, i_step
-
             if reverse_iteration then
                 start_i, end_i, i_step = n_particles, 1, -1
             else

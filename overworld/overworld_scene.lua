@@ -374,13 +374,7 @@ function ow.OverworldScene:instantiate(state)
 
         self._input:signal_connect("keyboard_key_pressed", function(_, which)
             if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-               set_override_active(true)
-            end
-        end)
-
-        self._input:signal_connect("keyboard_key_released", function(_, which)
-            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-                set_override_active(false)
+               set_override_active(not self._camera_override_active)
             end
         end)
 

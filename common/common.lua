@@ -615,7 +615,7 @@ function table.encrypt(t)
         return encrypt_inner(t)
     end
 
-    local encrypted = t -- encrypt_table(table.deepcopy(t))
+    local encrypted = encrypt_table(table.deepcopy(t))
     local serialized = "return " .. table.serialize(encrypted)
 
     love.filesystem.write("temp", string.dump(loadstring(serialized), true))
