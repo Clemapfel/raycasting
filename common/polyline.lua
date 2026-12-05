@@ -950,13 +950,53 @@ function rt.Polyline:get_perimeter()
     return length
 end
 
-function rt.Polyline:triangulate()
-    if self._triangulator == nil then
-        self._triangulator = rt.DelaunayTriangulation()
+local slick = require "dependencies.slick.slick"
+require "common.delaunay_triangulation"
+
+local _instance = rt.DelaunayTriangulation()
+local _triangulate = function(points, use_speedup)
+    if use_speedup == nil then use_speedup = true end
+    local success, out = pcall(love.math.triangulate, points)
+    if not success then
+        if use_speedup then
+            return _instance:triangulate(points, points):get_triangles()
+        else
+            success, out = pcall(slick.triangulate, { points })
+            if not success then
+                rt.error(out)
+            end
+        end
     end
 
-    self._triangulator:triangulate(self:get_vertices())
-    return self._triangulator:get_triangles()
+    return out
+end
+
+function rt.Polyline:triangulate()
+    return _triangulate(self.vertices)
+end
+
+--- @brief
+function rt.Polyline:create_mesh()
+    local tris = _triangulate(self.vertices)
+
+    local aabb = self:get_aabb() -- x y width height
+    local inv_w = aabb.width  > 0 and 1 / aabb.width  or 0
+    local inv_h = aabb.height > 0 and 1 / aabb.height or 0
+
+    local mesh_data = {}
+    for _, tri in ipairs(tris) do
+        for i = 1, #tri, 2 do
+            local x, y = tri[i], tri[i+1]
+            local u = (x - aabb.x) * inv_w
+            local v = (y - aabb.y) * inv_h
+
+            table.insert(mesh_data, {
+                x, y, u, v, 1, 1, 1, 1
+            })
+        end
+    end
+
+    return rt.Mesh(mesh_data, rt.MeshDrawMode.TRIANGLES)
 end
 
 --- @brief

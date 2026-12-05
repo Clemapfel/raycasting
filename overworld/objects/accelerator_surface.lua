@@ -176,23 +176,12 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
     self._contour = object:create_contour()
 
     local x, y = self._body:get_position()
+    local contour = object:create_contour(true):close():round(10)
 
-    local _, tris, mesh_data
-    _, tris, mesh_data = object:create_mesh()
-
-    for i, data in ipairs(mesh_data) do
-        data[1] = data[1] - x
-        data[2] = data[2] - y
-    end
-
-    rt.critical("In rt.AcceleratorSurface: TODO create mesh from rounded contour")
-
-    -- mesh
-
-    self._outline = object:create_contour(true):close():round(10)
+    self._outline = contour
 
     free(self._mesh)
-    self._mesh = rt.Mesh(mesh_data, rt.MeshDrawMode.TRIANGLES)
+    self._mesh = contour:create_mesh()
 end
 
 local function _get_friction(nx, ny, vx, vy)
@@ -389,9 +378,7 @@ function ow.AcceleratorSurface:draw(priority)
         _body_shader:send("player_position", { camera:world_xy_to_screen_xy(self._scene:get_player():get_position()) })
         _body_shader:send("player_hue", self._scene:get_player():get_hue())
         _body_shader:send("lch_texture", _lch_texture)
-        love.graphics.push()
         self._mesh:draw()
-        love.graphics.pop()
         _body_shader:unbind()
 
         _outline_shader:bind()

@@ -93,7 +93,7 @@ function rt.PlayerBody:instantiate(position_x, position_y)
         self._bubble_body = rt.SoftBody(bubble_contour)
         self._core_body = rt.SoftBody(core_contour)
         self._hair_body = rt.SoftBody(hair_contour)
-        self._hair_body:set_stretch(true, rt.settings.player_body.hair_stretch)
+        self._hair_body:set_stretch(rt.settings.player_body.hair_stretch)
     end
 
     self._body_stencil_bodies = {}

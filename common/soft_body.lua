@@ -108,6 +108,10 @@ function rt.SoftBody:instantiate(contour)
     self._gravity_x = 0
     self._gravity_y = 0
     self._contraction = 1
+
+    self._stretch = 1
+    self._stretch_enabled = false
+
     self._reverse_iteration = true
 
     self._query = nil -- ow.VisibilityQuery
@@ -346,6 +350,13 @@ end
 function rt.SoftBody:set_gravity(dx, dy)
     meta.typecheck(self, rt.SoftBody, dx, mt.Number, dy, mt.Number)
     self._gravity_x, self._gravity_y = dx, dy
+end
+
+--- @brief
+function rt.SoftBody:set_stretch(t)
+    meta.typecheck(self, rt.SoftBody, t, mt.Union(mt.Nil, mt.Number))
+    self._stretch = t
+    self._stretch_enabled = t ~= nil
 end
 
 --- @brief
@@ -964,6 +975,10 @@ do -- update
         local damping = get_setting("damping")
         local contraction = self._contraction
         local rest_volume = self._rest_area
+        local stretch = self._stretch_enabled and self._stretch or 0
+        local stretch_easing = function(x, y)
+            return 1.5 -- + 0.25 * (math.distance(x, y, self._bounds.x + 0.5 * self._bounds.width, self._bounds.y + 0.5 * self._bounds.height) / math.max(self._bounds.height, self._bounds.width))
+        end
 
         local anchor_target_x, anchor_target_y = self._anchor_x, self._anchor_y
         local previous_anchor_x, previous_anchor_y =
@@ -1153,12 +1168,15 @@ do -- update
 
                         local lambda_before = data[ai + _distance_lambda_offset]
 
+                        local target_distance = data[ai + _distance_target_offset]
+                            * contraction
+
                         local correction_ax, correction_ay,
                         correction_bx, correction_by,
                         lambda_new = _enforce_exact_distance(
                             ax, ay, bx, by,
                             inverse_mass_a, inverse_mass_b,
-                            data[ai + _distance_target_offset] * contraction,
+                            target_distance,
                             distance_alpha,
                             lambda_before
                         )
