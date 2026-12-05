@@ -621,6 +621,42 @@ do -- update
         lambda_new
     end
 
+    local _enforce_maximum_distance = function(
+        position_x, position_y, neighbor_x, neighbor_y,
+        inverse_mass, neighbor_inverse_mass,
+        maximum_distance,
+        alpha,
+        lambda_before
+    )
+        local dx = position_x - neighbor_x
+        local dy = position_y - neighbor_y
+        local length = magnitude(dx, dy)
+
+        if length < eps then
+            return 0, 0, 0, 0, lambda_before
+        end
+
+        local denominator = inverse_mass + neighbor_inverse_mass + alpha
+        if denominator < eps then
+            return 0, 0, 0, 0, lambda_before
+        end
+
+        local constraint = length - maximum_distance
+        local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+        local lambda_new = math.min(lambda_before + delta_lambda, 0)
+        delta_lambda = lambda_new - lambda_before
+
+        local nx = dx / length
+        local ny = dy / length
+
+        local scale = inverse_mass * delta_lambda
+        local neighbor_scale = neighbor_inverse_mass * delta_lambda
+
+        return nx * scale, ny * scale,
+        -nx * neighbor_scale, -ny * neighbor_scale,
+        lambda_new
+    end
+
     local _enforce_bending = function(
         ax, ay, bx, by, cx, cy,
         inverse_mass_a, inverse_mass_b, inverse_mass_c,
@@ -841,8 +877,8 @@ do -- update
         end
 
         return pivot_x, pivot_y,
-            pivot_velocity_x, pivot_velocity_y,
-            target_angular_momentum
+        pivot_velocity_x, pivot_velocity_y,
+        target_angular_momentum
     end
 
     local _enforce_angular_momentum = function(
@@ -1381,5 +1417,11 @@ do -- update
 
         return self
     end
+
+    rt.SoftBody._pre_solve = _pre_solve
+    rt.SoftBody._enforce_exact_distance = _enforce_exact_distance
+    rt.SoftBody._enforce_maximum_distance = _enforce_maximum_distance
+    rt.SoftBody._enforce_line_segment_collision = _enforce_line_segment_collision
+    rt.SoftBody._post_solve = _post_solve
 end -- update
 
