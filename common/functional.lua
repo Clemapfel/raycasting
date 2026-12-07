@@ -53,32 +53,42 @@ do
     end
 end
 
+local _is_muted = false
+local _prefix = "In functional-lua:"
+
 local _error
 do
     local _g_error = _G.error
-    _error = function(...) _g_error(_paste(...)) end
+    _error = function(...) _g_error("[ERROR]", _paste(...)) end
 end
 
-local _assert do
-    local _g_assert = _G.assert
-    _assert = function(condition, ...) _g_assert(condition, _paste(...))  end
+local _warning
+do
+    local _g_stderr = _G.stderr
+    _warning = function(...) if not _is_muted then _g_stderr("[WARNING]", _paste(...)) end end
 end
 
 local _install_module = function(module)
     for k, v in pairs(module) do
-        if not _is_nil(_G[k]) then
-
+        if not _is_nil(_G[k]) and _G[k] ~= v then
+            _warning("when trying to call `install`. `", key, "` is already assigned in the global environment. It will be overriden")
         end
+
+        _G[k] = v
     end
 end
 
 --- @module Functional
 return {
-    Scalar = Scalar,
-    Vector = Array,
-    Array = Array,
     String = String,
-    pi = function() return Scalar(math.pi) end,
-    tau = function() return Scalar(math.tau) end,
+    Range = Range,
+    Series = Series,
 
+    Scalar = function(...) return Tensor(0, ...) end,
+    Vector = function(...) return Tensor(1, ...) end,
+    Matrix = function(n_rows, n_columns, ...) return Tensor(2, 2, ...) end,
+    RGBA = function(r, g, b, a) return Tensor(1, r, g, b, a) end,
+    pi = function() return Tensor(1, math.pi) end,
+    tau = function() return Tensor(1, math.tau) end,
+    install = function(self) _install_module(self) end,
 }

@@ -23,7 +23,7 @@ end
 
 --- @brief
 function math.complex.to_angle(x, y)
-    return math.atan2(y, x)
+    return math.angle(x, y)
 end
 
 --- @brief

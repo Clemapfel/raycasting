@@ -59,12 +59,17 @@ function ow.VisibilityQuery:initialize(entries)
     self._cache_hash = nil
     self._cache = nil
 
-    local create_raw = function(entry, ax, ay, bx, by)
-        meta.typecheck(entry, mt.Table, ax, mt.Number, ay, mt.Number, bx, mt.Number, by, mt.Number)
+    local create_raw = function(entry, contour_segment_i, ax, ay, bx, by)
+        meta.typecheck(
+            entry, mt.Table,
+            contour_segment_i, mt.Integer,
+            ax, mt.Number, ay, mt.Number, bx, mt.Number, by, mt.Number
+        )
         return {
             segment = { ax, ay, bx, by },
             splits = {}, -- list of t values where this segment must be cut
-            entry = entry
+            entry = entry,
+            contour_segment_i = contour_segment_i
         }
     end
 
@@ -73,11 +78,13 @@ function ow.VisibilityQuery:initialize(entries)
     for _, entry in ipairs(entries) do
         local contour = entry.contour
         for i = 1, #contour - 2, 2 do
-            table.insert(raw_segments, create_raw(entry,
+            table.insert(raw_segments, create_raw(entry, math.floor((i + 1) / 2),
                 contour[i+0], contour[i+1], contour[i+2], contour[i+3]
             ))
         end
     end
+
+
 
     local function _segment_intersection(a, b)
         local ax1, ay1, ax2, ay2 = table.unpack(a)
@@ -110,16 +117,14 @@ function ow.VisibilityQuery:initialize(entries)
 
     -- check pairwise intersection
     for a_i = 1, #raw_segments do
-        for b_i = 1, #raw_segments do
-            if a_i ~= b_i then
-                local a = raw_segments[a_i]
-                local b = raw_segments[b_i]
-                local t, u = _segment_intersection(a.segment, b.segment)
+        for b_i = a_i + 1, #raw_segments do
+            local a = raw_segments[a_i]
+            local b = raw_segments[b_i]
+            local t, u = _segment_intersection(a.segment, b.segment)
 
-                if t ~= nil and u ~= nil then
-                    table.insert(a.splits, t)
-                    table.insert(b.splits, u)
-                end
+            if t ~= nil and u ~= nil then
+                table.insert(a.splits, t)
+                table.insert(b.splits, u)
             end
         end
     end
@@ -131,10 +136,13 @@ function ow.VisibilityQuery:initialize(entries)
         entry.splits = _dedupe(entry.splits, t_eps)
     end
 
-    local create_final = function(entry, ax, ay, bx, by)
+    local create_final = function(entry, contour_segment_i, t_start, t_end, ax, ay, bx, by)
         return {
             segment = { ax, ay, bx, by },
-            entry = entry
+            entry = entry,
+            contour_segment_i = contour_segment_i,
+            t_start = t_start,
+            t_end = t_end
         }
     end
 
@@ -142,26 +150,30 @@ function ow.VisibilityQuery:initialize(entries)
     local final_segments = {}
     for raw in values(raw_segments) do
         if #raw.splits == 0 then
-            table.insert(final_segments, create_final(raw.entry, table.unpack(raw.segment)))
+            table.insert(final_segments, create_final(
+                raw.entry, raw.contour_segment_i, 0, 1, table.unpack(raw.segment)
+            ))
         else
             local raw_x1, raw_y1, raw_x2, raw_y2 = table.unpack(raw.segment)
             local dx, dy = raw_x2 - raw_x1, raw_y2 - raw_y1
 
             local previous_x, previous_y = raw_x1, raw_y1
-            local last_t = nil
+            local previous_t = 0
 
             for _, t in ipairs(raw.splits) do
                 local px, py = raw_x1 + t * dx, raw_y1 + t * dy
                 table.insert(final_segments, create_final(raw.entry,
+                    raw.contour_segment_i, previous_t, t,
                     previous_x, previous_y, px, py
                 ))
 
                 previous_x, previous_y = px, py
-                last_t = t
+                previous_t = t
             end
 
-            if 1 - last_t > t_eps then
+            if 1 - previous_t > t_eps then
                 table.insert(final_segments, create_final(raw.entry,
+                    raw.contour_segment_i, previous_t, 1,
                     previous_x, previous_y, raw_x2, raw_y2
                 ))
             end
@@ -198,6 +210,9 @@ function ow.VisibilityQuery:initialize(entries)
             shape = shape,
             segment = final.segment,
             entry = final.entry,
+            contour_segment_i = final.contour_segment_i,
+            t_start = final.t_start,
+            t_end = final.t_end,
             set_offset = function(self, x, y)
                 meta.typecheck(self, mt.Table, x, mt.Number, y, mt.Number)
                 if body ~= nil then
@@ -292,6 +307,222 @@ function ow.VisibilityQuery:get_visible_segments(px, py, aabb)
             normal_x = normal_x,
             normal_y = normal_y
         })
+    end
+
+    return result
+end
+
+--- @brief Get connected contour portions intersecting an axis-aligned bounding box.
+--- Each result is one connected polyline (disconnected portions of the same
+--- source contour are returned as separate items). `vertices` and `normals` are
+--- flat x/y arrays with one unit normal per vertex. Open endpoints use the
+--- adjacent segment normal; closed contours share a smoothed seam normal.
+function ow.VisibilityQuery:get_visible_contours(px, py, aabb)
+    meta.typecheck(aabb, rt.AABB, px, mt.Number, py, mt.Number)
+
+    local shapes = self._world:getShapesInArea(
+        aabb.x,
+        aabb.y,
+        aabb.x + aabb.width,
+        aabb.y + aabb.height
+    )
+
+    local entry_to_segments = {}
+    local entry_order = {}
+    for _, shape in ipairs(shapes) do
+        local userdata = shape:getUserData()
+        local ax, ay, bx, by = table.unpack(userdata.segment)
+
+        if userdata.body ~= nil then
+            local offset_x, offset_y = userdata.body:getPosition()
+            ax = ax + offset_x
+            ay = ay + offset_y
+            bx = bx + offset_x
+            by = by + offset_y
+        end
+
+        local dx, dy = bx - ax, by - ay
+        local length = math.magnitude(dx, dy)
+        if length > 1e-12 then
+            local normal_x, normal_y = -dy / length, dx / length
+            local midpoint_x = (ax + bx) * 0.5
+            local midpoint_y = (ay + by) * 0.5
+            if dx * (py - midpoint_y) - dy * (px - midpoint_x) < 0 then
+                normal_x = -normal_x
+                normal_y = -normal_y
+            end
+
+            local entry = userdata.entry
+            local segments = entry_to_segments[entry]
+            if segments == nil then
+                segments = {}
+                entry_to_segments[entry] = segments
+                table.insert(entry_order, entry)
+            end
+
+            table.insert(segments, {
+                ax = ax, ay = ay,
+                bx = bx, by = by,
+                normal_x = normal_x,
+                normal_y = normal_y,
+                contour_segment_i = userdata.contour_segment_i,
+                t_start = userdata.t_start,
+                t_end = userdata.t_end
+            })
+        end
+    end
+
+    local result = {}
+    local point_eps = 1e-4
+    local parameter_eps = 1e-4
+
+    local points_match = function(ax, ay, bx, by)
+        return math.abs(ax - bx) <= point_eps and math.abs(ay - by) <= point_eps
+    end
+
+    local is_contiguous = function(a, b)
+        if not points_match(a.bx, a.by, b.ax, b.ay) then
+            return false
+        end
+
+        if a.contour_segment_i == b.contour_segment_i then
+            return math.abs(a.t_end - b.t_start) <= parameter_eps
+        end
+
+        return b.contour_segment_i == a.contour_segment_i + 1
+            and a.t_end >= 1 - parameter_eps
+            and b.t_start <= parameter_eps
+    end
+
+    local append_segments = function(target, source)
+        for i = 1, #source do
+            table.insert(target, source[i])
+        end
+    end
+
+    for _, entry in ipairs(entry_order) do
+        local segments = entry_to_segments[entry]
+        table.sort(segments, function(a, b)
+            if a.contour_segment_i == b.contour_segment_i then
+                return a.t_start < b.t_start
+            end
+            return a.contour_segment_i < b.contour_segment_i
+        end)
+
+        local chains = {}
+        local current = nil
+        local previous = nil
+        for _, segment in ipairs(segments) do
+            if previous == nil or not is_contiguous(previous, segment) then
+                current = {}
+                table.insert(chains, current)
+            end
+
+            table.insert(current, segment)
+            previous = segment
+        end
+
+        -- A closed source contour can have its visible run split by the
+        -- arbitrary start index of the contour. Join the two runs at the seam.
+        if #chains > 1 then
+            local first = chains[1]
+            local last = chains[#chains]
+            local first_segment = first[1]
+            local last_segment = last[#last]
+            local n_source_segments = (#entry.contour - 2) / 2
+            if first_segment.contour_segment_i == 1
+                and first_segment.t_start <= parameter_eps
+                and last_segment.contour_segment_i == n_source_segments
+                and last_segment.t_end >= 1 - parameter_eps
+                and points_match(last_segment.bx, last_segment.by, first_segment.ax, first_segment.ay)
+            then
+                local merged = {}
+                append_segments(merged, last)
+                append_segments(merged, first)
+                chains[#chains] = nil
+                chains[1] = merged
+            end
+        end
+
+        for _, chain in ipairs(chains) do
+            if #chain > 0 then
+                local vertices = { chain[1].ax, chain[1].ay }
+                local segment_normals = {}
+                for _, segment in ipairs(chain) do
+                    table.insert(vertices, segment.bx)
+                    table.insert(vertices, segment.by)
+                    table.insert(segment_normals, { segment.normal_x, segment.normal_y })
+                end
+
+                local n_vertices = #vertices / 2
+                local is_closed = points_match(
+                    vertices[1], vertices[2],
+                    vertices[#vertices - 1], vertices[#vertices]
+                )
+                local normals = {}
+
+                for vertex_i = 1, n_vertices do
+                    local previous_normal
+                    local next_normal
+
+                    if vertex_i == 1 then
+                        next_normal = segment_normals[1]
+                        if is_closed then
+                            previous_normal = segment_normals[#segment_normals]
+                        end
+                    elseif vertex_i == n_vertices then
+                        previous_normal = segment_normals[#segment_normals]
+                        if is_closed then
+                            next_normal = segment_normals[1]
+                        end
+                    else
+                        previous_normal = segment_normals[vertex_i - 1]
+                        next_normal = segment_normals[vertex_i]
+                    end
+
+                    local nx, ny
+                    if previous_normal == nil then
+                        nx, ny = next_normal[1], next_normal[2]
+                    elseif next_normal == nil then
+                        nx, ny = previous_normal[1], previous_normal[2]
+                    else
+                        nx = previous_normal[1] + next_normal[1]
+                        ny = previous_normal[2] + next_normal[2]
+                        local length = math.magnitude(nx, ny)
+
+                        if length > 1e-6 then
+                            nx, ny = nx / length, ny / length
+                        else
+                            -- Opposing face normals do not define a stable
+                            -- bisector. Keep the normal from the nearer face.
+                            local vx = vertices[2 * vertex_i - 1]
+                            local vy = vertices[2 * vertex_i]
+                            local to_query_x = px - vx
+                            local to_query_y = py - vy
+                            local previous_dot = previous_normal[1] * to_query_x
+                                + previous_normal[2] * to_query_y
+                            local next_dot = next_normal[1] * to_query_x
+                                + next_normal[2] * to_query_y
+                            if previous_dot > next_dot then
+                                nx, ny = previous_normal[1], previous_normal[2]
+                            else
+                                nx, ny = next_normal[1], next_normal[2]
+                            end
+                        end
+                    end
+
+                    table.insert(normals, nx)
+                    table.insert(normals, ny)
+                end
+
+                table.insert(result, {
+                    vertices = vertices,
+                    normals = normals,
+                    is_closed = is_closed,
+                    entry = entry
+                })
+            end
+        end
     end
 
     return result

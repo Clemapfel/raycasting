@@ -43,7 +43,7 @@ local function joystick_to_input_action(x, y)
         x = 0
     end
 
-    local angle = math.atan2(y, x)
+    local angle = math.angle(x, y)
     if angle < 0 then angle = angle + math.tau end
 
     local sector = math.floor((angle + math.pi / 4) / (math.pi / 2)) % 4

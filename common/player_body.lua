@@ -10,12 +10,12 @@ rt.settings.player_body = {
     msaa = 2,
 
     core_n_particles = 16,
-    bubble_n_particles = 24,
+    body_n_particles = 24,
     hair_n_particles = 21,
 
     core_radius_offset = -3,
     hair_radius_offset = 10,
-    bubble_radius_offset = -2,
+    body_radius_offset = -2,
 
     hair_stretch = 2,
 
@@ -55,13 +55,12 @@ function rt.PlayerBody:instantiate(position_x, position_y)
 
     -- appearance
     self._color = rt.Palette.WHITE
-    self._bubble_body_color = rt.Palette.BLACK
+    self._body_body_color = rt.Palette.BLACK
     self._hue = select(3, rt.rgba_to_lcha(self._color:unpack()))
     self._opacity = 1
     self._saturation = 1
 
-    self._bubble_contraction_motion = rt.SmoothedMotion1D(1)
-    self._hair_contraction_motion = rt.SmoothedMotion1D(1)
+    self._body_contraction_motion = rt.SmoothedMotion1D(1)
     self._global_contraction_motion = rt.SmoothedMotion1D(1)
 
     self._position_x = position_x
@@ -78,24 +77,15 @@ function rt.PlayerBody:instantiate(position_x, position_y)
             rt.settings.player_body.core_n_particles
         )
 
-        local bubble_contour = rt.PolylineCircle(
+        local body_contour = rt.PolylineCircle(
             position_x, position_y,
-            rt.settings.player.bubble_radius_factor * rt.settings.player.radius + rt.settings.player_body.bubble_radius_offset,
-            rt.settings.player_body.bubble_n_particles
+            25, --rt.settings.player.bubble_radius_factor * rt.settings.player.radius + rt.settings.player_body.body_radius_offset,
+            rt.settings.player_body.body_n_particles
         )
 
-        local hair_contour = rt.PolylineCircle(
-            position_x, position_y,
-            rt.settings.player.radius + rt.settings.player_body.hair_radius_offset,
-            rt.settings.player_body.hair_n_particles
-        )
-
-        self._bubble_body = rt.SoftBody(bubble_contour)
         self._core_body = rt.SoftBody(core_contour)
-        self._hair_body = rt.SoftBody(hair_contour)
-
-        self._hair_body:set_config({
-        })
+        self._body_body = rt.SoftBody(body_contour)
+        self._body_body:set_stretch(rt.settings.player.radius)
     end
 
     self._body_stencil_bodies = {}
@@ -134,26 +124,13 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._state = rt.PlayerBodyState.BUBBLE
     self:set_state(rt.PlayerBodyState.NON_BUBBLE) -- force update
     self:set_gravity(self._gravity_x, self._gravity_y)
-
-    --[[
-    self._hair_body:add_stretch_body(
-        0.5 * rt.settings.player.radius,
-        100
-    )
-
-    self._hair_body:add_stretch_body(
-        rt.settings.player.radius,
-        100
-    )
-    ]]
 end
 
 --- @brief
 function rt.PlayerBody:relax()
     for body in range(
         self._core_body,
-        self._bubble_body,
-        self._hair_body
+        self._body_body
     ) do
         body:relax()
     end
@@ -163,20 +140,16 @@ end
 function rt.PlayerBody:update(delta)
     for body in range(
         self._core_body,
-        self._bubble_body
+        self._body_body
     ) do
         body:update(delta)
     end
-
-    self._hair_body:update(delta)
-
+    
     local t = self._global_contraction_motion:get_value()
-    self._bubble_body:set_contraction(t * self._bubble_contraction_motion:get_value())
-    self._hair_body:set_contraction(t * self._hair_contraction_motion:get_value())
+    self._body_body:set_contraction(t * self._body_contraction_motion:get_value())
 
     for motion in range(
-        self._bubble_contraction_motion,
-        self._hair_contraction_motion,
+        self._body_contraction_motion,
         self._global_contraction_motion,
 
         self._down_squish_motion,
@@ -200,7 +173,7 @@ end
 
 --- @brief
 function rt.PlayerBody:set_use_collision(b)
-    for body in range(self._core_body, self._bubble_body, self._hair_body) do
+    for body in range(self._core_body, self._body_body) do
         body:set_use_collision(b)
     end
 end
@@ -215,8 +188,7 @@ function rt.PlayerBody:set_contour_query(query)
     meta.typecheck(query, ow.VisibilityQuery)
     for body in range(
         self._core_body,
-        self._bubble_body,
-        self._hair_body
+        self._body_body
     ) do
         body:set_contour_query(query)
     end
@@ -279,12 +251,8 @@ function rt.PlayerBody:draw_body()
 
     rt.Palette.BLACK:bind()
 
-    if self._hair_body ~= nil then
-        self._hair_body:draw_base()
-    end
-
-    if self._bubble_body ~= nil then
-        self._bubble_body:draw_base()
+    if self._body_body ~= nil then
+        self._body_body:draw_base()
     end
 
     love.graphics.setLineStyle("smooth")
@@ -292,12 +260,8 @@ function rt.PlayerBody:draw_body()
     love.graphics.setLineJoin("bevel")
     self._color:bind()
 
-    if self._hair_body ~= nil then
-        self._hair_body:draw_outline()
-    end
-
-    if self._bubble_body ~= nil then
-        self._bubble_body:draw_outline()
+    if self._body_body ~= nil then
+        self._body_body:draw_outline()
     end
 
     rt.graphics.set_stencil_mode(nil)
@@ -350,7 +314,7 @@ function rt.PlayerBody:set_position(x, y)
     self._position_x = x
     self._position_y = y
 
-    for body in range(self._core_body, self._bubble_body, self._hair_body) do
+    for body in range(self._core_body, self._body_body) do
         body:set_anchor(x, y)
     end
 end
@@ -365,7 +329,7 @@ end
 --- @brief
 function rt.PlayerBody:set_body_color(color)
     meta.typecheck(color, rt.RGBA)
-    self._bubble_body_color = color
+    self._body_body_color = color
 end
 
 --- @brief
@@ -382,11 +346,9 @@ end
 function rt.PlayerBody:set_state(state)
     self._state = state
     if state == rt.PlayerBodyState.BUBBLE then
-        self._bubble_contraction_motion:set_target_value(1)
-        self._hair_contraction_motion:set_target_value(0)
+        self._body_contraction_motion:set_target_value(2)
     else
-        self._bubble_contraction_motion:set_target_value(0)
-        self._hair_contraction_motion:set_target_value(1)
+        self._body_contraction_motion:set_target_value(1)
     end
 end
 
@@ -397,7 +359,7 @@ function rt.PlayerBody:draw_bloom()
     love.graphics.setLineJoin("bevel")
     self._color:bind()
 
-    for body in range(self._core_body, self._bubble_body, self._hair_body) do
+    for body in range(self._core_body, self._body_body) do
         body:draw_outline()
     end
 end
@@ -467,7 +429,7 @@ function rt.PlayerBody:set_gravity(gravity_x, gravity_y)
     self._gravity_x = gravity_x
     self._gravity_y = gravity_y
 
-    for body in range(self._core_body, self._bubble_body, self._hair_body) do
+    for body in range(self._core_body, self._body_body) do
         body:set_gravity(gravity_x, gravity_y)
     end
 end

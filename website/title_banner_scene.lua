@@ -358,7 +358,7 @@ do
         local distance = math.sqrt(dx * dx + dy * dy)
         local axis_angle = 0
         if distance > math.eps then
-            axis_angle = math.atan2(dy, dx)
+            axis_angle = math.angle(dx, dy)
         end
 
         local targets = {}

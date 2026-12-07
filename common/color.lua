@@ -259,7 +259,7 @@ function rt.rgba_to_lcha(r, g, b, a)
     local b = 200 * (y - z)
 
     local c = math.sqrt(a ^ 2 + b ^ 2)
-    local h = math.atan2(b, a)
+    local h = math.angle(a, b)
     h = math.deg(h)
     if h < 0 then
         h = h + 360

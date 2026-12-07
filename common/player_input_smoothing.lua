@@ -686,7 +686,7 @@ function rt.PlayerInputSmoothing:draw(center_x, center_y)
     if has_target then
         target_screen_x = center_x + target_x * radius
         target_screen_y = center_y + target_y * radius
-        direction_angle = math.atan2(target_y, target_x)
+        direction_angle = math.angle(target_x, target_y)
     else
         target_screen_x = center_x
         target_screen_y = center_y

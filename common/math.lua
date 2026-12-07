@@ -611,8 +611,13 @@ function math.rotate3(x, y, z, angle)
     return x * cos_a - y * sin_a, x * sin_a + y * cos_a, z
 end
 
---- @brief Get the angle of a 2D vector from the positive X axis.
-function math.angle2(x, y)
+
+
+math.atan2 = math.atan2 or function(y, x)
+    return math.atan(y, x) -- lua 5.3 compat
+end
+
+function math.angle(x, y)
     return math.atan2(y, x)
 end
 
@@ -644,8 +649,6 @@ function math.fast_angle(x, y)
         return (math.pi / 4) * p - math.tau
     end
 end
-
-math.angle = math.angle2
 
 --- @brief Get the distance between two 2D points.
 function math.distance2(x1, y1, x2, y2)
