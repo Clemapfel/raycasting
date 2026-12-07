@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1515">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1516">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -66,6 +66,9 @@
   </object>
   <object id="1447" type="CameraFit" x="3696" y="928">
    <polygon points="0,0 0,448 448,448 448,0"/>
+  </object>
+  <object id="1515" type="Hitbox" x="5024" y="1088">
+   <polygon points="0,0 0,128 32,128 32,0"/>
   </object>
  </objectgroup>
  <objectgroup id="7" name="background">

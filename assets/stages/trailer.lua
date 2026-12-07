@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1515,
+  nextobjectid = 1516,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -347,6 +347,26 @@ return {
             { x = 0, y = 448 },
             { x = 448, y = 448 },
             { x = 448, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1515,
+          name = "",
+          type = "Hitbox",
+          shape = "polygon",
+          x = 5024,
+          y = 1088,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 128 },
+            { x = 32, y = 128 },
+            { x = 32, y = 0 }
           },
           properties = {}
         }

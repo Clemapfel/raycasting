@@ -1128,7 +1128,10 @@ do -- update
                 if self._translation_to_origin_required == true then
                     position_x = position_x - particle_offset_x
                     position_y = position_y - particle_offset_y
-                    self._translation_to_origin_required = false
+
+                    if particle_i == n_particles then
+                        self._translation_to_origin_required = false
+                    end
                 end
 
                 local new_x, new_y,

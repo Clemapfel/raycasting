@@ -68,8 +68,6 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._position_y = position_y
     self._gravity_x = 0
     self._gravity_y = 200
-    self._trail_query = nil
-    self._trail_use_collision = true
 
     self._is_disabled = false
 
@@ -96,7 +94,8 @@ function rt.PlayerBody:instantiate(position_x, position_y)
         self._core_body = rt.SoftBody(core_contour)
         self._hair_body = rt.SoftBody(hair_contour)
 
-        self._hair_body:set_stretch(rt.settings.player_body.hair_stretch)
+        self._hair_body:set_config({
+        })
     end
 
     self._body_stencil_bodies = {}
@@ -136,29 +135,17 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self:set_state(rt.PlayerBodyState.NON_BUBBLE) -- force update
     self:set_gravity(self._gravity_x, self._gravity_y)
 
-    do
-        local mass = 1
-        self._trail_body = {
-            n_sub_steps = 1,
-            n_constraint_iterations = 1,
-            x = position_x,
-            y = position_y,
-            previous_x = position_x,
-            previous_y = position_y,
-            velocity_x = 0,
-            velocity_y = 0,
-            radius = 0.5 * rt.settings.player.radius,
-            distance = 4 * rt.settings.player.radius,
-            distance_compliance = 1e-6,
-            collision_compliance = 1e-6,
-            damping = 0.92,
-            gravity = 800,
-            mass = mass,
-            inverse_mass = 1 / mass,
-            distance_lambda = 0,
-            collision_lambdas = {}
-        }
-    end
+    --[[
+    self._hair_body:add_stretch_body(
+        0.5 * rt.settings.player.radius,
+        100
+    )
+
+    self._hair_body:add_stretch_body(
+        rt.settings.player.radius,
+        100
+    )
+    ]]
 end
 
 --- @brief
@@ -170,27 +157,18 @@ function rt.PlayerBody:relax()
     ) do
         body:relax()
     end
-
-    local x, y = self._position_x, self._position_y
-    local body = self._trail_body
-    body.x = x
-    body.y = y
-    body.previous_x = x
-    body.previous_y = y
-    body.velocity_x = 0
-    body.velocity_y = 0
-    table.clear(body.collision_lambdas)
 end
 
 --- @brief
 function rt.PlayerBody:update(delta)
     for body in range(
         self._core_body,
-        self._bubble_body,
-        self._hair_body
+        self._bubble_body
     ) do
         body:update(delta)
     end
+
+    self._hair_body:update(delta)
 
     local t = self._global_contraction_motion:get_value()
     self._bubble_body:set_contraction(t * self._bubble_contraction_motion:get_value())
@@ -208,102 +186,6 @@ function rt.PlayerBody:update(delta)
     ) do
         motion:update(delta)
     end
-
-    local body = self._trail_body
-
-    if delta > 0 then
-        local n_sub_steps = body.n_sub_steps
-        local n_constraint_iterations = body.n_constraint_iterations
-        local sub_delta = delta / n_sub_steps
-        local distance_alpha = body.distance_compliance / (sub_delta * sub_delta)
-        local collision_alpha = body.collision_compliance / (sub_delta * sub_delta)
-        local enforce_collision = self._trail_use_collision
-            and self._trail_query ~= nil
-
-        table.clear(body.collision_lambdas)
-        local collision_segments = {}
-        if enforce_collision then
-            local radius = body.radius
-            local bounds = rt.AABB(
-                body.x - radius, body.y - radius,
-                2 * radius, 2 * radius
-            )
-
-            for segment_data in values(self._trail_query:get_visible_segments(
-                body.x, body.y, bounds
-            )) do
-                local ax, ay, bx, by = table.unpack(segment_data.segment)
-                table.insert(collision_segments, {
-                    ax = ax, ay = ay,
-                    bx = bx, by = by,
-                    normal_x = segment_data.normal_x,
-                    normal_y = segment_data.normal_y
-                })
-            end
-        end
-
-        for _ = 1, n_sub_steps do
-            local x, y,
-            velocity_x, velocity_y,
-            previous_x, previous_y = rt.SoftBody._pre_solve(
-                body.x, body.y,
-                body.velocity_x, body.velocity_y,
-                body.inverse_mass,
-                body.gravity * self._gravity_x, body.gravity * self._gravity_y,
-                body.damping,
-                sub_delta
-            )
-
-            dbg(self._gravity_x, self._gravity_y)
-
-            body.x, body.y = x, y
-            body.velocity_x, body.velocity_y = velocity_x, velocity_y
-            body.previous_x, body.previous_y = previous_x, previous_y
-
-            body.distance_lambda = 0
-            for _ = 1, n_constraint_iterations do
-                local correction_x, correction_y, _, _, lambda_new =
-                rt.SoftBody._enforce_maximum_distance(
-                    body.x, body.y,
-                    self._position_x, self._position_y,
-                    body.inverse_mass, 0,
-                    body.distance,
-                    distance_alpha,
-                    body.distance_lambda
-                )
-
-                body.x = body.x + correction_x
-                body.y = body.y + correction_y
-                body.distance_lambda = lambda_new
-
-                if enforce_collision then
-                    for segment_i, segment_data in ipairs(collision_segments) do
-                        local correction_x, correction_y, lambda_new =
-                        rt.SoftBody._enforce_line_segment_collision(
-                            body.x, body.y,
-                            body.inverse_mass,
-                            body.radius,
-                            segment_data.ax, segment_data.ay,
-                            segment_data.bx, segment_data.by,
-                            segment_data.normal_x, segment_data.normal_y,
-                            collision_alpha,
-                            body.collision_lambdas[segment_i] or 0
-                        )
-
-                        body.x = body.x + correction_x
-                        body.y = body.y + correction_y
-                        body.collision_lambdas[segment_i] = lambda_new
-                    end
-                end
-            end
-
-            body.velocity_x, body.velocity_y = rt.SoftBody._post_solve(
-                body.x, body.y,
-                body.previous_x, body.previous_y,
-                sub_delta
-            )
-        end
-    end
 end
 
 --- @brief
@@ -318,7 +200,6 @@ end
 
 --- @brief
 function rt.PlayerBody:set_use_collision(b)
-    self._trail_use_collision = b
     for body in range(self._core_body, self._bubble_body, self._hair_body) do
         body:set_use_collision(b)
     end
@@ -332,7 +213,6 @@ end
 --- @brief
 function rt.PlayerBody:set_contour_query(query)
     meta.typecheck(query, ow.VisibilityQuery)
-    self._trail_query = query
     for body in range(
         self._core_body,
         self._bubble_body,
@@ -423,9 +303,6 @@ function rt.PlayerBody:draw_body()
     rt.graphics.set_stencil_mode(nil)
 
     love.graphics.pop()
-
-    love.graphics.setLineWidth(1)
-    love.graphics.circle("line", meta.get(self._trail_body, "x", "y", "radius"))
 end
 
 --- @brief
