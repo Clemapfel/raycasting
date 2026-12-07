@@ -86,6 +86,9 @@ function rt.PlayerBody:instantiate(position_x, position_y)
         self._core_body = rt.SoftBody(core_contour)
         self._body_body = rt.SoftBody(body_contour)
         self._body_body:set_stretch(rt.settings.player.radius)
+        self._body_body:set_config({
+            anchor_compliance = 1e-6
+        })
     end
 
     self._body_stencil_bodies = {}

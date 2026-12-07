@@ -10,7 +10,7 @@ rt.settings.soft_body = {
         distance_compliance = 0,
         enforce_distance = true,
 
-        bending_compliance = 2e-5,
+        bending_compliance = 2e-6,
         enforce_bending = true,
 
         collision_compliance = 0,
@@ -74,10 +74,10 @@ local _circle_lambda_offset = 12
 
 local _bending_previous_data_i_offset = 16
 local _bending_next_data_i_offset = 17
-local _bending_rest_angle_offset = 18
-local _bending_lambda_offset = 19
-
-local _mesh_vertex_index_offset = 20
+local _bending_rest_angle_cos_offset = 18
+local _bending_rest_angle_sin_offset = 19
+local _bending_lambda_offset = 20
+local _mesh_vertex_index_offset = 21
 
 local _noop_index = 0
 local _particle_i_to_data_offset = function(particle_i)
@@ -172,8 +172,6 @@ function rt.SoftBody:instantiate(contour)
 
         data[base + _bending_previous_data_i_offset] = _particle_i_to_data_offset(previous_i)
         data[base + _bending_next_data_i_offset] = _particle_i_to_data_offset(next_i)
-        -- Store the signed turning angle of the original contour. The angle is
-        -- measured from the incoming edge (A -> B) to the outgoing edge (B -> C).
         local ax = positions[2 * previous_i - 1]
         local ay = positions[2 * previous_i]
         local bx = x
@@ -182,11 +180,22 @@ function rt.SoftBody:instantiate(contour)
         local cy = positions[2 * next_i]
         local ux, uy = bx - ax, by - ay
         local vx, vy = cx - bx, cy - by
-        local rest_angle = math.angle(
-            ux * vx + uy * vy,
-        ux * vy - uy * vx
-        )
-        data[base + _bending_rest_angle_offset] = rest_angle
+
+        local d = ux * vx + uy * vy
+        local c = ux * vy - uy * vx
+
+        local cos_rest, sin_rest
+        local length_product = math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))
+        if length_product < math.eps^2 then
+            cos_rest, sin_rest = 1, 0
+        else
+            local inverse_length_product = 1 / length_product
+            cos_rest = d * inverse_length_product
+            sin_rest = c * inverse_length_product
+        end
+
+        data[base + _bending_rest_angle_cos_offset] = cos_rest
+        data[base + _bending_rest_angle_sin_offset] = sin_rest
         data[base + _bending_lambda_offset] = 0
 
         data[base + _mesh_vertex_index_offset] = particle_i
@@ -676,31 +685,30 @@ do -- update
     local _enforce_bending = function(
         ax, ay, bx, by, cx, cy,
         inverse_mass_a, inverse_mass_b, inverse_mass_c,
-        rest_angle, alpha, lambda_before
+        cos_rest, sin_rest, alpha, lambda_before
     )
-        -- Signed turning angle from the incoming edge A -> B to the outgoing
-        -- edge B -> C. Unlike the chord/sagitta formulation, this distinguishes
-        -- a straight continuation from a 180-degree foldback.
+        -- Edges A -> B and B -> C.
         local ux, uy = bx - ax, by - ay
         local vx, vy = cx - bx, cy - by
-        local u_length_sq = dot(ux, uy, ux, uy)
-        local v_length_sq = dot(vx, vy, vx, vy)
+        local u_length_sq = ux * ux + uy * uy
+        local v_length_sq = vx * vx + vy * vy
 
-        -- An angle and its gradient are undefined for a zero-length edge.
-        -- The distance constraints normally keep these edges nondegenerate.
+        -- Angle and gradient are undefined for a zero-length edge.
         if u_length_sq < eps * eps or v_length_sq < eps * eps then
             return 0, 0, 0, 0, 0, 0, lambda_before
         end
 
-        local current_angle = math.angle(
-            dot(ux, uy, vx, vy),
-        ux * vy - uy * vx
-        )
+        -- Turning angle theta satisfies d + i*c = |u||v| * e^(i*theta).
+        local d = ux * vx + uy * vy
+        local c = ux * vy - uy * vx
 
-        -- Select the shortest signed angular residual in [-pi, pi]. This avoids
-        -- a discontinuity when the current angle crosses the atan2 branch cut.
-        local angle_error = current_angle - rest_angle
-        local constraint = math.angle(math.cos(angle_error), math.sin(angle_error))
+        -- Rotate by e^(-i*rest): (d + i*c)(cos_rest - i*sin_rest).
+        -- The result has argument theta - rest, already wrapped to [-pi, pi],
+        -- so a single atan2 replaces the angle / cos / sin / atan2 round trip.
+        local constraint = math.angle(
+            d * cos_rest + c * sin_rest,  -- x
+            c * cos_rest - d * sin_rest   -- y
+        )
 
         -- d(theta)/dA = perp(u)/|u|^2
         -- d(theta)/dB = -perp(u)/|u|^2 - perp(v)/|v|^2
@@ -1305,7 +1313,8 @@ do -- update
                                 inverse_mass_a,
                                 inverse_mass_b,
                                 inverse_mass_c,
-                                data[bi + _bending_rest_angle_offset],
+                                data[bi + _bending_rest_angle_cos_offset],
+                                data[bi + _bending_rest_angle_sin_offset],
                                 bending_alpha,
                                 lambda_before
                             )
