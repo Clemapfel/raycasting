@@ -73,7 +73,7 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     do
         local core_contour = rt.PolylineCircle(
             position_x, position_y,
-            rt.settings.player.radius + rt.settings.player_body.core_radius_offset,
+            20, --rt.settings.player.radius + rt.settings.player_body.core_radius_offset,
             rt.settings.player_body.core_n_particles
         )
 
@@ -85,10 +85,7 @@ function rt.PlayerBody:instantiate(position_x, position_y)
 
         self._core_body = rt.SoftBody(core_contour)
         self._body_body = rt.SoftBody(body_contour)
-        self._body_body:set_stretch(rt.settings.player.radius)
-        self._body_body:set_config({
-            anchor_compliance = 1e-6
-        })
+        self._body_body:set_stretch(20) --rt.settings.player.radius)
     end
 
     self._body_stencil_bodies = {}

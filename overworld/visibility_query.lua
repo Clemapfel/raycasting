@@ -262,8 +262,8 @@ end
 
 --- @brief Get all line segments intersecting an axis-aligned bounding box.
 --- Each result contains a world-space `segment` and a unit normal pointing
---- toward the query point (`px`, `py`). If the point lies on the segment's
---- line, the left normal is used.
+--- toward the query point (`px`, `py`). Connected polyline endpoints also expose
+--- `start_normal_x/y` and `end_normal_x/y`; nil values indicate open endpoints.
 function ow.VisibilityQuery:get_visible_segments(px, py, aabb)
     meta.typecheck(aabb, rt.AABB, px, mt.Number, py, mt.Number)
 
@@ -275,38 +275,129 @@ function ow.VisibilityQuery:get_visible_segments(px, py, aabb)
     )
 
     local result = {}
+    local point_eps = 1e-4
+    local parameter_eps = 1e-4
+
+    local get_normal_towards_query = function(ax, ay, bx, by)
+        local dx, dy = bx - ax, by - ay
+        local length = math.magnitude(dx, dy)
+        if length <= 1e-12 then return nil end
+
+        local nx, ny = -dy / length, dx / length
+        local midpoint_x = (ax + bx) * 0.5
+        local midpoint_y = (ay + by) * 0.5
+        if math.dot(nx, ny, px - midpoint_x, py - midpoint_y) < 0 then
+            nx, ny = -nx, -ny
+        end
+        return nx, ny
+    end
+
+    local get_join_normal = function(vx, vy, first_nx, first_ny, second_nx, second_ny)
+        local nx = first_nx + second_nx
+        local ny = first_ny + second_ny
+        local length = math.magnitude(nx, ny)
+        if length > 1e-6 then
+            return nx / length, ny / length
+        end
+
+        -- Opposing face normals have no stable bisector. Choose the face whose
+        -- normal points more directly toward the query point, as in the
+        -- connected-contour query below.
+        local to_query_x = px - vx
+        local to_query_y = py - vy
+        local first_dot = first_nx * to_query_x + first_ny * to_query_y
+        local second_dot = second_nx * to_query_x + second_ny * to_query_y
+        if first_dot > second_dot then
+            return first_nx, first_ny
+        end
+        return second_nx, second_ny
+    end
+
+    local get_source_segment_normal = function(entry, segment_i, offset_x, offset_y)
+        local contour = entry.contour
+        local i = 2 * segment_i - 1
+        return get_normal_towards_query(
+            contour[i] + offset_x, contour[i + 1] + offset_y,
+            contour[i + 2] + offset_x, contour[i + 3] + offset_y
+        )
+    end
+
     for _, shape in ipairs(shapes) do
         local userdata = shape:getUserData()
         local ax, ay, bx, by = table.unpack(userdata.segment)
+        local offset_x, offset_y = 0, 0
 
         if userdata.body ~= nil then
-            local offset_x, offset_y = userdata.body:getPosition()
+            offset_x, offset_y = userdata.body:getPosition()
             ax = ax + offset_x
             ay = ay + offset_y
             bx = bx + offset_x
             by = by + offset_y
         end
 
-        local dx, dy = bx - ax, by - ay
-        local length = math.magnitude(dx, dy)
-        local normal_x, normal_y = 0, 0
-        if length > 1e-12 then
-            normal_x = -dy / length
-            normal_y = dx / length
+        local normal_x, normal_y = get_normal_towards_query(ax, ay, bx, by)
+        if normal_x ~= nil then
+            local entry = userdata.entry
+            local contour = entry.contour
+            local n_source_segments = (#contour - 2) / 2
+            local is_closed = math.abs(contour[1] - contour[#contour - 1]) <= point_eps
+                and math.abs(contour[2] - contour[#contour]) <= point_eps
 
-            local midpoint_x = (ax + bx) * 0.5
-            local midpoint_y = (ay + by) * 0.5
-            if dx * (py - midpoint_y) - dy * (px - midpoint_x) < 0 then
-                normal_x = -normal_x
-                normal_y = -normal_y
+            local start_normal_x, start_normal_y
+            if userdata.t_start > parameter_eps then
+                -- This endpoint was introduced by splitting a source edge.
+                -- The preceding piece belongs to the same straight polyline run.
+                start_normal_x, start_normal_y = normal_x, normal_y
+            else
+                local previous_segment_i = userdata.contour_segment_i - 1
+                if previous_segment_i < 1 and is_closed then
+                    previous_segment_i = n_source_segments
+                end
+
+                if previous_segment_i >= 1 then
+                    local previous_nx, previous_ny = get_source_segment_normal(
+                        entry, previous_segment_i, offset_x, offset_y
+                    )
+                    if previous_nx ~= nil then
+                        start_normal_x, start_normal_y = get_join_normal(
+                            ax, ay, previous_nx, previous_ny, normal_x, normal_y
+                        )
+                    end
+                end
             end
-        end
 
-        table.insert(result, {
-            segment = { ax, ay, bx, by },
-            normal_x = normal_x,
-            normal_y = normal_y
-        })
+            local end_normal_x, end_normal_y
+            if userdata.t_end < 1 - parameter_eps then
+                -- This endpoint was introduced by splitting a source edge.
+                end_normal_x, end_normal_y = normal_x, normal_y
+            else
+                local next_segment_i = userdata.contour_segment_i + 1
+                if next_segment_i > n_source_segments and is_closed then
+                    next_segment_i = 1
+                end
+
+                if next_segment_i <= n_source_segments then
+                    local next_nx, next_ny = get_source_segment_normal(
+                        entry, next_segment_i, offset_x, offset_y
+                    )
+                    if next_nx ~= nil then
+                        end_normal_x, end_normal_y = get_join_normal(
+                            bx, by, normal_x, normal_y, next_nx, next_ny
+                        )
+                    end
+                end
+            end
+
+            table.insert(result, {
+                segment = { ax, ay, bx, by },
+                normal_x = normal_x,
+                normal_y = normal_y,
+                start_normal_x = start_normal_x,
+                start_normal_y = start_normal_y,
+                end_normal_x = end_normal_x,
+                end_normal_y = end_normal_y
+            })
+        end
     end
 
     return result

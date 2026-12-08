@@ -11,20 +11,20 @@ import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 
 interface Props {
-    img: ImageMetadata;
+    image: ImageMetadata;
     scale?: number;
     alt?: string;
 }
 
-const { img, scale = 4, alt = "" } = Astro.props;
+const { image, scale = 4, alt = "" } = Astro.props;
 const hasCaption = Astro.slots.has("default");
 
-const width = Math.round(img.width * scale);
-const height = Math.round(img.height * scale);
+const width = Math.round(image.width * scale);
+const height = Math.round(image.height * scale);
 ---
 
 <figure>
-    <Image src={img} alt={alt} width={width} height={height} />
+    <Image src={image} alt={alt} width={width} height={height} />
     {
         hasCaption && (
             <figcaption>

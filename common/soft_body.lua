@@ -66,18 +66,17 @@ local _velocity_y_offset = 5
 local _radius_offset = 6
 local _mass_offset = 7
 local _inverse_mass_offset = 8
-
 local _distance_previous_data_i_offset = 9
 local _distance_target_offset = 10
 local _distance_lambda_offset = 11
 local _circle_lambda_offset = 12
-
-local _bending_previous_data_i_offset = 16
-local _bending_next_data_i_offset = 17
-local _bending_rest_angle_cos_offset = 18
-local _bending_rest_angle_sin_offset = 19
-local _bending_lambda_offset = 20
-local _mesh_vertex_index_offset = 21
+local _anchor_weight_offset = 13
+local _bending_previous_data_i_offset = 14
+local _bending_next_data_i_offset = 15
+local _bending_rest_angle_cos_offset = 16
+local _bending_rest_angle_sin_offset = 17
+local _bending_lambda_offset = 18
+local _mesh_vertex_index_offset = 19
 
 local _noop_index = 0
 local _particle_i_to_data_offset = function(particle_i)
@@ -91,7 +90,11 @@ local _segment_bx_offset = 2
 local _segment_by_offset = 3
 local _segment_nx_offset = 4
 local _segment_ny_offset = 5
-local _segment_stride = 6
+local _segment_start_nx_offset = 6
+local _segment_start_ny_offset = 7
+local _segment_end_nx_offset = 8
+local _segment_end_ny_offset = 9
+local _segment_stride = 10
 
 local _segment_i_to_data_offset = function(segment_i)
     return (segment_i - 1) * _segment_stride + 1
@@ -242,7 +245,6 @@ function rt.SoftBody:instantiate(contour)
     self._anchor_lambda_x = 0
     self._anchor_lambda_y = 0
 
-    self._anchor_weights = table.new(n, 0)
     do
         local total_mass = 0
         local center_x, center_y = 0, 0
@@ -284,20 +286,21 @@ function rt.SoftBody:instantiate(contour)
                     local mass = data[i + _mass_offset]
                     local qx = data[i + _x_offset] - anchor_x - center_x
                     local qy = data[i + _y_offset] - anchor_y - center_y
-                    self._anchor_weights[particle_i] = mass / total_mass
+                    data[i + _anchor_weight_offset] = mass / total_mass
                         + mass * (qx * ux + qy * uy)
                 end
             else
                 for particle_i = 1, n do
                     local i = _particle_i_to_data_offset(particle_i)
-                    self._anchor_weights[particle_i] = data[i + _mass_offset] / total_mass
+                    data[i + _anchor_weight_offset] = data[i + _mass_offset] / total_mass
                 end
             end
         else
             -- fallback
             local weight = 1 / n
             for particle_i = 1, n do
-                self._anchor_weights[particle_i] = weight
+                local i = _particle_i_to_data_offset(particle_i)
+                data[i + _anchor_weight_offset] = weight
             end
         end
     end
@@ -354,6 +357,7 @@ function rt.SoftBody:draw_outline()
 
     for i = 1, self._mesh_draw_contour:get_n_vertices() do
         local x, y = self._mesh_draw_contour:get_vertex(i)
+        rt.LCHA(0.8, 1, i / self._mesh_draw_contour:get_n_vertices()):bind()
         love.graphics.circle("fill", x, y, r)
     end
 
@@ -487,7 +491,6 @@ function rt.SoftBody:relax(x, y)
     return self
 end
 
---- @brief
 function rt.SoftBody:_update_mesh()
     local data = self._particles
     local offset_x, offset_y = 0, 0
@@ -501,39 +504,44 @@ function rt.SoftBody:_update_mesh()
 
     local points = self._mesh_contour
     local point_i = 0
+    local min_x, min_y = math.huge, math.huge
+    local max_x, max_y = -math.huge, -math.huge
+
+    for particle_i = 1, self._n_particles do
+        local i = _particle_i_to_data_offset(particle_i)
+        local x = data[i + _x_offset] - offset_x
+        local y = data[i + _y_offset] - offset_y
+
+        point_i = point_i + 1
+        points[point_i] = x
+        point_i = point_i + 1
+        points[point_i] = y
+
+        min_x = math.min(min_x, x)
+        min_y = math.min(min_y, y)
+        max_x = math.max(max_x, x)
+        max_y = math.max(max_y, y)
+    end
+
+    local w = math.max(max_x - min_x, math.eps)
+    local h = math.max(max_y - min_y, math.eps)
 
     if self._mesh_data == nil then
         self._mesh_data = {}
-        local mesh_data = self._mesh_data
         for particle_i = 1, self._n_particles do
-            local i = _particle_i_to_data_offset(particle_i)
-            local x = data[i + _x_offset] - offset_x
-            local y = data[i + _y_offset] - offset_y
-            table.insert(mesh_data, {
+            local x = points[2 * particle_i - 1]
+            local y = points[2 * particle_i]
+            self._mesh_data[particle_i] = {
                 x, y,
-                0, 0, 1, 1, 1, 1
-            })
-
-            point_i = point_i + 1
-            points[point_i] = x
-            point_i = point_i + 1
-            points[point_i] = y
+                (x - min_x) / w, (y - min_y) / h,
+                1, 1, 1, 1
+            }
         end
     else
-        local mesh_data = self._mesh_data
         for particle_i = 1, self._n_particles do
-            local i = _particle_i_to_data_offset(particle_i)
-            local x = data[i + _x_offset] - offset_x
-            local y = data[i + _y_offset] - offset_y
-
-            local vertex = mesh_data[particle_i]
-            vertex[1] = x
-            vertex[2] = y
-
-            point_i = point_i + 1
-            points[point_i] = x
-            point_i = point_i + 1
-            points[point_i] = y
+            local vertex = self._mesh_data[particle_i]
+            vertex[1] = points[2 * particle_i - 1]
+            vertex[2] = points[2 * particle_i]
         end
     end
 
@@ -784,7 +792,9 @@ do -- update
         ax, ay, bx, by,
         normal_x, normal_y,
         alpha,
-        lambda_before
+        lambda_before,
+        start_normal_x, start_normal_y,
+        end_normal_x, end_normal_y
     )
         if inverse_mass <= 0 then
             return 0, 0, lambda_before, 0, 0
@@ -809,21 +819,35 @@ do -- update
             contact_nx, contact_ny = n_x, n_y
         else
             local cx, cy
+            local endpoint_normal_x, endpoint_normal_y
             if t <= 0 then
                 cx, cy = ax, ay
+                endpoint_normal_x, endpoint_normal_y = start_normal_x, start_normal_y
             else
                 cx, cy = bx, by
+                endpoint_normal_x, endpoint_normal_y = end_normal_x, end_normal_y
             end
 
             local offset_x = position_x - cx
             local offset_y = position_y - cy
-            local distance = magnitude(offset_x, offset_y)
+            local endpoint_normal_length_squared =
+            (endpoint_normal_x or 0)^2 + (endpoint_normal_y or 0)^2
 
-            signed_distance = distance
-            if distance > eps then
-                contact_nx, contact_ny = offset_x / distance, offset_y / distance
+            if endpoint_normal_length_squared > eps * eps then
+                -- A connected endpoint is a polyline join, not a capsule cap.
+                -- Use the shared vertex normal so adjacent segments agree on
+                -- the contact direction at the corner.
+                contact_nx, contact_ny = normalize(endpoint_normal_x, endpoint_normal_y)
+                signed_distance = dot(offset_x, offset_y, contact_nx, contact_ny)
             else
-                contact_nx, contact_ny = normalize(normal_x, normal_y)
+                -- Preserve round caps for genuinely open polyline endpoints.
+                local distance = magnitude(offset_x, offset_y)
+                signed_distance = distance
+                if distance > eps then
+                    contact_nx, contact_ny = offset_x / distance, offset_y / distance
+                else
+                    contact_nx, contact_ny = normalize(normal_x, normal_y)
+                end
             end
         end
 
@@ -1192,6 +1216,10 @@ do -- update
                 segments[base + _segment_by_offset] = by - translation_offset_y
                 segments[base + _segment_nx_offset] = nx
                 segments[base + _segment_ny_offset] = ny
+                segments[base + _segment_start_nx_offset] = segment_data.start_normal_x or 0
+                segments[base + _segment_start_ny_offset] = segment_data.start_normal_y or 0
+                segments[base + _segment_end_nx_offset] = segment_data.end_normal_x or 0
+                segments[base + _segment_end_ny_offset] = segment_data.end_normal_y or 0
 
                 n_segments = n_segments + 1
             end
@@ -1379,20 +1407,6 @@ do -- update
                     end
                 end
 
-
-                if enforce_angular_momentum then
-                    self._angular_momentum_lambda = _enforce_angular_momentum(
-                        data,
-                        start_i, end_i, i_step,
-                        target_angular_momentum,
-                        angular_momentum_pivot_x, angular_momentum_pivot_y,
-                        angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-                        sub_delta,
-                        angular_momentum_alpha,
-                        self._angular_momentum_lambda
-                    )
-                end
-
                 if enforce_stretch and anchor_x ~= nil and anchor_y ~= nil then
                     for particle_i = start_i, end_i, i_step do
                         local ai = _particle_i_to_data_offset(particle_i)
@@ -1422,7 +1436,7 @@ do -- update
 
                     for particle_i = 1, n_particles do
                         local i = _particle_i_to_data_offset(particle_i)
-                        local weight = self._anchor_weights[particle_i]
+                        local weight = data[i + _anchor_weight_offset]
                         local inverse_mass = data[i + _inverse_mass_offset]
 
                         point_x = point_x + weight * data[i + _x_offset]
@@ -1457,7 +1471,7 @@ do -- update
 
                             local correction_x, correction_y = _enforce_anchor(
                                 data[i + _inverse_mass_offset],
-                                self._anchor_weights[particle_i],
+                                data[i + _anchor_weight_offset],
                                 delta_lambda_x, delta_lambda_y
                             )
 
@@ -1481,6 +1495,11 @@ do -- update
                         segments[si + _segment_by_offset],
                         segments[si + _segment_nx_offset],
                         segments[si + _segment_ny_offset]
+                        local start_nx, start_ny, end_nx, end_ny =
+                        segments[si + _segment_start_nx_offset],
+                        segments[si + _segment_start_ny_offset],
+                        segments[si + _segment_end_nx_offset],
+                        segments[si + _segment_end_ny_offset]
 
                         for particle_i = 1, n_particles do
                             local i = _particle_i_to_data_offset(particle_i)
@@ -1493,15 +1512,17 @@ do -- update
                             )
 
                             local lambda = segment_lambdas[lambda_i] or 0
-
                             local correction_x, correction_y, new_lambda =
                             _enforce_line_segment_collision(
                                 x, y,
                                 data[i + _inverse_mass_offset],
                                 radius,
-                                ax, ay, bx, by, nx, ny,
+                                ax, ay, bx, by,
+                                nx, ny,
                                 collision_alpha,
-                                lambda
+                                lambda,
+                                start_nx, start_ny,
+                                end_nx, end_ny
                             )
 
                             data[i + _x_offset] = x + correction_x
@@ -1510,6 +1531,20 @@ do -- update
                             segment_lambdas[lambda_i] = new_lambda
                         end
                     end
+                end
+
+                if enforce_angular_momentum then
+                    -- undo torque injected from collision and iteration direction
+                    self._angular_momentum_lambda = _enforce_angular_momentum(
+                        data,
+                        start_i, end_i, i_step,
+                        0, --target_angular_momentum,
+                        angular_momentum_pivot_x, angular_momentum_pivot_y,
+                        angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
+                        sub_delta,
+                        angular_momentum_alpha,
+                        self._angular_momentum_lambda
+                    )
                 end
             end -- n_constraint_iterations
 

@@ -6,12 +6,6 @@ rt.settings.shader = {
 --- @overload fun(filename : String?, defines : Table?)
 rt.Shader = meta.class("Shader")
 
-local _dummy_shader = love.graphics.newShader([[
-vec4 effect(vec4 color, sampler2D tex, vec2 texture_coords, vec2 screen_coords) {
-    return vec4(vec3(0.5), 1) * texture(tex, texture_coords);
-}
-]])
-
 --- @brief
 function rt.Shader:instantiate(filename, defines)
     meta.install(self, {
@@ -23,6 +17,12 @@ function rt.Shader:instantiate(filename, defines)
         _uniform_to_warning_printed = {}
     })
 end
+
+local _dummy_shader = love.graphics.newShader([[
+vec4 effect(vec4 color, sampler2D tex, vec2 texture_coords, vec2 screen_coords) {
+    return vec4(vec3(0.5), 1) * texture(tex, texture_coords);
+}
+]])
 
 --- @brief
 function rt.Shader:compile()
