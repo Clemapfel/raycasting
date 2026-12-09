@@ -114,6 +114,8 @@ function ow.OneWayPlatform:instantiate(object, stage, scene)
     self._body:set_collides_with(rt.settings.player.player_outer_body_collision_group)
     self._body:set_collision_group(rt.settings.overworld.hitbox.collision_group)
 
+    self._start_x, self._start_y = self._body:get_position()
+
     -- detect point order by using point offset by normal
     self._sidedness = _get_side(
         math.mix(x1, x2, 0.5) + left_dx * 1,
@@ -579,4 +581,34 @@ end
 --- @brief
 function ow.OneWayPlatform:reset()
     self._velocity_protection_body:set_is_sensor(true)
+end
+
+
+--- @brief
+function ow.OneWayPlatform:get_contour()
+    local offset_x, offset_y = self._body:get_position()
+
+    local cx1 = offset_x + self._x1
+    local cy1 = offset_y + self._y1
+    local cx2 = offset_x + self._x2
+    local cy2 = offset_y + self._y2
+
+    local dx, dy = math.normalize(cx2 - cx1, cy2 - cy1)
+    local left_dx, left_dy = math.turn_left(dx, dy)
+
+    local r = (rt.settings.overworld.one_way_platform.line_width
+        + rt.settings.overworld.one_way_platform.outline_width_increase) * 0.5
+
+    return rt.Polyline(
+        cx1 + left_dx * r, cy1 + left_dy * r,
+        cx2 + left_dx * r, cy2 + left_dy * r,
+        cx2 - left_dx * r, cy2 - left_dy * r,
+        cx1 - left_dx * r, cy1 - left_dy * r
+    ), self._body:get_type() ~= b2.BodyType.STATIC
+end
+
+--- @brief
+function ow.OneWayPlatform:get_offset()
+    local x, y = self._body:get_position()
+    return x - self._start_x, y - self._start_y
 end
