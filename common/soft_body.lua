@@ -3,13 +3,13 @@ require "common.spline"
 
 rt.settings.soft_body = {
     default = {
-        damping = 0.95,
-        n_sub_steps = 4,
+        damping = 0.92,
+        n_sub_steps = 2,
         n_constraint_iterations = 4,
 
         distance_compliance = 0,
         enforce_distance = true,
-        distance_n_constraint_iterations = 16,
+        distance_n_constraint_iterations = 6,
 
         bending_compliance = 4e-6,
         enforce_bending = true,
@@ -22,10 +22,6 @@ rt.settings.soft_body = {
         anchor_compliance = 1e-7,
         enforce_anchor = true,
         anchor_n_constraint_iterations = nil,
-
-        angular_momentum_compliance = 1e-7,
-        enforce_angular_momentum = true,
-        angular_momentum_n_constraint_iterations = 16,
 
         volume_compliance = 4e-5,
         enforce_volume = true,
@@ -56,10 +52,6 @@ local ConfigSchema = meta.schema {
     anchor_compliance = mt.Optional(mt.Number),
     anchor_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_anchor = mt.Optional(mt.Boolean),
-
-    angular_momentum_compliance = mt.Optional(mt.Number),
-    angular_momentum_n_constraint_iterations = mt.Optional(mt.Integer),
-    enforce_angular_momentum = mt.Optional(mt.Boolean),
 
     volume_compliance = mt.Optional(mt.Number),
     volume_n_constraint_iterations = mt.Optional(mt.Integer),
@@ -133,7 +125,6 @@ function rt.SoftBody:instantiate(contour)
 
     self._volume_lambda = 0
     self._volume_gradient = table.new(2 * n, 0)
-    self._angular_momentum_lambda = 0
 
     -- data
     self._particles = {}
@@ -915,161 +906,6 @@ do -- update
         inverse_mass * weight * delta_lambda_y
     end
 
-    local _compute_angular_momentum = function(
-        particle_data, n_particles,
-        pivot_x, pivot_y,
-        pivot_velocity_x, pivot_velocity_y,
-        delta
-    )
-        if pivot_x == nil or pivot_y == nil then
-            local total_mass = 0
-            local center_x, center_y = 0, 0
-            local center_velocity_x, center_velocity_y = 0, 0
-
-            for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-                local mass = particle_data[i + _mass_offset]
-
-                total_mass = total_mass + mass
-                center_x = center_x + mass * particle_data[i + _x_offset]
-                center_y = center_y + mass * particle_data[i + _y_offset]
-                center_velocity_x = center_velocity_x
-                    + mass * (particle_data[i + _x_offset] - particle_data[i + _previous_x_offset])
-                center_velocity_y = center_velocity_y
-                    + mass * (particle_data[i + _y_offset] - particle_data[i + _previous_y_offset])
-            end
-
-            if total_mass > eps then
-                center_x = center_x / total_mass
-                center_y = center_y / total_mass
-                center_velocity_x = center_velocity_x / (total_mass * delta)
-                center_velocity_y = center_velocity_y / (total_mass * delta)
-            end
-
-            if pivot_x == nil then
-                pivot_x = center_x
-                pivot_velocity_x = center_velocity_x
-            end
-
-            if pivot_y == nil then
-                pivot_y = center_y
-                pivot_velocity_y = center_velocity_y
-            end
-        end
-
-        local target_angular_momentum = 0
-        if delta > eps then
-            local inverse_delta = 1 / delta
-
-            for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-                local mass = particle_data[i + _mass_offset]
-
-                if mass > 0 then
-                    local x, y = particle_data[i + _x_offset], particle_data[i + _y_offset]
-                    local previous_x = particle_data[i + _previous_x_offset]
-                    local previous_y = particle_data[i + _previous_y_offset]
-                    local offset_x = x - pivot_x
-                    local offset_y = y - pivot_y
-                    local velocity_x = (x - previous_x) * inverse_delta - pivot_velocity_x
-                    local velocity_y = (y - previous_y) * inverse_delta - pivot_velocity_y
-
-                    target_angular_momentum = target_angular_momentum + mass
-                        * (offset_x * velocity_y - offset_y * velocity_x)
-                end
-            end
-        end
-
-        return pivot_x, pivot_y,
-        pivot_velocity_x, pivot_velocity_y,
-        target_angular_momentum
-    end
-
-    local _enforce_angular_momentum = function(
-        particle_data,
-        start_i, end_i, i_step,
-        target_angular_momentum,
-        pivot_x, pivot_y,
-        pivot_velocity_x, pivot_velocity_y,
-        delta,
-        alpha, lambda_before
-    )
-        if delta <= eps then
-            return lambda_before
-        end
-
-        local inverse_delta = 1 / delta
-        local angular_momentum = 0
-        local weight_sum = 0
-
-        for particle_i = start_i, end_i, i_step do
-            local i = _particle_i_to_data_offset(particle_i)
-            local mass = particle_data[i + _mass_offset]
-            local inverse_mass = particle_data[i + _inverse_mass_offset]
-
-            if mass > 0 then
-                local x, y = particle_data[i + _x_offset], particle_data[i + _y_offset]
-                local previous_x = particle_data[i + _previous_x_offset]
-                local previous_y = particle_data[i + _previous_y_offset]
-
-                local offset_x = x - pivot_x
-                local offset_y = y - pivot_y
-
-                local velocity_x = (x - previous_x) * inverse_delta - pivot_velocity_x
-                local velocity_y = (y - previous_y) * inverse_delta - pivot_velocity_y
-
-                angular_momentum = angular_momentum + mass
-                    * (offset_x * velocity_y - offset_y * velocity_x)
-
-                local gradient_x = mass
-                    * ((pivot_y - previous_y) * inverse_delta - pivot_velocity_y)
-
-                local gradient_y = mass
-                    * ((previous_x - pivot_x) * inverse_delta + pivot_velocity_x)
-
-                if inverse_mass > 0 then
-                    weight_sum = weight_sum + inverse_mass
-                        * (gradient_x * gradient_x + gradient_y * gradient_y)
-                end
-            end
-        end
-
-        local denominator = weight_sum + alpha
-        if denominator <= eps then
-            return lambda_before
-        end
-
-        local constraint = angular_momentum - target_angular_momentum
-        local delta_lambda = -(constraint + alpha * lambda_before) / denominator
-        local lambda_new = lambda_before + delta_lambda
-
-        for particle_i = start_i, end_i, i_step do
-            local i = _particle_i_to_data_offset(particle_i)
-            local inverse_mass = particle_data[i + _inverse_mass_offset]
-            local mass = particle_data[i + _mass_offset]
-
-            if inverse_mass > 0 and mass > 0 then
-                local previous_x = particle_data[i + _previous_x_offset]
-                local previous_y = particle_data[i + _previous_y_offset]
-
-                local gradient_x = mass
-                    * ((pivot_y - previous_y) * inverse_delta - pivot_velocity_y)
-
-                local gradient_y = mass
-                    * ((previous_x - pivot_x) * inverse_delta + pivot_velocity_x)
-
-                local correction_scale = inverse_mass * delta_lambda
-
-                local x, y = particle_data[i + _x_offset], particle_data[i + _y_offset]
-
-                particle_data[i + _x_offset] = x + correction_scale * gradient_x
-                particle_data[i + _y_offset] = y + correction_scale * gradient_y
-            end
-        end
-
-        return lambda_new
-    end
-
     function rt.SoftBody:update(delta)
         meta.typecheck(self, rt.SoftBody, delta, mt.Number)
         if delta <= 0 then return self end
@@ -1096,27 +932,18 @@ do -- update
         local bending_alpha = get_setting("bending_compliance") / sub_delta_sq
         local collision_alpha = get_setting("collision_compliance") / sub_delta_sq
         local volume_alpha = get_setting("volume_compliance") / sub_delta_sq
-        local angular_momentum_alpha = get_setting("angular_momentum_compliance") / sub_delta_sq
 
         local anchor_n_constraint_iterations = get_setting("anchor_n_constraint_iterations") or default_n_constraint_iterations
-        local anchor_n_iterations_done = 0
         local distance_n_constraint_iterations = get_setting("distance_n_constraint_iterations") or default_n_constraint_iterations
-        local distance_n_iterations_done = 0
         local bending_n_constraint_iterations = get_setting("bending_n_constraint_iterations") or default_n_constraint_iterations
-        local bending_n_iterations_done = 0
         local collision_n_constraint_iterations = get_setting("collision_n_constraint_iterations") or default_n_constraint_iterations
-        local collision_n_iterations_done = 0
         local volume_n_constraint_iterations = get_setting("volume_n_constraint_iterations") or default_n_constraint_iterations
-        local volume_n_iterations_done = 0
-        local angular_momentum_n_constraint_iterations = get_setting("angular_momentum_n_constraint_iterations") or default_n_constraint_iterations
-        local angular_momentum_n_iterations_done = 0
 
         local enforce_anchor = get_setting("enforce_anchor")
         local enforce_distance = get_setting("enforce_distance")
         local enforce_bending = get_setting("enforce_bending")
         local enforce_collision = get_setting("enforce_collision") and self._use_collision
         local enforce_volume = get_setting("enforce_volume")
-        local enforce_angular_momentum = get_setting("enforce_angular_momentum")
 
         local stretch = self._stretch
 
@@ -1273,26 +1100,10 @@ do -- update
                 data[i + _bending_lambda_offset] = 0
             end
 
-            local angular_momentum_pivot_x, angular_momentum_pivot_y,
-            angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-            target_angular_momentum;
-
-            if enforce_angular_momentum then
-                angular_momentum_pivot_x, angular_momentum_pivot_y,
-                angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-                target_angular_momentum = _compute_angular_momentum(
-                    data, n_particles,
-                    anchor_x, anchor_y,
-                    (anchor_x ~= nil) and anchor_velocity_x or 0,
-                    (anchor_y ~= nil) and anchor_velocity_y or 0,
-                    sub_delta
-                )
-            end
-
             self._anchor_lambda_x = 0
             self._anchor_lambda_y = 0
             self._volume_lambda = 0
-            self._angular_momentum_lambda = 0
+            self._volume_lambda = 0
 
             for i = 1, n_particles * n_segments do
                 segment_lambdas[i] = 0
@@ -1307,240 +1118,237 @@ do -- update
                 start_i, end_i, i_step = 1, n_particles, 1
             end
 
-            if enforce_bending then
-                if bending_n_iterations_done < bending_n_constraint_iterations then
-                    for particle_i = start_i, end_i, i_step do
-                        local bi = _particle_i_to_data_offset(particle_i) -- current
-                        local ai = data[bi + _bending_previous_data_i_offset] -- previous
-                        local ci = data[bi + _bending_next_data_i_offset] -- next
+            local anchor_n_iterations_done = 0
+            local distance_n_iterations_done = 0
+            local bending_n_iterations_done = 0
+            local collision_n_iterations_done = 0
+            local volume_n_iterations_done = 0
 
-                        if ai ~= _noop_index and ci ~= _noop_index then
+            for _ = 1, math.max(
+                anchor_n_constraint_iterations,
+                distance_n_constraint_iterations,
+                bending_n_constraint_iterations,
+                collision_n_constraint_iterations,
+                volume_n_constraint_iterations
+            ) do
+                if enforce_bending then
+                    if bending_n_iterations_done < bending_n_constraint_iterations then
+                        for particle_i = start_i, end_i, i_step do
+                            local bi = _particle_i_to_data_offset(particle_i) -- current
+                            local ai = data[bi + _bending_previous_data_i_offset] -- previous
+                            local ci = data[bi + _bending_next_data_i_offset] -- next
+
+                            if ai ~= _noop_index and ci ~= _noop_index then
+                                local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
+                                local bx, by = data[bi + _x_offset], data[bi + _y_offset]
+                                local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
+
+                                local inverse_mass_a = data[ai + _inverse_mass_offset]
+                                local inverse_mass_b = data[bi + _inverse_mass_offset]
+                                local inverse_mass_c = data[ci + _inverse_mass_offset]
+
+                                local lambda_before = data[bi + _bending_lambda_offset]
+
+                                local correction_ax, correction_ay,
+                                correction_bx, correction_by,
+                                correction_cx, correction_cy,
+                                lambda_new = _enforce_bending(
+                                    ax, ay,
+                                    bx, by,
+                                    cx, cy,
+                                    inverse_mass_a,
+                                    inverse_mass_b,
+                                    inverse_mass_c,
+                                    data[bi + _bending_rest_angle_cos_offset],
+                                    data[bi + _bending_rest_angle_sin_offset],
+                                    bending_alpha,
+                                    lambda_before
+                                )
+
+                                data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
+                                data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+
+                                data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
+                                data[bi + _y_offset] = data[bi + _y_offset] + correction_by
+
+                                data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
+                                data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
+
+                                data[bi + _bending_lambda_offset] = lambda_new
+                            end
+                        end
+                    end
+                    bending_n_iterations_done = bending_n_iterations_done + 1
+                end
+
+                if enforce_volume then
+                    if volume_n_iterations_done < volume_n_constraint_iterations then
+                        self._volume_lambda = _enforce_volume(
+                            data, n_particles,
+                            rest_volume * contraction * contraction,
+                            self._volume_gradient,
+                            volume_alpha,
+                            self._volume_lambda
+                        )
+                    end
+                    volume_n_iterations_done = volume_n_iterations_done + 1
+                end
+
+                if enforce_distance then
+                    if distance_n_iterations_done < distance_n_constraint_iterations then
+                        for particle_i = start_i, end_i, i_step do
+                            local ai = _particle_i_to_data_offset(particle_i)
+                            local bi = data[ai + _distance_previous_data_i_offset]
+
                             local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                             local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-                            local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
 
                             local inverse_mass_a = data[ai + _inverse_mass_offset]
                             local inverse_mass_b = data[bi + _inverse_mass_offset]
-                            local inverse_mass_c = data[ci + _inverse_mass_offset]
 
-                            local lambda_before = data[bi + _bending_lambda_offset]
+                            local lambda_before = data[ai + _distance_lambda_offset]
+
+                            local target_distance = data[ai + _distance_target_offset]
+                                * contraction
 
                             local correction_ax, correction_ay,
                             correction_bx, correction_by,
-                            correction_cx, correction_cy,
-                            lambda_new = _enforce_bending(
-                                ax, ay,
-                                bx, by,
-                                cx, cy,
-                                inverse_mass_a,
-                                inverse_mass_b,
-                                inverse_mass_c,
-                                data[bi + _bending_rest_angle_cos_offset],
-                                data[bi + _bending_rest_angle_sin_offset],
-                                bending_alpha,
+                            lambda_new = _enforce_exact_distance(
+                                ax, ay, bx, by,
+                                inverse_mass_a, inverse_mass_b,
+                                target_distance,
+                                distance_alpha,
                                 lambda_before
                             )
 
-                            data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
-                            data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+                            data[ai + _x_offset] = ax + correction_ax
+                            data[ai + _y_offset] = ay + correction_ay
 
-                            data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
-                            data[bi + _y_offset] = data[bi + _y_offset] + correction_by
+                            data[bi + _x_offset] = bx + correction_bx
+                            data[bi + _y_offset] = by + correction_by
 
-                            data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
-                            data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
-
-                            data[bi + _bending_lambda_offset] = lambda_new
+                            data[ai + _distance_lambda_offset] = lambda_new
                         end
                     end
+                    distance_n_iterations_done = distance_n_iterations_done + 1
                 end
-                bending_n_iterations_done = bending_n_iterations_done + 1
-            end
 
-            if enforce_volume then
-                if volume_n_iterations_done < volume_n_constraint_iterations then
-                    self._volume_lambda = _enforce_volume(
-                        data, n_particles,
-                        rest_volume * contraction * contraction,
-                        self._volume_gradient,
-                        volume_alpha,
-                        self._volume_lambda
-                    )
-                end
-                volume_n_iterations_done = volume_n_iterations_done + 1
-            end
-
-            if enforce_distance then
-                if distance_n_iterations_done < distance_n_constraint_iterations then
-                    for particle_i = start_i, end_i, i_step do
-                        local ai = _particle_i_to_data_offset(particle_i)
-                        local bi = data[ai + _distance_previous_data_i_offset]
-
-                        local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
-                        local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-
-                        local inverse_mass_a = data[ai + _inverse_mass_offset]
-                        local inverse_mass_b = data[bi + _inverse_mass_offset]
-
-                        local lambda_before = data[ai + _distance_lambda_offset]
-
-                        local target_distance = data[ai + _distance_target_offset]
-                            * contraction
-
-                        local correction_ax, correction_ay,
-                        correction_bx, correction_by,
-                        lambda_new = _enforce_exact_distance(
-                            ax, ay, bx, by,
-                            inverse_mass_a, inverse_mass_b,
-                            target_distance,
-                            distance_alpha,
-                            lambda_before
-                        )
-
-                        data[ai + _x_offset] = ax + correction_ax
-                        data[ai + _y_offset] = ay + correction_ay
-
-                        data[bi + _x_offset] = bx + correction_bx
-                        data[bi + _y_offset] = by + correction_by
-
-                        data[ai + _distance_lambda_offset] = lambda_new
-                    end
-                end
-                distance_n_iterations_done = distance_n_iterations_done + 1
-            end
-
-            if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
-                if anchor_n_iterations_done < anchor_n_constraint_iterations then
-                    local point_x, point_y = 0, 0
-                    local denominator = anchor_alpha
-
-                    for particle_i = 1, n_particles do
-                        local i = _particle_i_to_data_offset(particle_i)
-                        local weight = data[i + _anchor_weight_offset]
-                        local inverse_mass = data[i + _inverse_mass_offset]
-
-                        point_x = point_x + weight * data[i + _x_offset]
-                        point_y = point_y + weight * data[i + _y_offset]
-
-                        denominator = denominator + inverse_mass * weight * weight
-                    end
-
-                    if denominator > eps then
-                        local delta_lambda_x, delta_lambda_y = 0, 0
-                        local lambda_x_new = self._anchor_lambda_x
-                        local lambda_y_new = self._anchor_lambda_y
-
-                        if anchor_x ~= nil then
-                            delta_lambda_x = -(
-                                point_x - anchor_x + anchor_alpha * self._anchor_lambda_x
-                            ) / denominator
-
-                            lambda_x_new = self._anchor_lambda_x + delta_lambda_x
-                        end
-
-                        if anchor_y ~= nil then
-                            delta_lambda_y = -(
-                                point_y - anchor_y + anchor_alpha * self._anchor_lambda_y
-                            ) / denominator
-
-                            lambda_y_new = self._anchor_lambda_y + delta_lambda_y
-                        end
+                if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
+                    if anchor_n_iterations_done < anchor_n_constraint_iterations then
+                        local point_x, point_y = 0, 0
+                        local denominator = anchor_alpha
 
                         for particle_i = 1, n_particles do
                             local i = _particle_i_to_data_offset(particle_i)
+                            local weight = data[i + _anchor_weight_offset]
+                            local inverse_mass = data[i + _inverse_mass_offset]
 
-                            local correction_x, correction_y = _enforce_anchor(
-                                data[i + _inverse_mass_offset],
-                                data[i + _anchor_weight_offset],
-                                delta_lambda_x, delta_lambda_y
-                            )
+                            point_x = point_x + weight * data[i + _x_offset]
+                            point_y = point_y + weight * data[i + _y_offset]
 
-                            data[i + _x_offset] = data[i + _x_offset] + correction_x
-                            data[i + _y_offset] = data[i + _y_offset] + correction_y
+                            denominator = denominator + inverse_mass * weight * weight
                         end
 
-                        self._anchor_lambda_x = lambda_x_new
-                        self._anchor_lambda_y = lambda_y_new
-                    end
-                end
-                anchor_n_iterations_done = anchor_n_iterations_done + 1
-            end
+                        if denominator > eps then
+                            local delta_lambda_x, delta_lambda_y = 0, 0
+                            local lambda_x_new = self._anchor_lambda_x
+                            local lambda_y_new = self._anchor_lambda_y
 
-            if enforce_collision then
-                if collision_n_iterations_done < collision_n_constraint_iterations then
-                    for segment_i = 1, n_segments do
-                        local si = _segment_i_to_data_offset(segment_i)
+                            if anchor_x ~= nil then
+                                delta_lambda_x = -(
+                                    point_x - anchor_x + anchor_alpha * self._anchor_lambda_x
+                                ) / denominator
 
-                        local ax, ay, bx, by, nx, ny =
-                        segments[si + _segment_ax_offset],
-                        segments[si + _segment_ay_offset],
-                        segments[si + _segment_bx_offset],
-                        segments[si + _segment_by_offset],
-                        segments[si + _segment_nx_offset],
-                        segments[si + _segment_ny_offset]
+                                lambda_x_new = self._anchor_lambda_x + delta_lambda_x
+                            end
 
-                        for particle_i = 1, n_particles do
-                            local i = _particle_i_to_data_offset(particle_i)
+                            if anchor_y ~= nil then
+                                delta_lambda_y = -(
+                                    point_y - anchor_y + anchor_alpha * self._anchor_lambda_y
+                                ) / denominator
 
-                            local x, y = data[i + _x_offset], data[i + _y_offset]
-                            local radius = data[i + _radius_offset]
+                                lambda_y_new = self._anchor_lambda_y + delta_lambda_y
+                            end
 
-                            local lambda_i = _get_segment_lambda_i(
-                                particle_i, segment_i, n_particles
-                            )
+                            for particle_i = 1, n_particles do
+                                local i = _particle_i_to_data_offset(particle_i)
 
-                            local lambda = segment_lambdas[lambda_i] or 0
-                            local correction_x, correction_y, new_lambda =
-                            _enforce_line_segment_collision(
-                                x, y,
-                                data[i + _inverse_mass_offset],
-                                radius,
-                                ax, ay, bx, by,
-                                nx, ny,
-                                collision_alpha,
-                                lambda
-                            )
+                                local correction_x, correction_y = _enforce_anchor(
+                                    data[i + _inverse_mass_offset],
+                                    data[i + _anchor_weight_offset],
+                                    delta_lambda_x, delta_lambda_y
+                                )
 
-                            data[i + _x_offset] = x + correction_x
-                            data[i + _y_offset] = y + correction_y
+                                data[i + _x_offset] = data[i + _x_offset] + correction_x
+                                data[i + _y_offset] = data[i + _y_offset] + correction_y
+                            end
 
-                            segment_lambdas[lambda_i] = new_lambda
+                            self._anchor_lambda_x = lambda_x_new
+                            self._anchor_lambda_y = lambda_y_new
                         end
                     end
+                    anchor_n_iterations_done = anchor_n_iterations_done + 1
                 end
-                collision_n_iterations_done = collision_n_iterations_done + 1
-            end
 
-            if enforce_angular_momentum then
-                -- undo torque injected from collision and iteration direction
-                if angular_momentum_n_iterations_done < angular_momentum_n_constraint_iterations then
-                    self._angular_momentum_lambda = _enforce_angular_momentum(
-                        data,
-                        start_i, end_i, i_step,
-                        0, --target_angular_momentum,
-                        angular_momentum_pivot_x, angular_momentum_pivot_y,
-                        angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-                        sub_delta,
-                        angular_momentum_alpha,
-                        self._angular_momentum_lambda
+                if enforce_collision then
+                    if collision_n_iterations_done < collision_n_constraint_iterations then
+                        for segment_i = 1, n_segments do
+                            local si = _segment_i_to_data_offset(segment_i)
+
+                            local ax, ay, bx, by, nx, ny =
+                            segments[si + _segment_ax_offset],
+                            segments[si + _segment_ay_offset],
+                            segments[si + _segment_bx_offset],
+                            segments[si + _segment_by_offset],
+                            segments[si + _segment_nx_offset],
+                            segments[si + _segment_ny_offset]
+
+                            for particle_i = 1, n_particles do
+                                local i = _particle_i_to_data_offset(particle_i)
+
+                                local x, y = data[i + _x_offset], data[i + _y_offset]
+                                local radius = data[i + _radius_offset]
+
+                                local lambda_i = _get_segment_lambda_i(
+                                    particle_i, segment_i, n_particles
+                                )
+
+                                local lambda = segment_lambdas[lambda_i] or 0
+                                local correction_x, correction_y, new_lambda =
+                                _enforce_line_segment_collision(
+                                    x, y,
+                                    data[i + _inverse_mass_offset],
+                                    radius,
+                                    ax, ay, bx, by,
+                                    nx, ny,
+                                    collision_alpha,
+                                    lambda
+                                )
+
+                                data[i + _x_offset] = x + correction_x
+                                data[i + _y_offset] = y + correction_y
+
+                                segment_lambdas[lambda_i] = new_lambda
+                            end
+                        end
+                    end
+                    collision_n_iterations_done = collision_n_iterations_done + 1
+                end
+
+                for particle_i = 1, n_particles do
+                    local i = _particle_i_to_data_offset(particle_i)
+
+                    local velocity_x, velocity_y = _post_solve(
+                        data[i + _x_offset],
+                        data[i + _y_offset],
+                        data[i + _previous_x_offset],
+                        data[i + _previous_y_offset],
+                        sub_delta
                     )
+
+                    data[i + _velocity_x_offset] = velocity_x
+                    data[i + _velocity_y_offset] = velocity_y
                 end
-                angular_momentum_n_iterations_done = angular_momentum_n_iterations_done + 1
-            end
-
-            for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-
-                local velocity_x, velocity_y = _post_solve(
-                    data[i + _x_offset],
-                    data[i + _y_offset],
-                    data[i + _previous_x_offset],
-                    data[i + _previous_y_offset],
-                    sub_delta
-                )
-
-                data[i + _velocity_x_offset] = velocity_x
-                data[i + _velocity_y_offset] = velocity_y
             end
         end -- n_sub_steps
 
