@@ -19,10 +19,6 @@ rt.settings.soft_body = {
         enforce_collision = true,
         collision_n_constraint_iterations = nil,
 
-        anchor_compliance = 1e-7,
-        enforce_anchor = true,
-        anchor_n_constraint_iterations = 1,
-
         non_rotation_compliance = 1e-7,
         enforce_non_rotation = false,
         non_rotation_n_constraint_iterations = nil,
@@ -53,10 +49,6 @@ local ConfigSchema = meta.schema {
     collision_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_collision = mt.Optional(mt.Boolean),
 
-    anchor_compliance = mt.Optional(mt.Number),
-    anchor_n_constraint_iterations = mt.Optional(mt.Integer),
-    enforce_anchor = mt.Optional(mt.Boolean),
-
     non_rotation_compliance = mt.Optional(mt.Number),
     non_rotation_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_non_rotation = mt.Optional(mt.Boolean),
@@ -79,18 +71,17 @@ local _distance_previous_data_i_offset = 9
 local _distance_target_offset = 10
 local _distance_lambda_offset = 11
 local _circle_lambda_offset = 12
-local _anchor_weight_offset = 13
-local _bending_previous_data_i_offset = 14
-local _bending_next_data_i_offset = 15
-local _bending_rest_angle_cos_offset = 16
-local _bending_rest_angle_sin_offset = 17
-local _bending_lambda_offset = 18
-local _mesh_vertex_index_offset = 19
-local _non_rotation_rest_x_offset = 20
-local _non_rotation_rest_y_offset = 21
-local _non_rotation_weight_offset = 22
-local _non_rotation_lambda_x_offset = 23
-local _non_rotation_lambda_y_offset = 24
+local _bending_previous_data_i_offset = 13
+local _bending_next_data_i_offset = 14
+local _bending_rest_angle_cos_offset = 15
+local _bending_rest_angle_sin_offset = 16
+local _bending_lambda_offset = 17
+local _mesh_vertex_index_offset = 18
+local _non_rotation_rest_x_offset = 19
+local _non_rotation_rest_y_offset = 20
+local _non_rotation_weight_offset = 21
+local _non_rotation_lambda_x_offset = 22
+local _non_rotation_lambda_y_offset = 23
 local _particle_data_stride = _non_rotation_lambda_y_offset + 1
 
 local _noop_index = 0
@@ -228,63 +219,41 @@ function rt.SoftBody:instantiate(contour)
         self._bounds = rt.AABB(min_x, min_y, max_x - min_x, max_y - min_y)
     end
 
-    local anchor_x = self._bounds.x + 0.5 * self._bounds.width
-    local anchor_y = self._bounds.y + 0.5 * self._bounds.height
-    self._offset_x = anchor_x
-    self._offset_y = anchor_y
-    self._translation_to_origin_required = true
-
     local rest_area = 0
-    local previous_x = positions[2 * n - 1] - anchor_x
-    local previous_y = positions[2 * n] - anchor_y
+    local previous_x = positions[2 * n - 1]
+    local previous_y = positions[2 * n]
     for particle_i = 1, n do
-        local x = positions[2 * particle_i - 1] - anchor_x
-        local y = positions[2 * particle_i] - anchor_y
+        local x = positions[2 * particle_i - 1]
+        local y = positions[2 * particle_i]
         rest_area = rest_area + 0.5 * (previous_x * y - previous_y * x)
         previous_x, previous_y = x, y
     end
     self._rest_area = rest_area
 
-    self._rest_contour = contour:clone():translate(-anchor_x, -anchor_y)
-    self._anchor_x = anchor_x
-    self._anchor_y = anchor_y
+    self._rest_contour = contour:clone()
 
-    self._previous_anchor_x = anchor_x
-    self._previous_anchor_y = anchor_y
-
-    self._anchor_lambda_x = 0
-    self._anchor_lambda_y = 0
-
-    do
-        local total_mass = 0
-        local center_x, center_y = 0, 0
-
-        for particle_i = 1, n do
-            local i = _particle_i_to_data_offset(particle_i)
-            local mass = data[i + _mass_offset]
-
-            total_mass = total_mass + mass
-            center_x = center_x + mass * (data[i + _x_offset] - anchor_x)
-            center_y = center_y + mass * (data[i + _y_offset] - anchor_y)
-        end
-
-        if total_mass > math.eps then
-            center_x = center_x / total_mass
-            center_y = center_y / total_mass
-
-            self._anchor_x = anchor_x + center_x
-            self._anchor_y = anchor_y + center_y
-
-            self._previous_anchor_x = self._anchor_x
-            self._previous_anchor_y = self._anchor_y
-
-            for particle_i = 1, n do
-                local i = _particle_i_to_data_offset(particle_i)
-                data[i + _anchor_weight_offset] =
-                data[i + _mass_offset] / total_mass
-            end
-        end
+    local total_mass = 0
+    local center_x, center_y = 0, 0
+    for particle_i = 1, n do
+        local i = _particle_i_to_data_offset(particle_i)
+        local mass = data[i + _mass_offset]
+        total_mass = total_mass + mass
+        center_x = center_x + mass * data[i + _x_offset]
+        center_y = center_y + mass * data[i + _y_offset]
     end
+
+    if total_mass > math.eps then
+        center_x = center_x / total_mass
+        center_y = center_y / total_mass
+    else
+        center_x = self._bounds.x + 0.5 * self._bounds.width
+        center_y = self._bounds.y + 0.5 * self._bounds.height
+    end
+
+    self._rest_center_of_mass_x = center_x
+    self._rest_center_of_mass_y = center_y
+    self._anchor_x = center_x
+    self._anchor_y = center_y
 
     self._mesh = nil -- rt.Mesh
     self._mesh_data = nil -- rt.Table<Vertex>
@@ -303,8 +272,6 @@ function rt.SoftBody:draw_base()
     end
 
     love.graphics.push()
-    love.graphics.translate(self._offset_x, self._offset_y)
-
     self._mesh:draw()
 
     --[[
@@ -332,7 +299,6 @@ function rt.SoftBody:draw_outline()
     local r = love.graphics.getLineWidth() / 2
 
     love.graphics.push("all")
-    love.graphics.translate(self._offset_x, self._offset_y)
     --love.graphics.line(self._mesh_draw_contour:get_vertices())
     love.graphics.setLineJoin("none")
 
@@ -412,21 +378,17 @@ function rt.SoftBody:relax(x, y)
     local data = self._particles
     local n = self._n_particles
 
-    x = x or self._anchor_x or self._offset_x
-    y = y or self._anchor_y or self._offset_y
-
-    self._offset_x = x
-    self._offset_y = y
-    self._translation_to_origin_required = false
+    local target_x = x or self._anchor_x or self._rest_center_of_mass_x
+    local target_y = y or self._anchor_y or self._rest_center_of_mass_y
+    local translation_x = (target_x ~= nil) and (target_x - self._rest_center_of_mass_x) or 0
+    local translation_y = (target_y ~= nil) and (target_y - self._rest_center_of_mass_y) or 0
 
     local positions = self._rest_contour:get_vertices()
 
     for particle_i = 1, n do
         local base = _particle_i_to_data_offset(particle_i)
-        local previous_i = math.wrap(particle_i - 1, n)
-
-        local px = positions[2 * particle_i - 1]
-        local py = positions[2 * particle_i + 0]
+        local px = positions[2 * particle_i - 1] + translation_x
+        local py = positions[2 * particle_i] + translation_y
 
         data[base + _x_offset] = px
         data[base + _y_offset] = py
@@ -440,10 +402,7 @@ function rt.SoftBody:relax(x, y)
         data[base + _bending_lambda_offset] = 0
     end
 
-    self._anchor_lambda_x = 0
-    self._anchor_lambda_y = 0
-    self._previous_anchor_x = self._anchor_x
-    self._previous_anchor_y = self._anchor_y
+    self._volume_lambda = 0
 
     for i = 1, #self._collision_lambdas do
         self._collision_lambdas[i] = 0
@@ -459,12 +418,7 @@ function rt.SoftBody:relax(x, y)
         max_y = math.max(max_y, py)
     end
 
-    self._bounds = rt.AABB(
-        min_x + self._offset_x,
-        min_y + self._offset_y,
-        max_x - min_x,
-        max_y - min_y
-    )
+    self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
 
     self:_update_mesh()
     self._mesh_update_needed = false
@@ -474,10 +428,6 @@ end
 
 function rt.SoftBody:_update_mesh()
     local data = self._particles
-    local offset_x, offset_y = 0, 0
-    if self._translation_to_origin_required then
-        offset_x, offset_y = self._offset_x, self._offset_y
-    end
 
     if self._mesh_contour == nil then
         self._mesh_contour = {}
@@ -490,8 +440,8 @@ function rt.SoftBody:_update_mesh()
 
     for particle_i = 1, self._n_particles do
         local i = _particle_i_to_data_offset(particle_i)
-        local x = data[i + _x_offset] - offset_x
-        local y = data[i + _y_offset] - offset_y
+        local x = data[i + _x_offset]
+        local y = data[i + _y_offset]
 
         point_i = point_i + 1
         points[point_i] = x
@@ -921,13 +871,45 @@ do -- update
         return correction_x, correction_y, lambda_new, contact_nx, contact_ny
     end
 
-    local _enforce_anchor = function(inverse_mass, weight, delta_lambda_x, delta_lambda_y)
-        if inverse_mass <= 0 then
-            return 0, 0
+    local _enforce_center_of_mass = function(data, n_particles, target_x, target_y)
+        if target_x == nil and target_y == nil then
+            return
         end
 
-        return inverse_mass * weight * delta_lambda_x,
-        inverse_mass * weight * delta_lambda_y
+        local total_mass = 0
+        local movable_mass = 0
+        local center_x, center_y = 0, 0
+
+        for particle_i = 1, n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local mass = data[i + _mass_offset]
+
+            total_mass = total_mass + mass
+            center_x = center_x + mass * data[i + _x_offset]
+            center_y = center_y + mass * data[i + _y_offset]
+
+            if data[i + _inverse_mass_offset] > 0 then
+                movable_mass = movable_mass + mass
+            end
+        end
+
+        if total_mass <= eps or movable_mass <= eps then
+            return
+        end
+
+        center_x = center_x / total_mass
+        center_y = center_y / total_mass
+
+        local correction_x = (target_x ~= nil) and ((target_x - center_x) * total_mass / movable_mass) or 0
+        local correction_y = (target_y ~= nil) and ((target_y - center_y) * total_mass / movable_mass) or 0
+
+        for particle_i = 1, n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            if data[i + _inverse_mass_offset] > 0 then
+                data[i + _x_offset] = data[i + _x_offset] + correction_x
+                data[i + _y_offset] = data[i + _y_offset] + correction_y
+            end
+        end
     end
 
     local _compute_angular_momentum = function(
@@ -1106,21 +1088,18 @@ do -- update
         local sub_delta = timestep / n_sub_steps
         local sub_delta_sq = sub_delta ^ 2
 
-        local anchor_alpha = get_setting("anchor_compliance") / sub_delta_sq
         local distance_alpha = get_setting("distance_compliance") / sub_delta_sq
         local bending_alpha = get_setting("bending_compliance") / sub_delta_sq
         local collision_alpha = get_setting("collision_compliance") / sub_delta_sq
         local volume_alpha = get_setting("volume_compliance") / sub_delta_sq
         local non_rotation_alpha = get_setting("non_rotation_compliance") / sub_delta_sq
 
-        local anchor_n_constraint_iterations = get_setting("anchor_n_constraint_iterations") or default_n_constraint_iterations
         local distance_n_constraint_iterations = get_setting("distance_n_constraint_iterations") or default_n_constraint_iterations
         local bending_n_constraint_iterations = get_setting("bending_n_constraint_iterations") or default_n_constraint_iterations
         local collision_n_constraint_iterations = get_setting("collision_n_constraint_iterations") or default_n_constraint_iterations
         local volume_n_constraint_iterations = get_setting("volume_n_constraint_iterations") or default_n_constraint_iterations
         local non_rotation_n_constraint_iterations = get_setting("non_rotation_n_constraint_iterations") or default_n_constraint_iterations
 
-        local enforce_anchor = get_setting("enforce_anchor")
         local enforce_distance = get_setting("enforce_distance")
         local enforce_bending = get_setting("enforce_bending")
         local enforce_collision = get_setting("enforce_collision") and self._use_collision
@@ -1131,52 +1110,12 @@ do -- update
 
         local data = self._particles
         local n_particles = self._n_particles
-        local previous_offset_x, previous_offset_y = self._offset_x, self._offset_y
-        local translation_required = self._translation_to_origin_required
 
         local damping = get_setting("damping")
         local contraction = self._contraction
         local rest_volume = self._rest_area
 
         local anchor_target_x, anchor_target_y = self._anchor_x, self._anchor_y
-        local previous_anchor_x, previous_anchor_y =
-        self._previous_anchor_x, self._previous_anchor_y
-
-        local anchor_delta_x, anchor_delta_y = 0, 0
-
-        if anchor_target_x ~= nil and previous_anchor_x ~= nil then
-            anchor_delta_x = anchor_target_x - previous_anchor_x
-        end
-
-        if anchor_target_y ~= nil and previous_anchor_y ~= nil then
-            anchor_delta_y = anchor_target_y - previous_anchor_y
-        end
-
-        local translation_offset_delta_x, translation_offset_delta_y = anchor_delta_x, anchor_delta_y
-        local translation_offset_x = previous_offset_x + translation_offset_delta_x
-        local translation_offset_y = previous_offset_y + translation_offset_delta_y
-        self._offset_x = translation_offset_x
-        self._offset_y = translation_offset_y
-
-        local anchor_start_x, anchor_start_y
-        if anchor_target_x ~= nil then anchor_start_x = anchor_target_x - translation_offset_x
-        end
-        if anchor_target_y ~= nil then anchor_start_y = anchor_target_y - translation_offset_y
-        end
-
-        if anchor_target_x ~= nil and previous_anchor_x ~= nil then
-            anchor_start_x = previous_anchor_x - translation_offset_x
-        end
-
-        if anchor_target_y ~= nil and previous_anchor_y ~= nil then
-            anchor_start_y = previous_anchor_y - translation_offset_y
-        end
-
-        local anchor_step_x = anchor_delta_x / n_sub_steps
-        local anchor_step_y = anchor_delta_y / n_sub_steps
-
-        local anchor_velocity_x = anchor_delta_x / timestep
-        local anchor_velocity_y = anchor_delta_y / timestep
 
         local gravity_x, gravity_y = self._gravity_x, self._gravity_y
         local reverse_iteration = self._reverse_iteration
@@ -1194,9 +1133,6 @@ do -- update
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
                 local x, y = data[i + _x_offset], data[i + _y_offset]
-                if not translation_required then
-                    x, y = x + previous_offset_x, y + previous_offset_y
-                end
                 local radius = data[i + _radius_offset]
 
                 if x - radius < min_x then min_x = x - radius end
@@ -1217,10 +1153,10 @@ do -- update
 
                 local base = _segment_i_to_data_offset(n_segments + 1)
 
-                segments[base + _segment_ax_offset] = ax - translation_offset_x
-                segments[base + _segment_ay_offset] = ay - translation_offset_y
-                segments[base + _segment_bx_offset] = bx - translation_offset_x
-                segments[base + _segment_by_offset] = by - translation_offset_y
+                segments[base + _segment_ax_offset] = ax
+                segments[base + _segment_ay_offset] = ay
+                segments[base + _segment_bx_offset] = bx
+                segments[base + _segment_by_offset] = by
                 segments[base + _segment_nx_offset] = nx
                 segments[base + _segment_ny_offset] = ny
 
@@ -1228,30 +1164,7 @@ do -- update
             end
         end
 
-        -- shift from world to local space
-        local shift_x, shift_y = translation_offset_delta_x, translation_offset_delta_y
-        if translation_required then
-            shift_x, shift_y = translation_offset_x, translation_offset_y
-        end
-        if shift_x ~= 0 or shift_y ~= 0 then
-            for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-                data[i + _x_offset] = data[i + _x_offset] - shift_x
-                data[i + _y_offset] = data[i + _y_offset] - shift_y
-            end
-        end
-        self._translation_to_origin_required = false
-
         for sub_step_i = 1, n_sub_steps do
-            local anchor_x, anchor_y
-            if anchor_start_x ~= nil then
-                anchor_x = anchor_start_x + anchor_step_x * sub_step_i
-            end
-
-            if anchor_start_y ~= nil then
-                anchor_y = anchor_start_y + anchor_step_y * sub_step_i
-            end
-
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
 
@@ -1291,15 +1204,12 @@ do -- update
                 angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
                 target_angular_momentum = _compute_angular_momentum(
                     data, n_particles,
-                    anchor_x, anchor_y,
-                    (anchor_x ~= nil) and anchor_velocity_x or 0,
-                    (anchor_y ~= nil) and anchor_velocity_y or 0,
+                    nil, nil,
+                    0, 0,
                     sub_delta
                 )
             end
 
-            self._anchor_lambda_x = 0
-            self._anchor_lambda_y = 0
             self._volume_lambda = 0
             self._angular_momentum_lambda = 0
 
@@ -1316,7 +1226,6 @@ do -- update
                 start_i, end_i, i_step = 1, n_particles, 1
             end
 
-            local anchor_n_iterations_done = 0
             local distance_n_iterations_done = 0
             local bending_n_iterations_done = 0
             local collision_n_iterations_done = 0
@@ -1324,7 +1233,7 @@ do -- update
             local non_rotation_n_iterations_done = 0
 
             for _ = 1, math.max(
-                anchor_n_constraint_iterations,
+                1,
                 distance_n_constraint_iterations,
                 bending_n_constraint_iterations,
                 collision_n_constraint_iterations,
@@ -1479,62 +1388,10 @@ do -- update
                     distance_n_iterations_done = distance_n_iterations_done + 1
                 end
 
-                if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
-                    if anchor_n_iterations_done < anchor_n_constraint_iterations then
-                        local point_x, point_y = 0, 0
-                        local denominator = anchor_alpha
-
-                        for particle_i = 1, n_particles do
-                            local i = _particle_i_to_data_offset(particle_i)
-                            local weight = data[i + _anchor_weight_offset]
-                            local inverse_mass = data[i + _inverse_mass_offset]
-
-                            point_x = point_x + weight * data[i + _x_offset]
-                            point_y = point_y + weight * data[i + _y_offset]
-
-                            denominator = denominator + inverse_mass * weight * weight
-                        end
-
-                        if denominator > eps then
-                            local delta_lambda_x, delta_lambda_y = 0, 0
-                            local lambda_x_new = self._anchor_lambda_x
-                            local lambda_y_new = self._anchor_lambda_y
-
-                            if anchor_x ~= nil then
-                                delta_lambda_x = -(
-                                    point_x - anchor_x + anchor_alpha * self._anchor_lambda_x
-                                ) / denominator
-
-                                lambda_x_new = self._anchor_lambda_x + delta_lambda_x
-                            end
-
-                            if anchor_y ~= nil then
-                                delta_lambda_y = -(
-                                    point_y - anchor_y + anchor_alpha * self._anchor_lambda_y
-                                ) / denominator
-
-                                lambda_y_new = self._anchor_lambda_y + delta_lambda_y
-                            end
-
-                            for particle_i = 1, n_particles do
-                                local i = _particle_i_to_data_offset(particle_i)
-
-                                local correction_x, correction_y = _enforce_anchor(
-                                    data[i + _inverse_mass_offset],
-                                    data[i + _anchor_weight_offset],
-                                    delta_lambda_x, delta_lambda_y
-                                )
-
-                                data[i + _x_offset] = data[i + _x_offset] + correction_x
-                                data[i + _y_offset] = data[i + _y_offset] + correction_y
-                            end
-
-                            self._anchor_lambda_x = lambda_x_new
-                            self._anchor_lambda_y = lambda_y_new
-                        end
-                    end
-                    anchor_n_iterations_done = anchor_n_iterations_done + 1
-                end
+                _enforce_center_of_mass(
+                    data, n_particles,
+                    anchor_target_x, anchor_target_y
+                )
 
                 if enforce_non_rotation then
                     if non_rotation_n_iterations_done < non_rotation_n_constraint_iterations then
@@ -1569,8 +1426,16 @@ do -- update
             end -- n_constraint_iterations
         end -- n_sub_steps
 
-        self._previous_anchor_x = anchor_target_x
-        self._previous_anchor_y = anchor_target_y
+        local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
+        for particle_i = 1, n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local x, y = data[i + _x_offset], data[i + _y_offset]
+            min_x = math.min(min_x, x)
+            min_y = math.min(min_y, y)
+            max_x = math.max(max_x, x)
+            max_y = math.max(max_y, y)
+        end
+        self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
 
         self._reverse_iteration = reverse_iteration
         self._mesh_update_needed = true
