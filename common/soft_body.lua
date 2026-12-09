@@ -10,23 +10,20 @@ rt.settings.soft_body = {
         distance_compliance = 0,
         enforce_distance = true,
 
-        bending_compliance = 2e-6,
+        bending_compliance = 4e-6,
         enforce_bending = true,
 
-        collision_compliance = 0,
+        collision_compliance = 1e-6,
         enforce_collision = true,
 
         anchor_compliance = 1e-7,
         enforce_anchor = true,
 
-        angular_momentum_compliance = 0,
+        angular_momentum_compliance = 1e-7,
         enforce_angular_momentum = true,
 
-        volume_compliance = 1e-7,
-        enforce_volume = true,
-
-        enforce_stretch = false,
-        stretch_compliance = 1e-7
+        volume_compliance = 4e-5,
+        enforce_volume = true
     }
 }
 
@@ -90,11 +87,7 @@ local _segment_bx_offset = 2
 local _segment_by_offset = 3
 local _segment_nx_offset = 4
 local _segment_ny_offset = 5
-local _segment_start_nx_offset = 6
-local _segment_start_ny_offset = 7
-local _segment_end_nx_offset = 8
-local _segment_end_ny_offset = 9
-local _segment_stride = 10
+local _segment_stride = 6
 
 local _segment_i_to_data_offset = function(segment_i)
     return (segment_i - 1) * _segment_stride + 1
@@ -560,7 +553,7 @@ function rt.SoftBody:_update_mesh()
         self._triangulator = rt.DelaunayTriangulation()
     end
 
-    self._triangulator:triangulate(points)
+    self._triangulator:triangulate(points, points)
     self._mesh:set_vertex_map(self._triangulator:get_triangle_vertex_map())
 
     local draw_points = table.deepcopy(points)
@@ -695,32 +688,23 @@ do -- update
         inverse_mass_a, inverse_mass_b, inverse_mass_c,
         cos_rest, sin_rest, alpha, lambda_before
     )
-        -- Edges A -> B and B -> C.
         local ux, uy = bx - ax, by - ay
         local vx, vy = cx - bx, cy - by
         local u_length_sq = ux * ux + uy * uy
         local v_length_sq = vx * vx + vy * vy
 
-        -- Angle and gradient are undefined for a zero-length edge.
         if u_length_sq < eps * eps or v_length_sq < eps * eps then
             return 0, 0, 0, 0, 0, 0, lambda_before
         end
 
-        -- Turning angle theta satisfies d + i*c = |u||v| * e^(i*theta).
         local d = ux * vx + uy * vy
         local c = ux * vy - uy * vx
 
-        -- Rotate by e^(-i*rest): (d + i*c)(cos_rest - i*sin_rest).
-        -- The result has argument theta - rest, already wrapped to [-pi, pi],
-        -- so a single atan2 replaces the angle / cos / sin / atan2 round trip.
         local constraint = math.angle(
             d * cos_rest + c * sin_rest,  -- x
             c * cos_rest - d * sin_rest   -- y
         )
 
-        -- d(theta)/dA = perp(u)/|u|^2
-        -- d(theta)/dB = -perp(u)/|u|^2 - perp(v)/|v|^2
-        -- d(theta)/dC = perp(v)/|v|^2
         local inverse_u_length_sq = 1 / u_length_sq
         local inverse_v_length_sq = 1 / v_length_sq
 
@@ -792,83 +776,76 @@ do -- update
         ax, ay, bx, by,
         normal_x, normal_y,
         alpha,
-        lambda_before,
-        start_normal_x, start_normal_y,
-        end_normal_x, end_normal_y
+        lambda_before
     )
         if inverse_mass <= 0 then
-            return 0, 0, lambda_before, 0, 0
+            return 0, 0, lambda_before
         end
 
-        local dx, dy = bx - ax, by - ay
-        local length_squared = dot(dx, dy, dx, dy)
-
-        local px, py = position_x - ax, position_y - ay
-
-        local t = 0
-        if length_squared > eps then
-            t = dot(px, py, dx, dy) / length_squared
+        local edge_x, edge_y = bx - ax, by - ay
+        local edge_length_sq = edge_x * edge_x + edge_y * edge_y
+        if edge_length_sq < eps * eps then
+            return 0, 0, lambda_before
         end
 
-        local signed_distance
-        local contact_nx, contact_ny
+        -- make sure the normal is unit length
+        local normal_length = magnitude(normal_x, normal_y)
+        if normal_length < eps then
+            return 0, 0, lambda_before
+        end
+        normal_x, normal_y = normal_x / normal_length, normal_y / normal_length
 
-        if t > 0 and t < 1 then
-            local n_x, n_y = normalize(normal_x, normal_y)
-            signed_distance = dot(px, py, n_x, n_y)
-            contact_nx, contact_ny = n_x, n_y
+        local rel_x, rel_y = position_x - ax, position_y - ay
+
+        -- projection parameter along the segment, unclamped
+        local t = (rel_x * edge_x + rel_y * edge_y) / edge_length_sq
+
+        local contact_nx, contact_ny, constraint
+
+        if t >= 0 and t <= 1 then
+            -- face region: particle projects onto the segment interior,
+            -- use signed distance along the given normal
+            contact_nx, contact_ny = normal_x, normal_y
+            constraint = (rel_x * normal_x + rel_y * normal_y) - radius
         else
-            local cx, cy
-            local endpoint_normal_x, endpoint_normal_y
-            if t <= 0 then
-                cx, cy = ax, ay
-                endpoint_normal_x, endpoint_normal_y = start_normal_x, start_normal_y
+            -- vertex region: treat the nearest endpoint as a point obstacle
+            local closest_x, closest_y
+            if t < 0 then
+                closest_x, closest_y = ax, ay
             else
-                cx, cy = bx, by
-                endpoint_normal_x, endpoint_normal_y = end_normal_x, end_normal_y
+                closest_x, closest_y = bx, by
             end
 
-            local offset_x = position_x - cx
-            local offset_y = position_y - cy
-            local endpoint_normal_length_squared =
-            (endpoint_normal_x or 0)^2 + (endpoint_normal_y or 0)^2
+            local dx, dy = position_x - closest_x, position_y - closest_y
+            local distance = magnitude(dx, dy)
 
-            if endpoint_normal_length_squared > eps * eps then
-                -- A connected endpoint is a polyline join, not a capsule cap.
-                -- Use the shared vertex normal so adjacent segments agree on
-                -- the contact direction at the corner.
-                contact_nx, contact_ny = normalize(endpoint_normal_x, endpoint_normal_y)
-                signed_distance = dot(offset_x, offset_y, contact_nx, contact_ny)
+            if distance > eps then
+                contact_nx, contact_ny = dx / distance, dy / distance
             else
-                -- Preserve round caps for genuinely open polyline endpoints.
-                local distance = magnitude(offset_x, offset_y)
-                signed_distance = distance
-                if distance > eps then
-                    contact_nx, contact_ny = offset_x / distance, offset_y / distance
-                else
-                    contact_nx, contact_ny = normalize(normal_x, normal_y)
-                end
+                -- exactly on the endpoint, fall back to the segment normal
+                contact_nx, contact_ny = normal_x, normal_y
             end
+
+            constraint = distance - radius
         end
 
-        local constraint = signed_distance - radius
+        -- inequality constraint C >= 0, inactive when satisfied
         if constraint >= 0 then
-            return 0, 0, lambda_before, 0, 0
+            return 0, 0, lambda_before
         end
 
         local denominator = inverse_mass + alpha
         if denominator < eps then
-            return 0, 0, lambda_before, 0, 0
+            return 0, 0, lambda_before
         end
 
         local delta_lambda = -(constraint + alpha * lambda_before) / denominator
-        local lambda_new = max(lambda_before + delta_lambda, 0)
+        local lambda_new = math.max(lambda_before + delta_lambda, 0)
         delta_lambda = lambda_new - lambda_before
 
-        local correction_x = inverse_mass * delta_lambda * contact_nx
-        local correction_y = inverse_mass * delta_lambda * contact_ny
-
-        return correction_x, correction_y, lambda_new, contact_nx, contact_ny
+        return inverse_mass * delta_lambda * contact_nx,
+        inverse_mass * delta_lambda * contact_ny,
+        lambda_new
     end
 
     local _enforce_circle_collision = function(
@@ -1119,8 +1096,6 @@ do -- update
         local enforce_angular_momentum = get_setting("enforce_angular_momentum")
 
         local stretch = self._stretch
-        local enforce_stretch = stretch ~= nil and get_setting("enforce_stretch")
-        local stretch_alpha = get_setting("stretch_compliance") / sub_delta_sq
 
         local data = self._particles
         local n_particles = self._n_particles
@@ -1205,7 +1180,7 @@ do -- update
                 self._bounds.y + 0.5 * self._bounds.height,
                 self._bounds
             )) do
-                local ax, ay, bx, by = table.unpack(segment_data.segment)
+                local ax, ay, bx, by = segment_data.ax, segment_data.ay, segment_data.bx, segment_data.by
                 local nx, ny = segment_data.normal_x, segment_data.normal_y
 
                 local base = _segment_i_to_data_offset(n_segments + 1)
@@ -1216,10 +1191,6 @@ do -- update
                 segments[base + _segment_by_offset] = by - translation_offset_y
                 segments[base + _segment_nx_offset] = nx
                 segments[base + _segment_ny_offset] = ny
-                segments[base + _segment_start_nx_offset] = segment_data.start_normal_x or 0
-                segments[base + _segment_start_ny_offset] = segment_data.start_normal_y or 0
-                segments[base + _segment_end_nx_offset] = segment_data.end_normal_x or 0
-                segments[base + _segment_end_ny_offset] = segment_data.end_normal_y or 0
 
                 n_segments = n_segments + 1
             end
@@ -1407,29 +1378,6 @@ do -- update
                     end
                 end
 
-                if enforce_stretch and anchor_x ~= nil and anchor_y ~= nil then
-                    for particle_i = start_i, end_i, i_step do
-                        local ai = _particle_i_to_data_offset(particle_i)
-                        local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
-
-                        local correction_ax, correction_ay,
-                        correction_bx, correction_by,
-                        lambda_new = _enforce_circle_collision(
-                            ax, ay,
-                            data[ai + _inverse_mass_offset],
-                            data[ai + _radius_offset],
-                            anchor_x, anchor_y, stretch,
-                            stretch_alpha,
-                            data[ai + _circle_lambda_offset]
-                        )
-
-                        data[ai + _x_offset] = ax + correction_ax
-                        data[ai + _y_offset] = ay + correction_ay
-
-                        data[ai + _circle_lambda_offset] = lambda_new
-                    end
-                end
-
                 if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
                     local point_x, point_y = 0, 0
                     local denominator = anchor_alpha
@@ -1495,11 +1443,6 @@ do -- update
                         segments[si + _segment_by_offset],
                         segments[si + _segment_nx_offset],
                         segments[si + _segment_ny_offset]
-                        local start_nx, start_ny, end_nx, end_ny =
-                        segments[si + _segment_start_nx_offset],
-                        segments[si + _segment_start_ny_offset],
-                        segments[si + _segment_end_nx_offset],
-                        segments[si + _segment_end_ny_offset]
 
                         for particle_i = 1, n_particles do
                             local i = _particle_i_to_data_offset(particle_i)
@@ -1520,9 +1463,7 @@ do -- update
                                 ax, ay, bx, by,
                                 nx, ny,
                                 collision_alpha,
-                                lambda,
-                                start_nx, start_ny,
-                                end_nx, end_ny
+                                lambda
                             )
 
                             data[i + _x_offset] = x + correction_x
