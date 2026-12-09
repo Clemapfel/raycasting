@@ -11,7 +11,7 @@ rt.settings.soft_body = {
         enforce_distance = true,
         distance_n_constraint_iterations = nil,
 
-        bending_compliance = 1e-7,
+        bending_compliance = 1e-6,
         enforce_bending = true,
         bending_n_constraint_iterations = nil,
 
@@ -19,9 +19,9 @@ rt.settings.soft_body = {
         enforce_collision = true,
         collision_n_constraint_iterations = nil,
 
-        anchor_compliance = 1e-5,
+        anchor_compliance = 1e-7,
         enforce_anchor = true,
-        anchor_n_constraint_iterations = nil,
+        anchor_n_constraint_iterations = 1,
 
         non_rotation_compliance = 1e-7,
         enforce_non_rotation = false,
