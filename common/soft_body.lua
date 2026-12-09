@@ -9,21 +9,27 @@ rt.settings.soft_body = {
 
         distance_compliance = 0,
         enforce_distance = true,
+        distance_n_constraint_iterations = 16,
 
         bending_compliance = 4e-6,
         enforce_bending = true,
+        bending_n_constraint_iterations = nil,
 
         collision_compliance = 1e-6,
         enforce_collision = true,
+        collision_n_constraint_iterations = 1,
 
         anchor_compliance = 1e-7,
         enforce_anchor = true,
+        anchor_n_constraint_iterations = nil,
 
         angular_momentum_compliance = 1e-7,
         enforce_angular_momentum = true,
+        angular_momentum_n_constraint_iterations = 16,
 
         volume_compliance = 4e-5,
-        enforce_volume = true
+        enforce_volume = true,
+        volume_n_constraint_iterations = nil
     }
 }
 
@@ -36,21 +42,27 @@ local ConfigSchema = meta.schema {
     n_constraint_iterations = mt.Optional(mt.Integer),
 
     distance_compliance = mt.Optional(mt.Number),
+    distance_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_distance = mt.Optional(mt.Boolean),
 
     bending_compliance = mt.Optional(mt.Number),
+    bending_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_bending = mt.Optional(mt.Boolean),
 
     collision_compliance = mt.Optional(mt.Number),
+    collision_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_collision = mt.Optional(mt.Boolean),
 
     anchor_compliance = mt.Optional(mt.Number),
+    anchor_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_anchor = mt.Optional(mt.Boolean),
 
     angular_momentum_compliance = mt.Optional(mt.Number),
+    angular_momentum_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_angular_momentum = mt.Optional(mt.Boolean),
 
     volume_compliance = mt.Optional(mt.Number),
+    volume_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_volume = mt.Optional(mt.Boolean)
 }
 
@@ -351,7 +363,7 @@ function rt.SoftBody:draw_outline()
     for i = 1, self._mesh_draw_contour:get_n_vertices() do
         local x, y = self._mesh_draw_contour:get_vertex(i)
         rt.LCHA(0.8, 1, i / self._mesh_draw_contour:get_n_vertices()):bind()
-        love.graphics.circle("fill", x, y, r)
+        love.graphics.circle("line", x, y, math.is_even(i) and 4 or 8)
     end
 
     love.graphics.pop()
@@ -1069,13 +1081,11 @@ do -- update
                 return override
             elseif default ~= nil then
                 return default
-            else
-                rt.error("In rt.SoftBody.update: unhandled settings key `", name, "`")
             end
         end
 
         local n_sub_steps = get_setting("n_sub_steps")
-        local n_constraint_iterations = get_setting("n_constraint_iterations")
+        local default_n_constraint_iterations = get_setting("n_constraint_iterations")
 
         local timestep = delta
         local sub_delta = timestep / n_sub_steps
@@ -1087,6 +1097,19 @@ do -- update
         local collision_alpha = get_setting("collision_compliance") / sub_delta_sq
         local volume_alpha = get_setting("volume_compliance") / sub_delta_sq
         local angular_momentum_alpha = get_setting("angular_momentum_compliance") / sub_delta_sq
+
+        local anchor_n_constraint_iterations = get_setting("anchor_n_constraint_iterations") or default_n_constraint_iterations
+        local anchor_n_iterations_done = 0
+        local distance_n_constraint_iterations = get_setting("distance_n_constraint_iterations") or default_n_constraint_iterations
+        local distance_n_iterations_done = 0
+        local bending_n_constraint_iterations = get_setting("bending_n_constraint_iterations") or default_n_constraint_iterations
+        local bending_n_iterations_done = 0
+        local collision_n_constraint_iterations = get_setting("collision_n_constraint_iterations") or default_n_constraint_iterations
+        local collision_n_iterations_done = 0
+        local volume_n_constraint_iterations = get_setting("volume_n_constraint_iterations") or default_n_constraint_iterations
+        local volume_n_iterations_done = 0
+        local angular_momentum_n_constraint_iterations = get_setting("angular_momentum_n_constraint_iterations") or default_n_constraint_iterations
+        local angular_momentum_n_iterations_done = 0
 
         local enforce_anchor = get_setting("enforce_anchor")
         local enforce_distance = get_setting("enforce_distance")
@@ -1284,8 +1307,8 @@ do -- update
                 start_i, end_i, i_step = 1, n_particles, 1
             end
 
-            for _ = 1, n_constraint_iterations do
-                if enforce_bending then
+            if enforce_bending then
+                if bending_n_iterations_done < bending_n_constraint_iterations then
                     for particle_i = start_i, end_i, i_step do
                         local bi = _particle_i_to_data_offset(particle_i) -- current
                         local ai = data[bi + _bending_previous_data_i_offset] -- previous
@@ -1331,8 +1354,11 @@ do -- update
                         end
                     end
                 end
+                bending_n_iterations_done = bending_n_iterations_done + 1
+            end
 
-                if enforce_volume then
+            if enforce_volume then
+                if volume_n_iterations_done < volume_n_constraint_iterations then
                     self._volume_lambda = _enforce_volume(
                         data, n_particles,
                         rest_volume * contraction * contraction,
@@ -1341,8 +1367,11 @@ do -- update
                         self._volume_lambda
                     )
                 end
+                volume_n_iterations_done = volume_n_iterations_done + 1
+            end
 
-                if enforce_distance then
+            if enforce_distance then
+                if distance_n_iterations_done < distance_n_constraint_iterations then
                     for particle_i = start_i, end_i, i_step do
                         local ai = _particle_i_to_data_offset(particle_i)
                         local bi = data[ai + _distance_previous_data_i_offset]
@@ -1377,8 +1406,11 @@ do -- update
                         data[ai + _distance_lambda_offset] = lambda_new
                     end
                 end
+                distance_n_iterations_done = distance_n_iterations_done + 1
+            end
 
-                if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
+            if enforce_anchor and (anchor_x ~= nil or anchor_y ~= nil) then
+                if anchor_n_iterations_done < anchor_n_constraint_iterations then
                     local point_x, point_y = 0, 0
                     local denominator = anchor_alpha
 
@@ -1431,8 +1463,11 @@ do -- update
                         self._anchor_lambda_y = lambda_y_new
                     end
                 end
+                anchor_n_iterations_done = anchor_n_iterations_done + 1
+            end
 
-                if enforce_collision then
+            if enforce_collision then
+                if collision_n_iterations_done < collision_n_constraint_iterations then
                     for segment_i = 1, n_segments do
                         local si = _segment_i_to_data_offset(segment_i)
 
@@ -1473,9 +1508,12 @@ do -- update
                         end
                     end
                 end
+                collision_n_iterations_done = collision_n_iterations_done + 1
+            end
 
-                if enforce_angular_momentum then
-                    -- undo torque injected from collision and iteration direction
+            if enforce_angular_momentum then
+                -- undo torque injected from collision and iteration direction
+                if angular_momentum_n_iterations_done < angular_momentum_n_constraint_iterations then
                     self._angular_momentum_lambda = _enforce_angular_momentum(
                         data,
                         start_i, end_i, i_step,
@@ -1487,7 +1525,8 @@ do -- update
                         self._angular_momentum_lambda
                     )
                 end
-            end -- n_constraint_iterations
+                angular_momentum_n_iterations_done = angular_momentum_n_iterations_done + 1
+            end
 
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
