@@ -299,17 +299,8 @@ function rt.SoftBody:draw_outline()
     local r = love.graphics.getLineWidth() / 2
 
     love.graphics.push("all")
-    --love.graphics.line(self._mesh_draw_contour:get_vertices())
+    love.graphics.line(self._mesh_draw_contour:get_vertices())
     love.graphics.setLineJoin("none")
-
-    for i = 1, self._mesh_draw_contour:get_n_vertices() do
-        local x, y = self._mesh_draw_contour:get_vertex(i)
-        local x2, y2 = self._mesh_draw_contour:get_vertex(math.wrap(i + 1, self._mesh_draw_contour:get_n_vertices()))
-
-        rt.LCHA(0.8, 1, i / self._mesh_draw_contour:get_n_vertices()):bind()
-        --love.graphics.circle("line", x, y, math.is_even(i) and 4 or 8)
-        love.graphics.line(x, y, x2, y2)
-    end
 
     love.graphics.pop()
 end
@@ -422,8 +413,6 @@ function rt.SoftBody:relax(x, y)
     end
 
     self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
-
-    self:_update_mesh()
     self._mesh_update_needed = false
 
     return self
@@ -474,8 +463,11 @@ function rt.SoftBody:_update_mesh()
     else
         for particle_i = 1, self._n_particles do
             local vertex = self._mesh_data[particle_i]
-            vertex[1] = points[2 * particle_i - 1]
-            vertex[2] = points[2 * particle_i]
+            local x, y = points[2 * particle_i - 1], points[2 * particle_i]
+            vertex[1] = x
+            vertex[2] = y
+            vertex[3] = (x - min_x) / w -- u
+            vertex[4] = (y - min_y) / h -- v
         end
     end
 
@@ -500,12 +492,13 @@ function rt.SoftBody:_update_mesh()
     local draw_points = table.deepcopy(points)
     table.insert(draw_points, draw_points[1])
     table.insert(draw_points, draw_points[2])
-    self._mesh_draw_contour = rt.Spline(draw_points):discretize()
+    self._mesh_draw_contour = rt.Polyline(draw_points)
 end
 
 do -- update
     local sqrt = math.sqrt
     local max = math.max
+    local abs = math.abs
     local huge = math.huge
     local eps = math.eps
     local dot = math.dot
@@ -907,6 +900,22 @@ do -- update
         return lambda_new
     end
 
+    --- @brief keep the contour inside the region that the collision segments' normals point to
+    --- Segments are limited: one only acts on a particle whose projection onto it falls between
+    --- its endpoints, so it bounds a half-strip, not an infinite half-plane.
+    ---
+    --- Every particle is collided against exactly one feature: the closest point on any segment.
+    --- If that is the inside of a segment, the particle is pushed along its normal when behind it.
+    --- Testing every segment independently breaks where segments meet at a convex corner: a particle
+    --- resting on one face also lies on the border of the neighboring face's strip, behind that face's
+    --- line, and would get shoved sideways along it.
+    ---
+    --- If the closest point is an endpoint, the particle is beside / past the segment and left alone,
+    --- except in the wedge behind a concave joint, which is outside the strips of both segments. There,
+    --- if two or more segments meet at that vertex and the particle is behind all of them, the closest
+    --- free point is the vertex itself, so the particle is pushed to it.
+    ---
+    --- Inequality XPBD constraint C = dot(p - a, n) >= 0, one lambda per (particle, segment)
     local _enforce_segment_collision = function(
         data,
         start_i, end_i, i_step,
@@ -958,19 +967,72 @@ do -- update
 
                         local distance_sq = dx * dx + dy * dy
                         local is_interior = (t >= 0 and t <= 1)
+                        local nx, ny = segments[s + _segment_nx_offset], segments[s + _segment_ny_offset]
+                        local constraint = rx * nx + ry * ny -- < 0: behind the segment
 
-                        -- on an exact tie the inside of a segment wins over an endpoint, otherwise
-                        -- a particle on the joint of two flat segments could be ignored by both
-                        if distance_sq < closest_distance_sq
-                            or (is_interior and not closest_is_interior and distance_sq <= closest_distance_sq)
-                        then
-                            local nx, ny = segments[s + _segment_nx_offset], segments[s + _segment_ny_offset]
+                        local replace = (closest_segment_i == 0)
+                        if not replace then
+                            -- Distances that differ by less than positional epsilon are a tie.
+                            -- This matters when an endpoint lies on another collinear segment:
+                            -- opposite winding gives the two candidates opposite signed constraints.
+                            local distance_scale = sqrt(max(
+                                eps * eps,
+                                distance_sq,
+                                closest_distance_sq
+                            ))
+                            local distance_tolerance = eps * distance_scale
+                            local distance_delta = distance_sq - closest_distance_sq
 
+                            if distance_delta < -distance_tolerance then
+                                replace = true
+                            elseif distance_delta <= distance_tolerance then
+                                -- Preserve the interior-over-endpoint rule at corners. For an
+                                -- equally close pair of collinear segments with opposite winding,
+                                -- prefer the penetrating side; otherwise the result depends on
+                                -- the order in which the visibility query returns the segments.
+                                if is_interior and not closest_is_interior then
+                                    replace = true
+                                elseif is_interior and closest_is_interior then
+                                    local closest_s = _segment_i_to_data_offset(closest_segment_i)
+                                    local closest_ax = segments[closest_s + _segment_ax_offset]
+                                    local closest_ay = segments[closest_s + _segment_ay_offset]
+                                    local closest_bx = segments[closest_s + _segment_bx_offset]
+                                    local closest_by = segments[closest_s + _segment_by_offset]
+                                    local closest_ex = closest_bx - closest_ax
+                                    local closest_ey = closest_by - closest_ay
+
+                                    local direction_cross = ex * closest_ey - ey * closest_ex
+                                    local direction_dot = ex * closest_ex + ey * closest_ey
+                                    local line_cross = (ax - closest_ax) * closest_ey
+                                        - (ay - closest_ay) * closest_ex
+                                    local normal_dot = nx * closest_nx + ny * closest_ny
+                                    local is_opposite_collinear =
+                                    direction_dot < 0
+                                        and normal_dot < 0
+                                        and abs(direction_cross) <= 1e-8 * sqrt(length_sq * closest_length_sq)
+                                        and abs(line_cross) <= eps * sqrt(closest_length_sq)
+
+                                    if is_opposite_collinear then
+                                        local candidate_is_violated = constraint < 0
+                                        local closest_is_violated = closest_constraint < 0
+                                        if candidate_is_violated and not closest_is_violated then
+                                            replace = true
+                                        elseif candidate_is_violated and closest_is_violated
+                                            and constraint < closest_constraint
+                                        then
+                                            replace = true
+                                        end
+                                    end
+                                end
+                            end
+                        end
+
+                        if replace then
                             closest_segment_i = segment_i
                             closest_distance_sq = distance_sq
                             closest_is_interior = is_interior
                             closest_nx, closest_ny = nx, ny
-                            closest_constraint = rx * nx + ry * ny -- < 0: behind the segment
+                            closest_constraint = constraint
                             closest_length_sq = length_sq
 
                             if t < 0 then
@@ -1329,6 +1391,10 @@ do -- update
                     anchor_target_x, anchor_target_y
                 )
 
+                -- collision has to come before non-rotation: near a segment's end only some of
+                -- the particles are pushed out, which is a net torque. Non-rotation conserves
+                -- angular momentum, so it cancels that torque, unless it ran first and the
+                -- spin injected here would be kept as the next sub-step's target
                 if enforce_collision then
                     if collision_n_iterations_done < collision_n_constraint_iterations then
                         _enforce_segment_collision(

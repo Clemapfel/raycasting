@@ -64,6 +64,8 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
         self._stage.accelerator_total_n_particles = 0
     end
 
+    self._raw_contour = object:create_contour()
+
     if _particle_texture == nil then
         love.graphics.push("all")
         love.graphics.origin()
@@ -160,6 +162,8 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
         stage:get_physics_world(),
         b2.BodyType.KINEMATIC
     )
+
+    self._start_x, self._start_y = self._body:get_position()
 
     self._body:add_tag(
         b2.Tag.USE_FRICTION,
@@ -465,4 +469,15 @@ function ow.AcceleratorSurface:collect_point_lights(callback)
             )
         end
     end
+end
+
+--- @brief
+function ow.AcceleratorSurface:get_contour()
+    return self._raw_contour, self._body:get_type() ~= b2.BodyType.STATIC
+end
+
+--- @brief
+function ow.AcceleratorSurface:get_contour_offset()
+    local x, y = self._body:get_position()
+    return x - self._start_x, y - self._start_y
 end

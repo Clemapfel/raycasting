@@ -14,6 +14,8 @@ rt.settings.camera = {
     min_scale = 1 / 4,
     max_scale = 30,
 
+    speed = 0.5,
+
     shake_max_frequency = 30,
     shake_max_offset = 6, -- px
     shake_impulse = {
@@ -31,10 +33,12 @@ rt.Camera = meta.class("Camera")
 
 --- @brief
 function rt.Camera:instantiate()
-    local default_speed = 2.5
+    local default_speed = rt.settings.camera.speed
     meta.install(self, {
         _position_requests = rt.RequestHandler(0, 0), -- x, y
-        _position_motion = rt.SmoothedMotion2D(0, 0),
+        _position_motion = rt.SmoothedMotion2D(0, default_speed),
+        _position_target_x = 0,
+        _position_target_y = 0,
 
         _angle_requests = rt.RequestHandler(0), -- radians
         _angle_motion = rt.SmoothedMotion1D(0),
@@ -54,10 +58,6 @@ function rt.Camera:instantiate()
         _bounds_requests = rt.RequestHandler( -- aabbs
             rt.AABB(-math.huge, -math.huge, math.huge, math.huge)
         ),
-
-        _final_x = 0,
-        _final_y = 0,
-        _final_scale = 1,
 
         _fit_requests = rt.RequestHandler(nil), -- aabbs
         _use_pixel_scale_requests = rt.RequestHandler(true), -- booleans
@@ -227,7 +227,7 @@ end
 --- @brief
 function rt.Camera:get_offset()
     local w, h = rt.SceneManager:get_size()
-    local x, y = self._final_x, self._final_y
+    local x, y = self._position_motion:get_target_position()
     local x_offset = -_floor(x + 0.5 * w)
     local y_offset = -_floor(y + 0.5 * h)
     return x_offset, y_offset
@@ -252,7 +252,7 @@ end
 --- @brief
 function rt.Camera:get_position()
     if self._resolve_needed then self:_resolve() end
-    return self._final_x, self._final_y
+    return self._position_motion:get_target_position()
 end
 
 --- @brief
@@ -369,7 +369,8 @@ function rt.Camera:_resolve()
     end
 
     local use_pixel_scale = self._use_pixel_scale_requests:reduce(rt.RequestReduceMode.AT_LEAST_ONE_TRUE)
-    self._position_motion:set_target_position(target_x, target_y)
+    self._position_target_x = target_x
+    self._position_target_y = target_y
     self._position_speed_motion:set_target_value(position_speed)
 
     self._scale_motion:set_target_value(scale * (use_pixel_scale and rt.SceneManager:get_pixel_scale() or 1))
@@ -604,7 +605,7 @@ function rt.Camera:update(delta)
 
     local screen_w, screen_h = rt.SceneManager:get_size()
     local downscaling_factor = rt.SceneManager:get_downscaling_factor()
-    
+
     for to_update in range(
         self._position_speed_motion,
         self._angle_motion,
@@ -617,6 +618,11 @@ function rt.Camera:update(delta)
     local angle = self._angle_motion:get_value()
     local c, s = math.abs(math.cos(angle)), math.abs(math.sin(angle))
 
+    -- Start with the requested destination. Bounds are applied to this target,
+    -- not to the current interpolated camera position.
+    local target_x = self._position_target_x
+    local target_y = self._position_target_y
+
     if use_fit then
         local fit_w = math.dot(c, s, target_fit.width, target_fit.height)
         local fit_h = math.dot(s, c, target_fit.width, target_fit.height)
@@ -624,23 +630,19 @@ function rt.Camera:update(delta)
         local scale_y = screen_h * downscaling_factor / math.max(fit_h, 1e-9)
 
         local target_scale = math.min(scale_x, scale_y)
-        local target_x = math.mix(target_fit.x, target_fit.x + target_fit.width, 0.5)
-        local target_y = math.mix(target_fit.y, target_fit.y + target_fit.height, 0.5)
+        target_x = math.mix(target_fit.x, target_fit.x + target_fit.width, 0.5)
+        target_y = math.mix(target_fit.y, target_fit.y + target_fit.height, 0.5)
 
-        self._position_motion:set_target_position(target_x, target_y)
         self._scale_motion:set_target_value(target_scale)
     end
 
-    self._position_motion:update(delta)
     self._scale_motion:update(delta)
 
     self._position_motion:set_speed(self._position_speed_motion:get_value())
     self._angle_motion:set_speed(self._angle_speed_motion:get_value())
     self._scale_motion:set_speed(self._scale_speed_motion:get_value())
 
-    local position_x, position_y = self._position_motion:get_position()
     local scale = self._scale_motion:get_value()
-    local target_x, target_y = position_x, position_y
     local bounds = self._bounds_requests_union or {}
 
     if not use_fit and self._scale_requests:get_count() == 0 then
@@ -648,7 +650,8 @@ function rt.Camera:update(delta)
         scale = math.min(scale, default_scale)
     end
 
-    -- constrain to union of bounds
+    -- Constrain the requested destination to the union of bounds. The motion
+    -- remains free to interpolate from its current position to this target.
     if not use_fit and #bounds > 0 then
         local view_w, view_h = math.divide2(
             screen_w * downscaling_factor,
@@ -671,21 +674,29 @@ function rt.Camera:update(delta)
 
     self._shake_impulse_offset_x = 0
     self._shake_impulse_offset_y = 0
-    self._final_x, self._final_y = target_x, target_y
+
+    self._position_motion:set_target_position(target_x, target_y)
+    self._angle_motion:set_target_value(angle)
+    self._scale_motion:set_target_value(scale)
+    self._position_motion:update(delta)
+
+    local x, y = self._position_motion:get_position()
+    local current_scale = self._scale_motion:get_value()
+
+    self._final_x, self._final_y = x, y
     self._final_scale = scale
 
-    -- update transform
     local t = self._transform:reset()
     t:translate(0.5 * screen_w, 0.5 * screen_h, 0)
-    t:scale(scale, scale, 1)
+    t:scale(current_scale, current_scale, 1)
     t:scale(1 / downscaling_factor)
 
     if self._scale_add ~= nil then
         t:scale(1 + self._scale_add)
     end
 
-    t:rotate_z(angle)
-    t:translate(-target_x, -target_y, 0)
+    t:rotate_z(self._angle_motion:get_value())
+    t:translate(-x, -y, 0)
 
     if self._is_bound then
         self:unbind()

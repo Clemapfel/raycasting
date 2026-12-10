@@ -5,7 +5,8 @@ rt.settings.profiler = {
     whitelist = {
         --"HairBody:update",
         --"PlayerBody:(.*)",
-        --"SoftBody:update",
+        "SoftBody:(.*)",
+        "VisibilityQuery:(.*)",
         "DelaunayTriangulation:(.*)"
     },
     blacklist = {

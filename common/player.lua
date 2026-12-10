@@ -339,6 +339,7 @@ function rt.Player:instantiate()
             { "time_dilation", 1 },
             { "gravity_multiplier", 1 },
             { "flow_override", nil },
+            { "flow_speed", 1 },
 
             { "gravity_direction", { 0, 1 } },
             { "force", { 0, 0 } },
@@ -346,6 +347,7 @@ function rt.Player:instantiate()
             { "damping", { 1, 1, 1, 1 } },
         }
 
+        self._request_handlers = {}
         for _, def in ipairs(request_id_and_default_value) do
             local request, default = def[1], def[2]
 
@@ -358,6 +360,7 @@ function rt.Player:instantiate()
             end
 
             self[table_id] = handler
+            table.insert(self._request_handlers, handler)
         end
     end
 
@@ -2923,30 +2926,8 @@ function rt.Player:reset()
     _clear(self._flow_sources)
     _clear(self._instant_turn_around_sources)
 
-    for which in range(
-        self._is_visible_requests,
-        self._is_frozen_requests,
-        self._is_disabled_requests,
-        self._is_ghost_requests,
-        self._is_bubble_requests,
-        self._is_contracted_requests,
-        self._is_movement_disabled_requests,
-        self._is_jump_disabled_requests,
-        self._is_double_jump_disabled_requests,
-        self._is_jump_allowed_override_requests,
-        self._is_omnidirectional_movement_allowed_requests,
-        self._is_trail_enabled_requests,
-        self._is_flow_frozen_requests,
-        self._is_idle_timer_frozen_requests,
-        self._opacity_requests,
-        self._time_dilation_requests,
-        self._gravity_multiplier_requests,
-        self._gravity_direction_requests,
-        self._force_requests,
-        self._flow_override_requests,
-        self._damping_requests
-    ) do
-        which:clear()
+    for handler in values(self._request_handlers) do
+        handler:clear()
     end
 
     self:_update_bubble(self:get_is_bubble())
@@ -2966,7 +2947,7 @@ function rt.Player:reset()
     self._trail:clear()
 
     self._pulses = {}
-end
+    end
 
 --- @brief
 function rt.Player:relax()
@@ -3112,7 +3093,10 @@ for tuple in range(
     { "force", { { "dx", mt.Number }, { "dy", mt.Number } } },
 
 --- @alias request_flow_override fun(id: Object, override: Number)
-    { "flow_override", { { "override", mt.Number } } }
+    { "flow_override", { { "override", mt.Number } } },
+
+--- @alias request_flow_speed fun(id: Object, override: Number)
+    { "flow_speed", { { "multiplier", mt.Number } } }
 ) do
     local which, args_table = table.unpack(tuple)
     rt.Player["request_" .. which] = function(self, id, ...)
@@ -3527,6 +3511,11 @@ function rt.Player:get_flow()
 end
 
 --- @brief
+function rt.Player:get_flow_speed()
+    return self._flow_speed_requests:reduce(rt.RequestReduceMode.MULTIPLY) or 1
+end
+
+--- @brief
 function rt.Player:_update_flow(delta)
     if self:get_is_flow_frozen() then return end
 
@@ -3546,7 +3535,7 @@ function rt.Player:_update_flow(delta)
         self._flow_sources[id] = nil
     end
 
-    to_add = to_add - settings.flow_decay_per_second * delta
+    to_add = to_add * self:get_flow_speed() - settings.flow_decay_per_second * delta
     self._current_flow = math.clamp(self._current_flow + to_add, 0, 1)
 end
 

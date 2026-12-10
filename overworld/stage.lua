@@ -342,20 +342,6 @@ function ow.Stage:instantiate(scene, id)
     sort(self._below_player)
     sort(self._above_player)
 
-    self._blood_spatter:initialize(
-        ow.Hitbox:get_contours(true, false) -- sticky
-    )
-
-    self._mirror:initialize(
-        ow.Hitbox:get_contours(false, true) -- slippery
-    )
-
-    self._shadow_cast:initialize(
-        self._contour_bodies
-    )
-
-    self._scene:get_player():set_contour_query(self._shadow_cast._query)
-
     -- create flow graph
     if table.sizeof(self._flow_graph_nodes) < 2 then
         self._flow_graph = nil
@@ -417,6 +403,20 @@ function ow.Stage:instantiate(scene, id)
 
     self:signal_emit("initialized")
     self:signal_emit("post_initialized")
+
+    self._shadow_cast:initialize(
+        self._contour_bodies
+    )
+
+    self._blood_spatter:initialize(
+        ow.Hitbox:get_contours(true, false) -- sticky
+    )
+
+    self._mirror:initialize(
+        ow.Hitbox:get_contours(false, true) -- slippery
+    )
+
+    self._scene:get_player():set_contour_query(self._shadow_cast._query)
 
     self._is_first_spawn = true
     self:signal_connect("respawn", function()

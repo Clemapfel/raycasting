@@ -765,8 +765,8 @@ end
 
 --- @brief
 function ow.Checkpoint:get_contour()
-    if self._spawn_barrier ~= nil then
-        return self._platform:get_contour()
+    if self._platform ~= nil then
+        return self._platform:get_contour(), false
     end
 end
 

@@ -33,7 +33,8 @@ function ow.ShadowCast:initialize(contour_objects, ...)
     local contours = {}
     for object in values(contour_objects) do
         local contour, is_dynamic = object:get_contour()
-        if is_dynamic == nil then is_dynamic = false end
+        if contour ~= nil and is_dynamic == nil then is_dynamic = false end
+
         if contour ~= nil then
             rt.assert(#contour % 2 == 0, "In ow.ShadowCast.initialize: object `", meta.typeof(object), "`.get_contour does not return a table whos size is a multiple of 2")
             for i, x in ipairs(contour) do
@@ -45,7 +46,7 @@ function ow.ShadowCast:initialize(contour_objects, ...)
             if is_dynamic ~= nil then
                 rt.assert(meta.is_boolean(is_dynamic), "In ow.ShadowCast.initialize: object `", meta.typeof(object), "`.get_contour does not return a boolean as the third return value")
                 if is_dynamic == true then
-                    rt.assert(meta.is_function(object.get_offset), "In ow.ShadowCast.initialize: object `", meta.typeof(object), "` returns a dynamic contour using `get_contour`, but `get_offset` is undefined")
+                    rt.assert(meta.is_function(object.get_contour_offset), "In ow.ShadowCast.initialize: object `", meta.typeof(object), "` returns a dynamic contour using `get_contour`, but `get_offset` is undefined")
                 end
             else
                 is_dynamic = false
@@ -76,7 +77,7 @@ function ow.ShadowCast:update(delta)
     for data in values(self._dynamic_userdatas) do
         local object = data.entry.object
         if object:get_is_visible() then
-            data:set_offset(data.entry.object:get_offset())
+            data:set_offset(data.entry.object:get_contour_offset())
         end
     end
 
@@ -86,7 +87,6 @@ function ow.ShadowCast:update(delta)
     bounds.y = bounds.y
 
     local px, py = self._scene:get_player():get_position()
-
     self._entries, self._tris = self._query:get_visible_subsegments(
         px, py,
         bounds,

@@ -599,16 +599,17 @@ function ow.OneWayPlatform:get_contour()
     local r = (rt.settings.overworld.one_way_platform.line_width
         + rt.settings.overworld.one_way_platform.outline_width_increase) * 0.5
 
+    -- no contour if disabled
     return rt.Polyline(
         cx1 + left_dx * r, cy1 + left_dy * r,
         cx2 + left_dx * r, cy2 + left_dy * r,
         cx2 - left_dx * r, cy2 - left_dy * r,
         cx1 - left_dx * r, cy1 - left_dy * r
-    ), self._body:get_type() ~= b2.BodyType.STATIC
+    ), true -- always dynamic, because it can disable
 end
 
 --- @brief
-function ow.OneWayPlatform:get_offset()
+function ow.OneWayPlatform:get_contour_offset()
     local x, y = self._body:get_position()
     return x - self._start_x, y - self._start_y
 end

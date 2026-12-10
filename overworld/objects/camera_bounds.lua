@@ -26,7 +26,10 @@ function ow.CameraBounds:instantiate(object, stage, scene)
     self._stage = stage
 
     self._scale = object:get_number("scale", false)
+    self._should_apply_scale = self._scale ~= nil
+
     self._should_apply_bounds = object:get_boolean("should_apply_bounds", false)
+    if self._should_apply_bounds == nil then self._should_apply_bounds = true end
 
     self._bounds = bounds
 
@@ -50,6 +53,7 @@ function ow.CameraBounds:update(delta, override)
 
     local was_active = self._is_active
     local is_active = self._body:test_point(self._scene:get_player():get_position())
+    self._is_active = is_active
 
     if was_active == false and is_active == true then
         self:_bind()
@@ -65,7 +69,7 @@ function ow.CameraBounds:_bind()
         camera:request_bounds(self, self._bounds)
     end
 
-    if self._scale ~= nil then
+    if self._should_apply_scale then
         camera:request_scale(self, self._scale)
     end
 end
@@ -74,11 +78,11 @@ end
 function ow.CameraBounds:_unbind()
     local camera = self._scene:get_camera()
     if self._should_apply_bounds ~= nil then
-        camera:request_bounds(self, nil)
+        camera:remove_request_bounds(self)
     end
 
-    if self._scale ~= nil then
-        camera:request_scale(self, nil)
+    if self._should_apply_scale then
+        camera:remove_request_scale(self)
     end
 end
 

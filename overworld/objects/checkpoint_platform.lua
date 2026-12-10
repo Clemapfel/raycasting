@@ -57,12 +57,16 @@ function ow.CheckpointPlatform:instantiate(x1, y1, x2, y2, radius)
     local outer_bottom_left_x = inner_bottom_left_x - ndx * outer_thickness - right_x * outer_thickness
     local outer_bottom_left_y = inner_bottom_left_y + ndy * outer_thickness + right_y * outer_thickness
 
-    self._contour = rt.Polyline(
-        inner_top_left_x, inner_top_left_y,
-        inner_top_right_x, inner_top_right_y,
-        inner_bottom_right_x, inner_bottom_right_y,
-        inner_bottom_left_x, inner_bottom_left_y
-    )
+    do
+        -- contour offset to match final drawn size
+        local cotour_offset = 0.5 * outer_thickness - 2
+        self._contour = rt.Polyline(
+            inner_top_left_x - cotour_offset, inner_top_left_y - cotour_offset,
+            inner_top_right_x + cotour_offset, inner_top_right_y - cotour_offset,
+            inner_bottom_right_x + cotour_offset, inner_bottom_right_y + cotour_offset,
+            inner_bottom_left_x - cotour_offset, inner_bottom_left_y + cotour_offset
+        )
+    end
 
     local mesh_data = {}
     local function add_vertex(x, y, u, v, alpha)

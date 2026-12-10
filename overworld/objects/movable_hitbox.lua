@@ -199,7 +199,7 @@ function ow.MovableHitbox:draw_bloom()
 end
 
 --- @brief
-function ow.MovableHitbox:get_offset()
+function ow.MovableHitbox:get_contour_offset()
     local x, y = self._body:get_position()
     return x - self._start_x, y - self._start_y
 end
