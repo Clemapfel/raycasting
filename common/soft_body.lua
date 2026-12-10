@@ -11,11 +11,11 @@ rt.settings.soft_body = {
         enforce_distance = true,
         distance_n_constraint_iterations = nil,
 
-        bending_compliance = 1e-6,
-        enforce_bending = true,
+        bending_compliance = 1e-7,
+        enforce_bending = false,
         bending_n_constraint_iterations = nil,
 
-        collision_compliance = 1e-7,
+        collision_compliance = 0,
         enforce_collision = true,
         collision_n_constraint_iterations = nil,
 
@@ -304,8 +304,11 @@ function rt.SoftBody:draw_outline()
 
     for i = 1, self._mesh_draw_contour:get_n_vertices() do
         local x, y = self._mesh_draw_contour:get_vertex(i)
+        local x2, y2 = self._mesh_draw_contour:get_vertex(math.wrap(i + 1, self._mesh_draw_contour:get_n_vertices()))
+
         rt.LCHA(0.8, 1, i / self._mesh_draw_contour:get_n_vertices()):bind()
         --love.graphics.circle("line", x, y, math.is_even(i) and 4 or 8)
+        love.graphics.line(x, y, x2, y2)
     end
 
     love.graphics.pop()
@@ -706,6 +709,350 @@ do -- update
             data[base + _y_offset] = data[base + _y_offset] + s * gradient[2 * k]
         end
         return lambda_before + delta_lambda
+    end
+
+    local _sweep_circle_against_segment = function(
+        previous_x, previous_y,
+        position_x, position_y,
+        radius,
+        ax, ay, bx, by,
+        normal_x, normal_y
+    )
+        local edge_x, edge_y = bx - ax, by - ay
+        local edge_length_sq = edge_x * edge_x + edge_y * edge_y
+
+        local start_contact_x, start_contact_y
+        if edge_length_sq < eps * eps then
+            start_contact_x, start_contact_y = ax, ay
+        else
+            local start_t = clamp(
+                dot(previous_x - ax, previous_y - ay, edge_x, edge_y) / edge_length_sq,
+                0, 1
+            )
+            start_contact_x = ax + start_t * edge_x
+            start_contact_y = ay + start_t * edge_y
+        end
+
+        local start_dx = previous_x - start_contact_x
+        local start_dy = previous_y - start_contact_y
+        local start_distance = magnitude(start_dx, start_dy)
+
+        -- If the previous position was already embedded (for example, because
+        -- the segment just became visible), choose its current side and use
+        -- that side's capsule surface as the start of the sweep. This prevents
+        -- an embedded particle from escaping through the opposite side.
+        local sweep_start_x, sweep_start_y = previous_x, previous_y
+        local was_embedded = start_distance < radius - eps
+        if was_embedded then
+            local start_nx, start_ny
+            if start_distance > eps then
+                start_nx, start_ny = start_dx / start_distance, start_dy / start_distance
+            else
+                local normal_length = magnitude(normal_x, normal_y)
+                if normal_length > eps then
+                    start_nx, start_ny = normal_x / normal_length, normal_y / normal_length
+                elseif edge_length_sq >= eps * eps then
+                    local inverse_edge_length = 1 / sqrt(edge_length_sq)
+                    start_nx = -edge_y * inverse_edge_length
+                    start_ny = edge_x * inverse_edge_length
+                else
+                    start_nx, start_ny = 1, 0
+                end
+            end
+
+            sweep_start_x = start_contact_x + radius * start_nx
+            sweep_start_y = start_contact_y + radius * start_ny
+        end
+
+        local move_x = position_x - sweep_start_x
+        local move_y = position_y - sweep_start_y
+        local move_length_sq = move_x * move_x + move_y * move_y
+
+        if move_length_sq < eps * eps then
+            if was_embedded then
+                return sweep_start_x - position_x, sweep_start_y - position_y
+            end
+            return nil
+        end
+
+        local first_t = huge
+        local hit_nx, hit_ny = nil, nil
+
+        -- Test the two flat sides of the segment capsule.
+        if edge_length_sq >= eps * eps then
+            local edge_length = sqrt(edge_length_sq)
+            local tangent_x = edge_x / edge_length
+            local tangent_y = edge_y / edge_length
+            local base_nx = -tangent_y
+            local base_ny = tangent_x
+
+            local start_signed_distance = dot(
+                sweep_start_x - ax, sweep_start_y - ay,
+                base_nx, base_ny
+            )
+            local end_signed_distance = dot(
+                position_x - ax, position_y - ay,
+                base_nx, base_ny
+            )
+
+            for side = -1, 1, 2 do
+                local start_side_distance = side * start_signed_distance
+                local end_side_distance = side * end_signed_distance
+
+                if start_side_distance >= radius - eps
+                    and end_side_distance <= radius + eps
+                    and end_side_distance < start_side_distance - eps
+                then
+                    local t = (start_side_distance - radius)
+                        / (start_side_distance - end_side_distance)
+
+                    if t >= -eps and t <= 1 + eps then
+                        t = clamp(t, 0, 1)
+                        local hit_x = sweep_start_x + t * move_x
+                        local hit_y = sweep_start_y + t * move_y
+                        local along_edge = dot(
+                            hit_x - ax, hit_y - ay,
+                            tangent_x, tangent_y
+                        )
+
+                        if along_edge >= -eps and along_edge <= edge_length + eps
+                            and t < first_t
+                        then
+                            first_t = t
+                            hit_nx = side * base_nx
+                            hit_ny = side * base_ny
+                        end
+                    end
+                end
+            end
+        end
+
+        -- Test the circular caps at both segment endpoints. This also handles
+        -- degenerate (zero-length) segments.
+        for endpoint_i = 1, 2 do
+            local center_x, center_y = ax, ay
+            if endpoint_i == 2 then
+                center_x, center_y = bx, by
+            end
+
+            local offset_x = sweep_start_x - center_x
+            local offset_y = sweep_start_y - center_y
+            local c = offset_x * offset_x + offset_y * offset_y - radius * radius
+            local b = 2 * (offset_x * move_x + offset_y * move_y)
+            local discriminant = b * b - 4 * move_length_sq * c
+
+            if discriminant >= -eps then
+                discriminant = max(discriminant, 0)
+                local t = (-b - sqrt(discriminant)) / (2 * move_length_sq)
+
+                if t >= -eps and t <= 1 + eps then
+                    t = clamp(t, 0, 1)
+                    local hit_x = sweep_start_x + t * move_x
+                    local hit_y = sweep_start_y + t * move_y
+                    local nx = hit_x - center_x
+                    local ny = hit_y - center_y
+                    local normal_length = magnitude(nx, ny)
+
+                    if normal_length > eps then
+                        nx, ny = nx / normal_length, ny / normal_length
+                        local inward_speed = move_x * nx + move_y * ny
+
+                        if inward_speed < -eps and t < first_t then
+                            first_t = t
+                            hit_nx, hit_ny = nx, ny
+                        end
+                    end
+                end
+            end
+        end
+
+        if hit_nx == nil then
+            return nil
+        end
+
+        -- Stop the inward component of the remaining movement, retaining
+        -- tangential motion so particles can slide along the segment.
+        local hit_x = sweep_start_x + first_t * move_x
+        local hit_y = sweep_start_y + first_t * move_y
+        local remaining_x = position_x - hit_x
+        local remaining_y = position_y - hit_y
+        local inward = remaining_x * hit_nx + remaining_y * hit_ny
+
+        if inward < 0 then
+            remaining_x = remaining_x - inward * hit_nx
+            remaining_y = remaining_y - inward * hit_ny
+        end
+
+        local corrected_x = hit_x + remaining_x
+        local corrected_y = hit_y + remaining_y
+
+        -- Curved endpoint contacts can move slightly into the cap when
+        -- projected tangentially. Re-project the result onto the capsule.
+        local contact_x, contact_y
+        if edge_length_sq < eps * eps then
+            contact_x, contact_y = ax, ay
+        else
+            local t = clamp(
+                dot(corrected_x - ax, corrected_y - ay, edge_x, edge_y) / edge_length_sq,
+                0, 1
+            )
+            contact_x = ax + t * edge_x
+            contact_y = ay + t * edge_y
+        end
+
+        local dx = corrected_x - contact_x
+        local dy = corrected_y - contact_y
+        local distance = magnitude(dx, dy)
+        if distance < radius then
+            if distance > eps then
+                dx, dy = dx / distance, dy / distance
+            else
+                dx, dy = hit_nx, hit_ny
+            end
+            corrected_x = contact_x + radius * dx
+            corrected_y = contact_y + radius * dy
+        end
+
+        return corrected_x - position_x, corrected_y - position_y
+    end
+
+    local _enforce_line_segment_collision = function(
+        position_x, position_y, inverse_mass,
+        radius,
+        ax, ay, bx, by,
+        normal_x, normal_y,
+        alpha,
+        lambda_before,
+        previous_x, previous_y
+    )
+        lambda_before = lambda_before or 0
+
+        if inverse_mass <= 0 then
+            return 0, 0, lambda_before
+        end
+
+        -- The final position may already be beyond the segment, in which
+        -- case a positional overlap test alone cannot detect the crossing.
+        if previous_x ~= nil and previous_y ~= nil then
+            local correction_x, correction_y = _sweep_circle_against_segment(
+                previous_x, previous_y,
+                position_x, position_y,
+                radius,
+                ax, ay, bx, by,
+                normal_x, normal_y
+            )
+
+            if correction_x ~= nil then
+                return correction_x, correction_y, 0
+            end
+        end
+
+        local edge_x, edge_y = bx - ax, by - ay
+        local edge_length_sq = edge_x * edge_x + edge_y * edge_y
+
+        -- Find the closest point on the finite segment.
+        local contact_x, contact_y
+
+        if edge_length_sq < eps * eps then
+            -- Degenerate segment: treat as a point.
+            contact_x, contact_y = ax, ay
+        else
+            local rel_x = position_x - ax
+            local rel_y = position_y - ay
+
+            local t = dot(
+                rel_x, rel_y,
+                edge_x, edge_y
+            ) / edge_length_sq
+
+            t = clamp(t, 0, 1)
+
+            contact_x = ax + t * edge_x
+            contact_y = ay + t * edge_y
+        end
+
+        -- Vector from closest point to particle.
+        local dx = position_x - contact_x
+        local dy = position_y - contact_y
+
+        local distance = magnitude(dx, dy)
+
+        -- Calculate the contact normal.
+        local contact_nx, contact_ny
+
+        if distance > eps then
+            contact_nx = dx / distance
+            contact_ny = dy / distance
+        else
+            -- Particle is exactly on the segment.
+            local normal_length = magnitude(normal_x, normal_y)
+
+            if normal_length > eps then
+                contact_nx = normal_x / normal_length
+                contact_ny = normal_y / normal_length
+            elseif edge_length_sq > eps * eps then
+                local inverse_edge_length = 1 / sqrt(edge_length_sq)
+
+                contact_nx = -edge_y * inverse_edge_length
+                contact_ny = edge_x * inverse_edge_length
+            else
+                contact_nx, contact_ny = 1, 0
+            end
+        end
+
+        -- Capsule collision constraint: C >= 0.
+        local constraint = distance - radius
+
+        -- XPBD inequality constraint.
+        local denominator = inverse_mass + alpha
+
+        if denominator < eps then
+            return 0, 0, lambda_before
+        end
+
+        local delta_lambda =
+        -(constraint + alpha * lambda_before) / denominator
+
+        -- Unilateral constraint: lambda >= 0.
+        local lambda_new = max(lambda_before + delta_lambda, 0)
+
+        delta_lambda = lambda_new - lambda_before
+
+        -- Position correction.
+        local correction_x = inverse_mass * delta_lambda * contact_nx
+        local correction_y = inverse_mass * delta_lambda * contact_ny
+
+        local normal_length = magnitude(normal_x, normal_y)
+
+        if normal_length > eps then
+            local nx = normal_x / normal_length
+            local ny = normal_y / normal_length
+
+            -- Tangential direction (left/right).
+            local tx, ty = -ny, nx
+
+            -- Decompose correction.
+            local normal_amount = dot(correction_x, correction_y, nx, ny)
+            local tangent_amount = dot(correction_x, correction_y, tx, ty)
+
+            -- Absolutely prohibit movement against the normal.
+            normal_amount = max(0, normal_amount)
+
+            -- Reconstruct correction.
+            correction_x = tangent_amount * tx + normal_amount * nx
+            correction_y = tangent_amount * ty + normal_amount * ny
+        end
+
+        -- Limit correction to radius.
+        local correction_length = magnitude(correction_x, correction_y)
+
+        if correction_length > radius then
+            local scale = radius / correction_length
+            correction_x = correction_x * scale
+            correction_y = correction_y * scale
+        end
+
+        return correction_x, correction_y, lambda_new
     end
 
     local _enforce_line_segment_collision = function(
@@ -1273,7 +1620,9 @@ do -- update
                                     ax, ay, bx, by,
                                     nx, ny,
                                     collision_alpha,
-                                    lambda
+                                    lambda,
+                                    data[i + _previous_x_offset],
+                                    data[i + _previous_y_offset]
                                 )
 
                                 data[i + _x_offset] = x + correction_x
