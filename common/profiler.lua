@@ -3,9 +3,10 @@ rt.settings.profiler = {
     reference_duration = 1 / 60,
     out_folder = "profile",
     whitelist = {
-        "HairBody:update",
+        --"HairBody:update",
         --"PlayerBody:(.*)",
-        "SoftBody:update"
+        --"SoftBody:update",
+        "DelaunayTriangulation:(.*)"
     },
     blacklist = {
         "LinkedList(.*)"

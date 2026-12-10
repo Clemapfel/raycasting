@@ -31,7 +31,7 @@ const { post } = Astro.props;
     }
 </style>
 
-<ContentLayout title={post.data.title} shader="none">
+<ContentLayout title={post.data.title} shader="guts">
     <NoisyFrame>
         <div class="frame-content-wrapper">
             <MarkdownRenderer collection="posts" id={post.id} />

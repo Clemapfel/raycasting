@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1516,
+  nextobjectid = 1521,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -349,27 +349,6 @@ return {
             { x = 448, y = 0 }
           },
           properties = {}
-        },
-        {
-          id = 1515,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 5024,
-          y = 1088,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = 128 },
-            { x = 32, y = 128 },
-            { x = 96, y = 16 },
-            { x = 64, y = -32 }
-          },
-          properties = {}
         }
       }
     },
@@ -456,8 +435,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 4762.83,
-          y = 1098.07,
+          x = 4768,
+          y = 1056,
           width = 0,
           height = 0,
           rotation = 0,
@@ -595,6 +574,9 @@ return {
             { x = 336, y = 96 },
             { x = 32, y = 96 },
             { x = 32, y = 192 },
+            { x = 64, y = 192 },
+            { x = 80, y = 160 },
+            { x = 96, y = 192 },
             { x = 144, y = 192 },
             { x = 128, y = 208 },
             { x = 16, y = 208 },
@@ -1268,6 +1250,56 @@ return {
           rotation = 0,
           opacity = 1,
           visible = true,
+          properties = {}
+        },
+        {
+          id = 1518,
+          name = "",
+          type = "OneWayPlatform",
+          shape = "point",
+          x = 4960,
+          y = 1136,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["other"] = { id = 1519 }
+          }
+        },
+        {
+          id = 1519,
+          name = "",
+          type = "OneWayPlatformNode",
+          shape = "point",
+          x = 5104,
+          y = 1136,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1520,
+          name = "",
+          type = "Hitbox",
+          shape = "polygon",
+          x = 4992,
+          y = 1072,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = -48, y = 0 },
+            { x = -48, y = 176 },
+            { x = 144, y = 176 },
+            { x = 144, y = 0 }
+          },
           properties = {}
         }
       }

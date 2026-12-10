@@ -10,6 +10,8 @@ import Image from "../../../components/figure.astro";
 import Video from "../../../components/video.astro";
 
 import video_collectable_goal from "../../videos/collectible_goal.webm"; // swarm of coins to level completion break
+import video_flow_meter from "../../videos/flow_meter.webm"; // lerp flow metter from 0 to 1 to 0
+import video_title_screen from "../../videos/title_screen.webm"; // animated logo name
 import video_ghost_chase from "../../videos/ghost_chase.webm"; // chasing ghost, beating it by skipping a platform
 import video_level_select from "../../videos/level_select.webm"; // level select with collectible swarm
 import video_shadow_cast from "../../videos/shadow_cast.webm"; // fireflies in front of wall follow player navigating through area with lots of shadows
@@ -19,25 +21,34 @@ import video_nebula from "../../videos/nebula.webm"; // fall through nebula
 import video_platform_skip from "../../videos/autoscroller_platform_skip.webm";
 import video_double_jump_chain from "../../videos/double_jump_chain.webm"; // combining bubble field, double jump tether, air dash node
 import video_deceleration_surface from "../../videos/deceleration_surface.webm"; // bounce pad through bubble field with kill plane into to caught in deceleration surface, trying to escape
+
 import image_no_spikes from "../../images/no_spikes.png"; // no spike spam
 import image_goal_break from "../../images/goal_break.png"; // procedural show off
 
 # Overview
 
-Flow through hand-crafted levels like a well-simulated fluid in <Name />, an upcoming precision physics platformer. Achieve incredible speed and perfect grades interacting with systems made for one purpose: flow.
+<Video video={video_title_screen} />
+
+Flow through hand-crafted levels like a well-simulated fluid in <Name />, an upcoming precision physics platformer. Achieve incredible speed and perfect grades with systems made for one purpose: flow.
+
+<Link text="TODO: link to steam / itch" />
 
 ## Flow
 
-What is flow? Flow is the feeling of flawlessly weaving through trees on a mountain bike, going far above the speed limit at 3am on a highway, realizing your brush is moving on its own while painting, forgetting there is anything except your screen when writing, having the awareness of the audience fade away while playing on stage. <Name /> was designed to induce such a **flow state**.
+What is flow? Flow is the feeling of flawlessly weaving through trees on a mountain bike, going far above the speed limit at 3 a.m. on a highway, realizing your brush is moving on its own while painting, forgetting there is anything except your screen when writing, having your awareness of the audience fade away while playing your instrument on stage. <Name /> was designed to induce such a **flow state**.
 
-An algorithm that compares your run against the current best run is used to **measure flow**, how error-free your movement is, and how fast you completed a level. These along with the number of collectibles determines the grades at the end of a level.
+An algorithm that compares your run against the current best run is used to **measure flow**: how error-free your movement is and how fast you completed a level. The world dynamically reacts to your current amount of flow, making maintaining maximum flow for the entire level through mastery of the movement mechanics extremely rewarding.
 
-Movement is fluid, with a realistic sense of momentum and speed. Gameplay objects never slow you down and obstacles move predictably and stay instantly recognizable. This reduces the need for memorization. You can treat the stage as a continuous stream of information instead of a set of instructions you'd have to recite perfectly.
+<Video video={video_flow_meter}>
+    As your invisible flow meter increases, the player character starts emitting more light. Many elements, such as the paint trail, will change color faster, leaving a rainbow trail instead of a solid color. Almost every type of object reacts to flow in some small way.
+</Video>
 
-<Name /> breaks with platformer convention and intentionally avoids any game design pattern that could interrupt the fluidity of movement: no autoscrollers, no waiting for platforms to line up, no enemies that force you to stay still. You can always go exactly as fast as your skill level allows.
+Movement is fluid, with a realistic sense of momentum and speed. Gameplay objects never slow you down, and obstacles move predictably and remain instantly recognizable. This reduces the need for memorization. You can think of the stage as a continuous stream of information, instead of a set of instructions you'd have to recite perfectly.
 
-<Video vide={video_platform_skip}>
-    Instead of waiting for platforms, there is always a way to prevent any interruption using skilled movement.
+<Name /> breaks with platformer conventions and intentionally avoids any game design pattern that **could interrupt the fluidity of movement**: <Link text="no autoscrollers" href="posts/autoscrollers" />, no waiting for platforms to line up, no enemies that force you to wait. You can always go exactly as fast as your skill level allows.
+
+<Video video={video_platform_skip}>
+    Instead of waiting for platforms, skilled movement allows you to skip what would otherwise be a forced waiting period.
 </Video>
 
 ## Inspirations
@@ -46,9 +57,9 @@ While breaking from convention in many ways, <Name /> is still heavily inspired 
 
 ### Precision Platformers
 
-The modern [wave of "kaizo" Mario romhacks](https://www.smwcentral.net//?p=section&a=details&id=19541) creates a more accessible experience by discarding the crushing difficulty. It still maintains the two things central to all kaizo games: extremely tight, precise controls, and the use of *recombination*.
+The modern [wave of "kaizo" Mario romhacks](https://www.smwcentral.net//?p=section&a=details&id=19541) creates a more accessible experience by discarding the crushing difficulty. It still maintains the two things central to all kaizo games: extremely tight, precise controls and the use of *recombination*. <Name /> adopts both.
 
-Instead of having a shallow "level gimmick" introduced, expanded, and then [exhausted](<https://www.nintendo.com/en-gb/Games/Nintendo-3DS-games/New-Super-Mario-Bros-2-527668.html?srsltid=AY6E963yjsAr_FN1e_5CWLFeP1OHC-CKgY2B0Pi4mjaa9Npx0ix_TIH0>) within the same level, <Name /> focuses on remixing a relatively small set of mechanics that *interact*, allowing for free mixing and recombining for an entire game. This keeps the set of mechanics simple to understand while increasing mechanical complexity exponentially.
+Instead of having a shallow "level gimmick" that is introduced, expanded, and then [exhausted](<https://www.nintendo.com/en-gb/Games/Nintendo-3DS-games/New-Super-Mario-Bros-2-527668.html?srsltid=AY6E963yjsAr_FN1e_5CWLFeP1OHC-CKgY2B0Pi4mjaa9Npx0ix_TIH0>) within the same level, <Name /> focuses on remixing a relatively small set of mechanics that *interact*. Level design can then freely mix them, with each recombination creating fresh gameplay scenarios. This keeps the set of mechanics simple to understand while increasing mechanical complexity and design space exponentially.
 
 <Video video={video_double_jump_chain}>
     The *bubble mode field*, *air dash*, and *double jump tether* objects can be chained sequentially into a single smooth line of movement.
@@ -56,21 +67,21 @@ Instead of having a shallow "level gimmick" introduced, expanded, and then [exha
 
 ### Momentum-Based Platformers
 
-Games such as [N++](https://store.steampowered.com/app/230270/N_NPLUSPLUS/) and [OlliOlli World](https://store.steampowered.com/app/1190170/OlliOlli_World/) focus on achieving and maintaining *momentum*. If you fail a jump, the punishment will usually be losing flow. <Name /> tries to stick to this, rarely presenting an obstacle that would just instantly kill you.
+Games such as [N++](https://store.steampowered.com/app/230270/N_NPLUSPLUS/) and [OlliOlli World](https://store.steampowered.com/app/1190170/OlliOlli_World/) focus on achieving and maintaining *momentum*. If you fail a jump, the punishment will usually be losing momentum and therefore losing speed (and flow). <Name /> adopts this approach, rarely presenting an obstacle that would instantly kill you.
 
-<Figure image=image_no_spikes >
-    A jump in <Name /> is hard because it's hard to execute smoothly under time pressure, not because deviating slightly from the intended path instantly kills you.
+<Figure image={image_no_spikes}>
+    In <Name />, a jump is hard because it is hard to execute **smoothly under time pressure**, not because insta-kill objects increase the required precision arbitrarily.
 </Figure>
 
 ### Speedrun-First Experiences
 
-Inspired by [Dustforce DX](https://store.steampowered.com/app/65300/Dustforce_DX/) and similar games, the level grading system and step-perfect[^1] timer allow for finely measuring mastery over movement and comparing it across runs and other players. <Name /> caters to players who want to master and improve a game, instead of only completing all levels once.
+Inspired by [Dustforce DX](https://store.steampowered.com/app/65300/Dustforce_DX/) and similar games, the level grading system and step-perfect[^1] timer allow fine measurement of real-time attack (RTA) time, comparing them across runs and other players. <Name /> caters to players who want to master and improve at a game instead of simply finishing it once.
 
 <Video video={video_ghost_chase}>
-    A Mario Kart-style ghost shows you a recording of the movement from your current best run, making it easy to compare movement across attempts.
+    A Mario Kart-style ghost shows you a recording of the movement from your current best run. This makes it easy to compare performance across attempts.
 </Video>
 
-[^1] A *step* is the smallest amount of time the physics simulation can process. This is independent of the game's framerate and loading screens, making step-perfect timing the most accurate timing possible for RTA.
+[^1] A *step* is the smallest amount of time the physics simulation can process. This is independent of the game's frame rate and loading screens, making step-perfect timing the most accurate timing possible for RTA.
 
 ### Physics Platformers
 
@@ -79,18 +90,18 @@ Games including [Rain World](https://store.steampowered.com/app/312520/Rain_Worl
 # Technology
 
 <Video video={video_bubble_squish_bounce_pad}>
-    The player character is a fully simulated soft body object, allowing for realistic movement and deformation.
+    The player character is a fully simulated soft-body object, allowing for deformation.
 </Video>
 
-Your player character can stretch, squish, bounce, or spring realistically, dynamically changing shape like rubber. This and other [soft body objects](https://en.wikipedia.org/wiki/Soft-body_dynamics) are implemented using a particle-based physics system (using [XPBD](<https://dl.acm.org/doi/abs/10.1145/2994258.2994272>)). This realistically simulates things like momentum, weight, restoring forces, deformation, and viscoelastic oscillation.
+Your player character can stretch, squish, bounce, or spring in a realistic manner, dynamically changing shape like rubber. This and other [soft-body objects](https://en.wikipedia.org/wiki/Soft-body_dynamics) are implemented using a particle-based physics system (using [XPBD](<https://dl.acm.org/doi/abs/10.1145/2994258.2994272>)). This simulates things like momentum, weight, restoring forces, deformation, and viscoelastic oscillation (also known as "jiggle").
 
 <Video video={video_deceleration_surface}>
-    This material will reach out to catch you, allowing you to stick to walls and ceilings. Each tendril has its own AI, trying to attach to the player while not violating the physics of this rope-like particle system.
+    This material attaches to you, allowing you to stick to walls and ceilings. Each tendril has its own AI: its goal is to touch the player without violating the constraint of a rope-like particle system.
 </Video>
 
 ## Lighting
 
-The neon-lit atmosphere of <Name /> is made possible by the bespoke engine's capability to render hundreds of moving light sources, a number much higher than seen in traditional 2D games. The engine furthermore supports reflections and dynamically cast shadows.
+The overwhelmingly colorful, neon-lit atmosphere of <Name /> is made possible by the bespoke engine's ability to **render hundreds of moving light sources**, far more than in typical 2D engines. It furthermore supports **reflections** and **dynamic shadow casting**.
 
 <Video video={video_shadow_cast}>
     At maximum flow, the player gains a colorful trail, starts changing color, and emits enough light to cast shadows.
@@ -99,23 +110,23 @@ The neon-lit atmosphere of <Name /> is made possible by the bespoke engine's cap
 ## Procedural Art
 
 <Figure image={image_goal_break}>
-    The exact pattern for this shattered goal object is randomly generated and different every time.
+    The exact pattern for this shattered goal object is randomly generated and thus different every time.
 </Figure>
 
-Running through a level at high speed multiple times never feels samey in <Name />, because animations, textures, sound effects, and many more (purely graphical) elements are **procedurally generated**[^3]. This means a mathematical system is used to determine the state of an object. This abstract nature, and the fact that it is generated while the game runs, means there are an **infinite number of variations**, and **patterns will never repeat**. Example of such systems are [cellular automata](<https://en.wikipedia.org/wiki/Cellular_automaton>), [multifractals](<https://en.wikipedia.org/wiki/Multifractal_system>), [reaction-diffusion](<https://en.wikipedia.org/wiki/Reaction%E2%80%93diffusion_system>) implemented in-game using shaders.
+Running through a level at high speed multiple times never feels repetitive in <Name /> because animations, textures, sound effects, and many other (purely graphical) elements are **procedurally generated**[^3]. This means a mathematical system is used to determine the state of an object. The fact that it is generated while the game runs means there are an **infinite number of variations**, and **patterns will never repeat**. Examples of such systems include [cellular automata](<https://en.wikipedia.org/wiki/Cellular_automaton>), [multifractals](<https://en.wikipedia.org/wiki/Multifractal_system>), [reaction-diffusion](<https://en.wikipedia.org/wiki/Reaction%E2%80%93diffusion_system>) implemented in-game using shaders in real time.
 
 <Video video={video_nebula}>
     These particles, shapes, and clouds are fully procedural. This allows the player to fall infinitely without a pattern ever repeating.
 </Video>
 
-**Levels remain hand-crafted**, and every obstacle and decoration is lovingly placed by hand. To maintain strong control over the flow-focused game design, no gameplay-relevant objects are procedurally generated.
+**Levels remain hand-crafted**, and every obstacle and decoration is lovingly placed by hand. To stay true to the flow-focused game design, no gameplay-relevant objects are procedurally generated.
 
-[^3] No part of the game or engine was (or will be) generated by a third-party LLM or similar prompt-based AI. See the <Link text="AI Policy" href="faq#ai-policy" applyLocal /> for more information.
+[^3] No part of the game or engine was (or will be) generated by a third-party LLM or similar prompt-based AI. See the <Link text="AI Policy" href="faq#ai-policy" applyLocale /> for more information.
 
 ---
 
-A **demo** will release shortly, giving you the chance to test if the sense of flow is an empty promise, or if <Name /> fulfills its purpose as a rewarding, easy-to-learn (but hard to master) experience.
+A **demo** will be released shortly, giving you the chance to test whether the sense of flow is an empty promise or whether <Name /> fulfills its purpose as a rewarding, easy-to-learn (but hard to master) experience.
 
 # Socials
 
-If you want to follow the development of <Name />, consider following us on our <Link text="social media" href="contact" applyLocale>.
+If you want to follow the development of <Name />, consider following us on our <Link text="social media" href="contact" applyLocale />.

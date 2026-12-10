@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1516">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1521">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -67,9 +67,6 @@
   <object id="1447" type="CameraFit" x="3696" y="928">
    <polygon points="0,0 0,448 448,448 448,0"/>
   </object>
-  <object id="1515" type="Hitbox" x="5024" y="1088">
-   <polygon points="0,0 0,128 32,128 96,16 64,-32"/>
-  </object>
  </objectgroup>
  <objectgroup id="7" name="background">
   <object id="1397" type="AcceleratorSurface" x="4848" y="1152">
@@ -80,7 +77,7 @@
   </object>
  </objectgroup>
  <objectgroup id="2" name="base">
-  <object id="1314" name="Spawn" type="PlayerSpawn" x="4762.83" y="1098.07">
+  <object id="1314" name="Spawn" type="PlayerSpawn" x="4768" y="1056">
    <point/>
   </object>
   <object id="1370" type="AcceleratorSurface" x="4832" y="1104">
@@ -100,7 +97,7 @@
    <point/>
   </object>
   <object id="1390" type="SlipperyHitbox" x="4688" y="912">
-   <polygon points="336,80 336,96 32,96 32,192 144,192 128,208 16,208 16,192 16,80 320,80 320,-48 352,-48 336,-32 336,48 400,48 400,64 336,64"/>
+   <polygon points="336,80 336,96 32,96 32,192 64,192 80,160 96,192 144,192 128,208 16,208 16,192 16,80 320,80 320,-48 352,-48 336,-32 336,48 400,48 400,64 336,64"/>
   </object>
   <object id="1414" type="Portal" x="4720" y="1008">
    <properties>
@@ -237,6 +234,18 @@
   </object>
   <object id="1509" type="BoostFieldPathNode" x="3685.4" y="7.79705">
    <point/>
+  </object>
+  <object id="1518" type="OneWayPlatform" x="4960" y="1136">
+   <properties>
+    <property name="other" type="object" value="1519"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1519" type="OneWayPlatformNode" x="5104" y="1136">
+   <point/>
+  </object>
+  <object id="1520" type="Hitbox" x="4992" y="1072">
+   <polygon points="-48,0 -48,176 144,176 144,0"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">

@@ -73,7 +73,7 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     do
         local core_contour = rt.PolylineCircle(
             position_x, position_y,
-            20, --rt.settings.player.radius + rt.settings.player_body.core_radius_offset,
+            rt.settings.player.radius + rt.settings.player_body.core_radius_offset,
             rt.settings.player_body.core_n_particles
         )
 
