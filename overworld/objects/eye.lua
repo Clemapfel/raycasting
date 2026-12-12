@@ -1,5 +1,5 @@
 require "common.random"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
 
 rt.settings.overworld.eye = {
     detection_radius = 400,
@@ -208,13 +208,13 @@ function ow.Eye:update(delta)
 
     dx, dy = math.normalize(dx, dy)
     local offset = math.min(distance_to_player / settings.detection_radius, 1.0)
-    self._motion:set_target_position(
+    self._motion:set_target(
         dx * self._radius * offset,
         dy * self._radius * offset
     )
     self._motion:update(delta)
 
-    local offset_x, offset_y = self._motion:get_position()
+    local offset_x, offset_y = self._motion:get()
 
     -- clamp to avoid deformed iris moving past sclera
     local offset_magnitude = math.magnitude(offset_x, offset_y)

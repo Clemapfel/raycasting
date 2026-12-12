@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1544,
+  nextobjectid = 1547,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -353,7 +353,7 @@ return {
         {
           id = 1539,
           name = "",
-          type = "",
+          type = "Hitbox",
           shape = "polygon",
           x = 5024,
           y = -176,
@@ -367,7 +367,11 @@ return {
             { x = 240, y = 0 },
             { x = 256, y = 16 },
             { x = 256, y = 224 },
-            { x = 0, y = 224 }
+            { x = 752, y = 224 },
+            { x = 752, y = 0 },
+            { x = 816, y = 0 },
+            { x = 816, y = 400 },
+            { x = 0, y = 400 }
           },
           properties = {}
         },
@@ -416,8 +420,8 @@ return {
           name = "",
           type = "Hitbox",
           shape = "polygon",
-          x = 5728,
-          y = -176,
+          x = 5965.37,
+          y = -216.022,
           width = 0,
           height = 0,
           rotation = 0,
@@ -425,10 +429,41 @@ return {
           visible = true,
           polygon = {
             { x = 0, y = 0 },
-            { x = 0, y = -288 },
-            { x = 48, y = -288 },
+            { x = 0, y = -208 },
+            { x = 48, y = -208 },
+            { x = 48, y = -98.6343 },
             { x = 48, y = 0 }
           },
+          properties = {}
+        },
+        {
+          id = 1544,
+          name = "",
+          type = "AirDashNode",
+          shape = "ellipse",
+          x = 5667.95,
+          y = -332.597,
+          width = 108.045,
+          height = 108.597,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["direction"] = { id = 1545 }
+          }
+        },
+        {
+          id = 1545,
+          name = "",
+          type = "AirDashNodeDirection",
+          shape = "point",
+          x = 5824,
+          y = -336,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
           properties = {}
         }
       }

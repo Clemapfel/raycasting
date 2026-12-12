@@ -8,8 +8,8 @@ require "common.sound_effect"
 require "common.cache"
 require "common.envelope"
 require "common.envelope_asr"
-require "common.smoothed_motion_1d"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
+require "common.smoothed_motion"
 require "common.random"
 
 rt.settings.sound_manager = {
@@ -602,13 +602,13 @@ end
 function rt.SoundManager:pause()
     if self._state == _PAUSE_STATE_IDLE or self._state == _PAUSE_STATE_UNPAUSING then return end
     self._pause_state = _PAUSE_STATE_PAUSING
-    self._pause_volume_motion:set_target_value(0)
+    self._pause_volume_motion:set_target(0)
 end
 
 --- @brief
 function rt.SoundManager:unpause()
     self._pause_state = _PAUSE_STATE_UNPAUSING
-    self._pause_volume_motion:set_target_value(1)
+    self._pause_volume_motion:set_target(1)
 
     for entry in values(self._handler_id_to_entry) do
         if entry.source_is_playing == true then
@@ -625,7 +625,7 @@ end
 function rt.SoundManager:flush()
     for entry in values(self._handler_id_to_entry) do
         entry.is_flushing = true
-        entry.flush_volume_motion:set_target_value(0)
+        entry.flush_volume_motion:set_target(0)
     end
 end
 
@@ -641,7 +641,7 @@ function rt.SoundManager:set_position(handler_id, x, y)
     if entry == nil then return false end
 
     if _is_mono(entry.source) then
-        entry.position_motion:set_target_position(
+        entry.position_motion:set_target(
             self:_set_source_position(entry.source, x, y)
         )
         return true
@@ -658,7 +658,7 @@ function rt.SoundManager:set_volume(handler_id, volume)
     local entry = self:_get_entry(handler_id)
     if entry == nil then return false end
 
-    entry.volume_motion:set_target_value(math.clamp(volume, 0, 1))
+    entry.volume_motion:set_target(math.clamp(volume, 0, 1))
     return true
 end
 
@@ -739,7 +739,7 @@ function rt.SoundManager:stop(...)
         if handler_id ~= nil then
             local entry = self:_get_entry(handler_id)
             if entry ~= nil then
-                entry.volume_motion:set_target_value(0)
+                entry.volume_motion:set_target(0)
                 entry.envelope:release()
                 entry.is_stopping = true
                 success = true
@@ -951,15 +951,15 @@ function rt.SoundManager:update(delta)
 
             entry.flush_volume_motion:update(delta)
 
-            local master_amp = self._volume_motion:get_value()
-                * self._pause_volume_motion:get_value()
+            local master_amp = self._volume_motion:get()
+                * self._pause_volume_motion:get()
                 * entry.volume
-                * entry.volume_motion:get_value()
+                * entry.volume_motion:get()
                 * entry.envelope:get_value()
-                * entry.flush_volume_motion:get_value()
+                * entry.flush_volume_motion:get()
 
-            local px, py = entry.position_motion:get_position()
-            local pitch = entry.pitch_motion:get_value()
+            local px, py = entry.position_motion:get()
+            local pitch = entry.pitch_motion:get()
 
             local is_looping = entry.source:isLooping()
             if entry.swap_source then
@@ -1003,7 +1003,7 @@ function rt.SoundManager:update(delta)
                 end
             end
 
-            local should_free = entry.is_flushing and math.equals(entry.flush_volume_motion:get_value(), 0, _motion_eps)
+            local should_free = entry.is_flushing and math.equals(entry.flush_volume_motion:get(), 0, _motion_eps)
             if self._pause_state ~= _PAUSE_STATE_PAUSED then
                 should_free = should_free
                     or entry.is_stopping
@@ -1034,11 +1034,11 @@ function rt.SoundManager:update(delta)
     end
 
     if self._pause_state == _PAUSE_STATE_PAUSING
-        and math.equals(self._pause_volume_motion:get_value(), 0, _motion_eps)
+        and math.equals(self._pause_volume_motion:get(), 0, _motion_eps)
     then
         self._pause_state = _PAUSE_STATE_PAUSED
     elseif self._pause_state == _PAUSE_STATE_UNPAUSING
-        and math.equals(self._pause_volume_motion:get_value(), 1, _motion_eps)
+        and math.equals(self._pause_volume_motion:get(), 1, _motion_eps)
     then
         self._pause_state = _PAUSE_STATE_IDLE
     end

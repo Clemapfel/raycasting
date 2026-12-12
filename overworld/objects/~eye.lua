@@ -1,5 +1,5 @@
 require "common.random"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
 
 rt.settings.overworld.eye = {
     detection_radius = 200
@@ -103,10 +103,10 @@ function ow.Eye:update(delta)
     self._origin_x, self._origin_y = sx, sy
     self._angle = self._angle + delta
 
-    self._motion:set_target_position(px - sx, py - sy)
+    self._motion:set_target(px - sx, py - sy)
     self._motion:update(delta)
 
-    self:_set_offset(self._motion:get_position())
+    self:_set_offset(self._motion:get())
 
     self._color = { rt.lcha_to_rgba(0.8, 1, math.fract(player:get_hue() + self._hue_offset), 1)}
 end

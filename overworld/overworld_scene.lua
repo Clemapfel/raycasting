@@ -343,19 +343,19 @@ function ow.OverworldScene:instantiate(state)
             local current = self._camera_override_active
             if current == false and next == true then
                 self._camera_override_active = true
-                self._camera_override_position_motion:set_target_position(0, 0)
-                self._camera_override_scale_motion:set_target_value(1)
+                self._camera_override_position_motion:set_target(0, 0)
+                self._camera_override_scale_motion:set_target(1)
             elseif current == true and next == false then
                 self._camera_override_active = false
-                self._camera_override_position_motion:set_target_position(0, 0)
-                self._camera_override_scale_motion:set_target_value(1)
+                self._camera_override_position_motion:set_target(0, 0)
+                self._camera_override_scale_motion:set_target(1)
             end
         end
 
         local set_offset_from_dxy = function(dx, dy)
             if self._camera_override_active then
                 local max_offset = rt.settings.overworld_scene.position_override_max_offset
-                self._camera_override_position_motion:set_target_position(
+                self._camera_override_position_motion:set_target(
                     dx * max_offset,
                     dy * max_offset
                 )
@@ -364,7 +364,7 @@ function ow.OverworldScene:instantiate(state)
 
         local set_scale = function(scale)
             if self._camera_override_active then
-                self._camera_override_scale_motion:set_target_value(math.clamp(
+                self._camera_override_scale_motion:set_target(math.clamp(
                     scale,
                     settings.scale_override_min,
                     settings.scale_override_max
@@ -379,7 +379,7 @@ function ow.OverworldScene:instantiate(state)
         end)
 
         self._input:signal_connect("mouse_wheel_moved", function(_, _, dy)
-            set_scale(self._camera_override_scale_motion:get_target_value() + dy * settings.scale_override_mouse_scroll_speed)
+            set_scale(self._camera_override_scale_motion:get_target() + dy * settings.scale_override_mouse_scroll_speed)
         end)
 
         self._input:signal_connect("mouse_moved", function(_, x, y)
@@ -724,7 +724,7 @@ function ow.OverworldScene:draw()
         love.graphics.pop()
 
         local r, g, b, _ = rt.Palette.BLACK:unpack()
-        love.graphics.setColor(r, g, b, self._fade_to_black_motion:get_value())
+        love.graphics.setColor(r, g, b, self._fade_to_black_motion:get())
         love.graphics.rectangle("fill", self._bounds:unpack())
 
         self._camera:bind()
@@ -773,13 +773,13 @@ function ow.OverworldScene:draw()
 
     local draw_indicators = function()
         self._control_indicator_particle_effect:draw()
-        local opacity = self._control_indicator_opacity_motion:get_value()
+        local opacity = self._control_indicator_opacity_motion:get()
         if opacity > 0 and self._is_paused then
             local indicator = self._control_indicator_type_to_control_indicator[self._control_indicator_type]
             if indicator ~= nil then
                 indicator:set_opacity(opacity)
                 love.graphics.push()
-                love.graphics.translate(self._control_indicator_offset_motion:get_position())
+                love.graphics.translate(self._control_indicator_offset_motion:get())
                 indicator:draw()
                 love.graphics.pop()
             end
@@ -828,7 +828,7 @@ function ow.OverworldScene:draw()
         bloom:flush()
     end
 
-    local blur_value = self._blur_motion:get_value()
+    local blur_value = self._blur_motion:get()
     local use_blur = blur_value > 0.01 and self._screenshot_active ~= true
     if use_blur then
         self._blur:set_blur_strength(blur_value * rt.settings.overworld_scene.max_blur_strength)
@@ -853,7 +853,7 @@ function ow.OverworldScene:draw()
 
     if use_blur then
         self._blur:unbind()
-        local t = 1 - math.mix(0, rt.settings.overworld_scene.max_blur_darkening, self._blur_motion:get_value())
+        local t = 1 - math.mix(0, rt.settings.overworld_scene.max_blur_darkening, self._blur_motion:get())
         love.graphics.setColor(t, t, t, t)
         self._blur:draw()
     end
@@ -1096,12 +1096,12 @@ end
 
 --- @brief
 function ow.OverworldScene:set_fade_to_black(t)
-    self._fade_to_black_motion:set_value(t) -- sic, no interpolation
+    self._fade_to_black_motion:set(t) -- sic, no interpolation
 end
 
 --- @brief
 function ow.OverworldScene:set_blur(t)
-    self._blur_motion:set_value(t)
+    self._blur_motion:set(t)
 end
 
 --- @brief
@@ -1172,9 +1172,9 @@ function ow.OverworldScene:_update_camera(delta)
 
     local rx, ry = self._player:get_position()
     if self._camera_override_active then
-        local cx, cy = self._camera_override_position_motion:get_position()
+        local cx, cy = self._camera_override_position_motion:get()
         self._camera:request_position(self, rx + cx, ry + cy)
-        self._camera:request_scale(self, self._camera_override_scale_motion:get_value())
+        self._camera:request_scale(self, self._camera_override_scale_motion:get())
         self._camera:request_allow_override(self, true)
     else
         if self._camera:get_position_request_count() == 0 then

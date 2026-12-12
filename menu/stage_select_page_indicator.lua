@@ -1,5 +1,5 @@
 require "common.player_body"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.stage_grade"
 require "menu.stage_select_page_indicator_ring"
 require "common.game_state"
@@ -70,7 +70,7 @@ function mn.StageSelectPageIndicator:set_selected_page(i)
     end
 
     self._selected_page_i = i
-    self._motion:set_target_value(self._circles[i][2])
+    self._motion:set_target(self._circles[i][2])
 end
 
 --- @brief
@@ -99,7 +99,7 @@ end
 
 --- @brief
 function mn.StageSelectPageIndicator:skip()
-    self._motion:set_value(self._motion:get_target_value())
+    self._motion:set(self._motion:get_target())
     self:update(0)
 end
 

@@ -3,7 +3,7 @@ require "love.sound"
 require "love.data"
 
 require "include"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.filesystem"
 require "common.interpolation_functions"
 require "common.audio_time_unit"
@@ -155,7 +155,7 @@ function rt.MusicManager:stop(reset_to_loop_or_file)
     meta.typecheck(reset_to_loop_or_file, mt.Boolean)
     if self._a.source == nil and self._b.source == nil then return end
 
-    self._pause_motion:set_target_value(0)
+    self._pause_motion:set_target(0)
     self._on_silence = function(entry)
         -- reset entry
         if reset_to_loop_or_file == true then
@@ -175,7 +175,7 @@ function rt.MusicManager:pause()
     if self._a.source == nil and self._b.source == nil then return end
 
     if self:get_is_paused() then return end
-    self._pause_motion:set_target_value(0)
+    self._pause_motion:set_target(0)
 end
 
 --- @brief
@@ -183,12 +183,12 @@ function rt.MusicManager:unpause()
     if self._a.source == nil and self._b.source == nil then return end
 
     if not self:get_is_paused() then return end
-    self._pause_motion:set_target_value(1)
+    self._pause_motion:set_target(1)
 end
 
 --- @brief
 function rt.MusicManager:get_is_paused()
-    return self._pause_motion:get_target_value() == 0 or
+    return self._pause_motion:get_target() == 0 or
         (self._a.source == nil and self._b.source == nil )
 end
 
@@ -223,18 +223,18 @@ function rt.MusicManager:set_filter(t)
     meta.typecheck(t, mt.Number)
 
     t = math.clamp(t, 0, 1)
-    self._filter_motion:set_target_value(t)
+    self._filter_motion:set_target(t)
 end
 
 --- @brief
 function rt.MusicManager:remove_filter()
-    self._filter_motion:set_target_value(0)
+    self._filter_motion:set_target(0)
 end
 
 --- @brief
 function rt.MusicManager:set_volume(volume)
     meta.typecheck(volume, mt.Number)
-    self._volume_motion:set_target_value(volume)
+    self._volume_motion:set_target(volume)
 end
 
 --- @brief
@@ -242,7 +242,7 @@ function rt.MusicManager:set_pitch(pitch)
     meta.typecheck(pitch, mt.Number)
 
     pitch = math.max(pitch, 0)
-    self._pitch_motion:set_target_value(pitch)
+    self._pitch_motion:set_target(pitch)
 end
 
 --- @brief
@@ -257,8 +257,8 @@ function rt.MusicManager:reset()
         { self._volume_motion, volume}
     ) do
         local motion, value = table.unpack(motion_value)
-        motion:set_value(value)
-        motion:set_target_value(value)
+        motion:set(value)
+        motion:set_target(value)
     end
 
     -- TODO
@@ -311,10 +311,10 @@ end
 --- @brief
 function rt.MusicManager:_apply_state(entry)
     if entry.source == nil then return end
-    entry.source:setVolume(entry.gain * self._volume_motion:get_value() * self._pause_motion:get_value())
-    entry.source:setPitch(self._pitch_motion:get_value())
+    entry.source:setVolume(entry.gain * self._volume_motion:get() * self._pause_motion:get())
+    entry.source:setPitch(self._pitch_motion:get())
 
-    local filter_t = self._filter_motion:get_value()
+    local filter_t = self._filter_motion:get()
     entry.source:setFilter({
         type = "bandpass",
         highgain = filter_t,
@@ -412,10 +412,10 @@ function rt.MusicManager:update(delta)
             end
         end
 
-        self._fader_motion:set_target_value(fader_next)
+        self._fader_motion:set_target(fader_next)
 
         if skip_fade then
-            self._fader_motion:set_value(self._fader_motion:get_target_value())
+            self._fader_motion:set(self._fader_motion:get_target())
         end
 
         self._which = not self._which

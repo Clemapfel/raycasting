@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.matrix"
 
 rt.settings.overworld.player_recorder_body = {
@@ -611,8 +611,8 @@ function ow.PlayerRecorderBody:relax()
         self._down_pressed_motion,
         self._left_pressed_motion
     ) do
-        motion:set_value(_NOT_PRESSED)
-        motion:set_target_value(_NOT_PRESSED)
+        motion:set(_NOT_PRESSED)
+        motion:set_target(_NOT_PRESSED)
     end
 
     for i, node in ipairs(self._nodes) do

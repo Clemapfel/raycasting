@@ -212,15 +212,15 @@ function ow.Coin:update(delta)
         end
 
         local offset = self._impulse:get_beat() * rt.settings.overworld.coin.beat_max_offset
-        self._follow_motion:set_target_position(target_x, target_y + offset)
+        self._follow_motion:set_target(target_x, target_y + offset)
 
         self._follow_motion:update(delta)
         local before_x, before_y = self._follow_x, self._follow_y
-        self._follow_x, self._follow_y = self._follow_motion:get_position()
+        self._follow_x, self._follow_y = self._follow_motion:get()
         self._light_source_proxy:set_position(self._follow_x, self._follow_y)
     elseif self._is_returning then
         self._respawn_return_motion:update(delta)
-        local px, py = self._respawn_return_motion:get_position()
+        local px, py = self._respawn_return_motion:get()
         local x, y = self._body:get_position()
         if math.distance(px, py, self._x, self._y) < 5 then
             self._is_returning = false
@@ -283,7 +283,7 @@ function ow.Coin:draw()
         draw(self._follow_x, self._follow_y)
     else
         if self._is_returning then
-            draw(self._respawn_return_motion:get_position())
+            draw(self._respawn_return_motion:get())
         else
             local offset_x, offset_y = self._body:get_position()
             if self._use_noise then
@@ -313,7 +313,7 @@ function ow.Coin:draw_bloom()
         love.graphics.setColor(1, 1, 1, self._opacity)
 
         if self._is_returning then
-            atlas:draw_bloom(self._hue, self._respawn_return_motion:get_position())
+            atlas:draw_bloom(self._hue, self._respawn_return_motion:get())
         else
             local offset_x, offset_y = self._body:get_position()
             atlas:draw_bloom(self._hue, offset_x + self._noise_x, offset_y + self._noise_y)
@@ -359,7 +359,7 @@ function ow.Coin:collect_point_lights(callback)
         x, y = self._follow_x, self._follow_y
     else
         if self._is_returning then
-            x, y = self._respawn_return_motion:get_position()
+            x, y = self._respawn_return_motion:get()
         else
             local offset_x, offset_y = self._body:get_position()
             if self._use_noise then

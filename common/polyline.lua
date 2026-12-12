@@ -146,7 +146,7 @@ function rt.Polyline:set_vertices(first, ...)
 end
 
 --- @brief
-function rt.Polyline:is_closed()
+function rt.Polyline:get_is_closed()
     local data = self.vertices
     local n = #data
     if n < 4 then return false end
@@ -171,7 +171,7 @@ end
 --- @brief
 function rt.Polyline:get_n_vertices()
     local n = #self.vertices / 2
-    if self:is_closed() then
+    if self:get_is_closed() then
         n = n - 1
     end
     return n
@@ -202,6 +202,14 @@ function rt.Polyline:get_edge(index)
     local data = self.vertices
 
     return data[ai + 0], data[ai + 1], data[bi + 0], data[bi + 1]
+end
+
+function rt.Polyline:get_n_edges()
+    local n = self:get_n_vertices()
+    if self:get_is_closed() then
+        return n
+    end
+    return math.max(0, n - 1)
 end
 
 --- @brief

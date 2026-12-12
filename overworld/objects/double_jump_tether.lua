@@ -60,7 +60,7 @@ function ow.DoubleJumpTether:instantiate(object, stage, scene)
     self._body:signal_connect("collision_start", function(_)
         local player = self._scene:get_player()
         if not player:get_is_double_jump_source(self)
-            and self._particle_opacity_motion:get_value() > 0.8 -- cooldown tied to animation
+            and self._particle_opacity_motion:get() > 0.8 -- cooldown tied to animation
             and self._cooldown_elapsed > rt.settings.overworld.double_jump_tether.cooldown
             and not self._is_blocked
         then
@@ -111,7 +111,7 @@ function ow.DoubleJumpTether:update(delta)
         self._cooldown_elapsed = self._cooldown_elapsed + delta
         if self._cooldown_elapsed > rt.settings.overworld.double_jump_tether.cooldown then
             self._particle:set_is_exploded(false)
-            self._particle_opacity_motion:set_target_value(1)
+            self._particle_opacity_motion:set_target(1)
             self._on_cooldown = false
             self._cooldown_elapsed = math.huge
         end
@@ -123,14 +123,14 @@ function ow.DoubleJumpTether:update(delta)
 
     -- show / hide particle when consumed
     if self._was_consumed == false and is_consumed == true then
-        self._line_opacity_motion:set_target_value(1)
-        self._particle_opacity_motion:set_target_value(0)
+        self._line_opacity_motion:set_target(1)
+        self._particle_opacity_motion:set_target(0)
         self._particle:set_is_exploded(true)
         local x, y = self._body:get_position()
         self._tether:tether(x, y, self._scene:get_player():get_position())
     elseif self._was_consumed == true and is_consumed == false then
         self._cooldown_elapsed = 0
-        self._line_opacity_motion:set_target_value(0)
+        self._line_opacity_motion:set_target(0)
         self._on_cooldown = true
     end
     self._was_consumed = is_consumed
@@ -140,7 +140,7 @@ function ow.DoubleJumpTether:update(delta)
 
     -- update particle if on screen and visible
     if is_visible then
-        if self._particle_opacity_motion:get_value() > eps then
+        if self._particle_opacity_motion:get() > eps then
             self._particle:update(delta)
         end
 
@@ -149,7 +149,7 @@ function ow.DoubleJumpTether:update(delta)
     end
 
     -- update line if visible
-    if self._line_opacity_motion:get_value() > eps then
+    if self._line_opacity_motion:get() > eps then
         local x, y = self._body:get_position()
         self._tether:tether( -- update player position
             x, y,
@@ -171,7 +171,7 @@ function ow.DoubleJumpTether:draw()
     self._particles:draw()
 
     if self._stage:get_is_body_visible(self._body) then
-        local shape_a = self._particle_opacity_motion:get_value()
+        local shape_a = self._particle_opacity_motion:get()
         local r, g, b = self._color:unpack()
 
         -- always draw core, fade out line
@@ -186,7 +186,7 @@ function ow.DoubleJumpTether:draw()
 
     if self._tether:get_is_tethered() then
         -- tether on top
-        local line_a = self._line_opacity_motion:get_value()
+        local line_a = self._line_opacity_motion:get()
         if line_a > eps then
             local r, g, b = self._color:unpack()
             love.graphics.setColor(r, g, b, 1)
@@ -206,14 +206,14 @@ function ow.DoubleJumpTether:draw_bloom()
     local x, y = self._body:get_position()
 
     local r, g, b = self._color:unpack()
-    local shape_a = self._particle_opacity_motion:get_value()
+    local shape_a = self._particle_opacity_motion:get()
     if shape_a > eps then
         love.graphics.setColor(r, g, b, shape_a)
         self._particle:draw(x, y, false, true) -- line only
     end
 
     if self._tether:get_is_tethered() then
-        local line_a = self._line_opacity_motion:get_value()
+        local line_a = self._line_opacity_motion:get()
         if line_a > eps then
             love.graphics.setColor(r, g, b, 1)
             self._tether:draw_bloom()

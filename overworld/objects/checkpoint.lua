@@ -267,7 +267,7 @@ function ow.Checkpoint:instantiate(object, stage, scene, type)
 
                     self._pass_time = self._scene:get_timer()
                     self._time_label:set_text(string.format_time(self._pass_time))
-                    self._time_label_motion:set_value(math.mix(self._bottom_y, self._top_y, 0.5))
+                    self._time_label_motion:set(math.mix(self._bottom_y, self._top_y, 0.5))
                     self._passed = true
                 end
             end)
@@ -516,7 +516,7 @@ function ow.Checkpoint:update(delta)
 
             if self._passed == false then
                 self._time_label:set_text(string.format_time(self._scene:get_timer()))
-                self._time_label_motion:set_target_value(math.clamp(
+                self._time_label_motion:set_target(math.clamp(
                     select(2, player:get_position()),
                     self._top_y,
                     self._bottom_y
@@ -526,7 +526,7 @@ function ow.Checkpoint:update(delta)
                 local camera_bounds = self._scene:get_camera():get_world_bounds()
                 local label_bounds = rt.AABB(
                     self._bottom_x,
-                    self._time_label_motion:get_value(),
+                    self._time_label_motion:get(),
                     self._time_label:measure()
                 )
 
@@ -661,7 +661,7 @@ function ow.Checkpoint:draw(priority)
             and self._time_label_visible
         then
             local w, h = self._time_label:measure()
-            local y = math.clamp(self._time_label_motion:get_value(), self._top_y + 0.5 * h, self._bottom_y - 0.5 * h)
+            local y = math.clamp(self._time_label_motion:get(), self._top_y + 0.5 * h, self._bottom_y - 0.5 * h)
             self._time_label:draw(
                  self._bottom_x + 0.5 * rt.settings.overworld.checkpoint_rope.radius,
                  y - 0.5 * h

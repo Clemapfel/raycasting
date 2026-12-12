@@ -1,5 +1,5 @@
 require "common.interpolation_functions"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 
 rt.settings.player_trail = {
     glow_radius_factor = 4,
@@ -135,7 +135,7 @@ function rt.PlayerTrail:update(delta)
         local value = math.clamp(player:get_flow(), 0, 1)
 
         self._glow_intensity = value
-        self._glow_intensity_motion:set_target_value(value)
+        self._glow_intensity_motion:set_target(value)
 
         self._trail_intensity = value
 
@@ -148,7 +148,7 @@ function rt.PlayerTrail:update(delta)
         end
 
         self._boom_intensity = boom_value
-        self._boom_intensity_motion:set_target_value(boom_value)
+        self._boom_intensity_motion:set_target(boom_value)
     end
 
     self._glow_intensity_motion:update(delta)
@@ -261,7 +261,7 @@ function rt.PlayerTrail:draw_above()
     local px, py = self._player:get_position()
     local r, g, b, opacity = self._player:get_color():unpack()
 
-    local glow_alpha = self._glow_intensity_motion:get_value() * rt.settings.player_trail.glow_intensity
+    local glow_alpha = self._glow_intensity_motion:get() * rt.settings.player_trail.glow_intensity
     if glow_alpha > math.eps then
         local w, h = self._glow_texture:get_size()
         local a = glow_alpha * opacity
@@ -269,7 +269,7 @@ function rt.PlayerTrail:draw_above()
         love.graphics.draw(self._glow_texture:get_native(), px - 0.5 * w, py - 0.5 * h)
     end
 
-    local boom_alpha = self._boom_intensity_motion:get_value() * rt.settings.player_trail.boom_intensity
+    local boom_alpha = self._boom_intensity_motion:get() * rt.settings.player_trail.boom_intensity
     if boom_alpha > math.eps then
         local a = boom_alpha * opacity
         love.graphics.setColor(a * r, a * g, a * b, a)

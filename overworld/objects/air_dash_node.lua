@@ -395,13 +395,13 @@ function ow.AirDashNode:set_is_current(now)
 
     if now == true then
         -- skip animation
-        self._is_current_motion:set_value(1)
+        self._is_current_motion:set(1)
     end
 end
 
 --- @brief
 function ow.AirDashNode:set_is_outline_visible(b)
-    self._is_current_motion:set_target_value(ternary(b, 1, 0))
+    self._is_current_motion:set_target(ternary(b, 1, 0))
 end
 
 --- @brief
@@ -509,7 +509,7 @@ function ow.AirDashNode:draw(priority)
 
     local r, g, b = self._color:unpack()
 
-    local alpha = self._is_current_motion:get_value()
+    local alpha = self._is_current_motion:get()
 
     local line_width = rt.settings.overworld.air_dash_node.solid_outline_line_width
     love.graphics.setLineJoin("bevel")
@@ -561,7 +561,7 @@ function ow.AirDashNode:draw(priority)
         local bx, by = x + dx * self._radius, y + dy * self._radius
 
         if self:check_player_overlap() then
-            line_width = line_width + 2 * self._is_current_motion:get_value()
+            line_width = line_width + 2 * self._is_current_motion:get()
         end
 
         love.graphics.setLineStyle("smooth")
@@ -632,7 +632,7 @@ function ow.AirDashNode:collect_point_lights(callback)
     local r, g, b, a = self._color:unpack()
     local radius = self._radius
     callback(x, y, radius, r, g, b, a)
-    callback(x, y, self._particle:get_radius(), r, g, b, 1 + (1 - self._is_current_motion:get_value()))
+    callback(x, y, self._particle:get_radius(), r, g, b, 1 + (1 - self._is_current_motion:get()))
 
     --self._particles:collect_point_lights(callback)
 end
@@ -854,8 +854,8 @@ function ow.AirDashNode:reset()
     self._is_on_cooldown = false
     self._queue_emit = false
 
-    self._is_current_motion:set_value(0)
-    self._is_current_motion:set_target_value(0)
+    self._is_current_motion:set(0)
+    self._is_current_motion:set_target(0)
 
     self._particle:set_is_exploded(false)
     self._particles:clear()

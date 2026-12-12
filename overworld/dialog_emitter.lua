@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "overworld.dialog_box"
 
 --- @class ow.DialogEmitter
@@ -71,7 +71,7 @@ function ow.DialogEmitter:instantiate(scene, id, target)
     end)
 
     self._dialog_box:signal_connect("done", function()
-        self._dialog_box_motion:set_target_value(_HIDDEN)
+        self._dialog_box_motion:set_target(_HIDDEN)
     end)
 
     self._dialog_box:realize()
@@ -83,7 +83,7 @@ end
 
 --- @brief
 function ow.DialogEmitter:_get_motion_is_done()
-    return math.abs(self._dialog_box_motion:get_value() - self._dialog_box_motion:get_target_value()) < 1
+    return math.abs(self._dialog_box_motion:get() - self._dialog_box_motion:get_target()) < 1
 end
 
 --- @brief
@@ -91,7 +91,7 @@ function ow.DialogEmitter:present()
     if self._is_active == true then return end
 
     self._is_active = true
-    self._dialog_box_motion:set_target_value(_REVEALED)
+    self._dialog_box_motion:set_target(_REVEALED)
     self._scene:get_player():request_is_movement_disabled(self, true)
 
     self._dialog_box:reset()
@@ -101,7 +101,7 @@ end
 --- @brief
 function ow.DialogEmitter:close()
     self._is_active = false
-    self._dialog_box_motion:set_target_value(_HIDDEN)
+    self._dialog_box_motion:set_target(_HIDDEN)
     self._scene:get_player():request_is_movement_disabled(self, false)
 end
 
@@ -141,7 +141,7 @@ function ow.DialogEmitter:draw(priority)
 
     love.graphics.push()
     love.graphics.origin()
-    love.graphics.translate(0, self._dialog_box_motion:get_value() * self._dialog_box_motion_max_offset)
+    love.graphics.translate(0, self._dialog_box_motion:get() * self._dialog_box_motion_max_offset)
 
     if priority == nil then
         self._dialog_box:draw()
@@ -156,8 +156,8 @@ end
 --- @brief
 function ow.DialogEmitter:get_is_active()
     return self._is_active or not math.equals(
-        self._dialog_box_motion:get_value(),
-        self._dialog_box_motion:get_target_value(),
+        self._dialog_box_motion:get(),
+        self._dialog_box_motion:get_target(),
         0.01
     )
 end

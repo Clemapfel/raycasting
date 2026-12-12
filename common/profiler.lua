@@ -1,3 +1,6 @@
+require "common.linked_list"
+require "common.filesystem"
+
 rt.settings.profiler = {
     n_measurements = 10000, -- how many to keep
     reference_duration = 1 / 60,
@@ -5,9 +8,9 @@ rt.settings.profiler = {
     whitelist = {
         --"HairBody:update",
         --"PlayerBody:(.*)",
-        "SoftBody:(.*)",
-        "VisibilityQuery:(.*)",
-        "DelaunayTriangulation:(.*)"
+        --"SoftBody:(.*)",
+        --"VisibilityQuery:(.*)",
+        --"DelaunayTriangulation:(.*)"
     },
     blacklist = {
         "LinkedList(.*)"
@@ -30,7 +33,6 @@ local _frame_i = 1
 function rt.Profiler:start_region(region)
     meta.typecheck(region, mt.String)
     if self._is_recording == false then return end
-
 
     table.insert(self._stack, {
         start = love.timer.getTime(),

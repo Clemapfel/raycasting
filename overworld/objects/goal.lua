@@ -265,8 +265,8 @@ function ow.Goal:instantiate(object, stage, scene)
         self._indicator = rt.Mesh(mesh_data)
 
         self._indicator_x, self._indicator_y = self._path:at(0)
-        self._indicator_motion:set_value(0)
-        self._indicator_motion:set_target_value(0)
+        self._indicator_motion:set(0)
+        self._indicator_motion:set_target(0)
         self._indicator_motion:set_is_periodic(true, 0, 1)
 
         self._time_label = rt.Glyph(_format_time(self._scene:get_timer()))
@@ -322,7 +322,7 @@ function ow.Goal:update(delta)
     local label_width, label_height = self._time_label:measure()
 
     if not self._is_shattered then
-        self._indicator_x, self._indicator_y = self._path:at(self._indicator_motion:get_value())
+        self._indicator_x, self._indicator_y = self._path:at(self._indicator_motion:get())
     else
         self._indicator_x, self._indicator_y = self._final_player_position_x, self._final_player_position_y
     end
@@ -337,7 +337,7 @@ function ow.Goal:update(delta)
     px = px - offset_x
     py = py - offset_y
     local closest_x, closest_y, t = self._path:get_closest_point(px, py)
-    self._indicator_motion:set_target_value(t)
+    self._indicator_motion:set_target(t)
 end
 
 local _base_priority = 0

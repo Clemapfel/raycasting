@@ -6,8 +6,8 @@ require "include"
 require "common.filesystem"
 require "common.sound_effect"
 require "common.envelope"
-require "common.smoothed_motion_1d"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
+require "common.smoothed_motion"
 require "common.interpolation_functions"
 
 rt.settings.sound_manager = {
@@ -422,7 +422,7 @@ function rt.SoundManager:set_global_volume(value)
                 local motion_value = 1
                 do
                     local motion = entry.handler_id_to_volume_motion[handler_id]
-                    if motion ~= nil then motion_value = motion:get_value() end
+                    if motion ~= nil then motion_value = motion:get() end
                 end
 
                 source:setVolume(motion_value * entry.equalizer_volume * self._volume * entry.envelope:get_value())
@@ -474,7 +474,7 @@ function rt.SoundManager:set_volume(handler_id, volume, use_smoothing)
         end
 
         volume = math.clamp(volume, 0, 1)
-        motion:set_target_value(volume)
+        motion:set_target(volume)
         if use_smoothing == false then
             motion:set_current_value(volume)
         end
@@ -507,7 +507,7 @@ function rt.SoundManager:set_pitch(handler_id, pitch, use_smoothing)
         entry.handler_id_to_pitch_motion[handler_id] = motion
     end
 
-    motion:set_target_value(pitch)
+    motion:set_target(pitch)
     if use_smoothing == false then
         motion:set_current_value(pitch)
     end
@@ -612,7 +612,7 @@ function rt.SoundManager:set_position(handler_id, position_x, position_y, use_sm
         entry.handler_id_to_position_motion[handler_id] = motion
     end
 
-    motion:set_target_position(position_x, position_y)
+    motion:set_target(position_x, position_y)
     if use_smoothing == false then
         motion:set_position(position_x, position_y)
     end
@@ -766,7 +766,7 @@ function rt.SoundManager:update(delta)
                 for handler_id, motion in pairs(entry.handler_id_to_position_motion) do
                     local source = entry.handler_id_to_active_sources[handler_id]
                     if source ~= nil then
-                        self:_set_source_position(source, motion:get_position())
+                        self:_set_source_position(source, motion:get())
                     end
                 end
             end
@@ -785,7 +785,7 @@ function rt.SoundManager:update(delta)
                     if motion == nil then
                         source:setVolume(t * entry.equalizer_volume * self._volume)
                     else
-                        source:setVolume(t * motion:get_value() * entry.equalizer_volume * self._volume)
+                        source:setVolume(t * motion:get() * entry.equalizer_volume * self._volume)
                     end
                 end
 

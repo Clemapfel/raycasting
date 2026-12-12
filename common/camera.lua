@@ -1,5 +1,5 @@
 require "common.random"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
 require "common.transform"
 require "common.request_handler"
 require "common.path"
@@ -227,7 +227,7 @@ end
 --- @brief
 function rt.Camera:get_offset()
     local w, h = rt.SceneManager:get_size()
-    local x, y = self._position_motion:get_target_position()
+    local x, y = self._position_motion:get_target()
     local x_offset = -_floor(x + 0.5 * w)
     local y_offset = -_floor(y + 0.5 * h)
     return x_offset, y_offset
@@ -252,7 +252,7 @@ end
 --- @brief
 function rt.Camera:get_position()
     if self._resolve_needed then self:_resolve() end
-    return self._position_motion:get_target_position()
+    return self._position_motion:get_target()
 end
 
 --- @brief
@@ -264,7 +264,7 @@ end
 --- @brief
 function rt.Camera:get_rotation()
     if self._resolve_needed then self:_resolve() end
-    return self._angle_motion:get_value()
+    return self._angle_motion:get()
 end
 
 --- @brief
@@ -371,13 +371,13 @@ function rt.Camera:_resolve()
     local use_pixel_scale = self._use_pixel_scale_requests:reduce(rt.RequestReduceMode.AT_LEAST_ONE_TRUE)
     self._position_target_x = target_x
     self._position_target_y = target_y
-    self._position_speed_motion:set_target_value(position_speed)
+    self._position_speed_motion:set_target(position_speed)
 
-    self._scale_motion:set_target_value(scale * (use_pixel_scale and rt.SceneManager:get_pixel_scale() or 1))
-    self._scale_speed_motion:set_target_value(scale_speed)
+    self._scale_motion:set_target(scale * (use_pixel_scale and rt.SceneManager:get_pixel_scale() or 1))
+    self._scale_speed_motion:set_target(scale_speed)
 
-    self._angle_motion:set_target_value(angle)
-    self._angle_speed_motion:set_target_value(angle_speed)
+    self._angle_motion:set_target(angle)
+    self._angle_speed_motion:set_target(angle_speed)
 
     self._resolve_needed = false
 end
@@ -615,7 +615,7 @@ function rt.Camera:update(delta)
         to_update:update(delta)
     end
 
-    local angle = self._angle_motion:get_value()
+    local angle = self._angle_motion:get()
     local c, s = math.abs(math.cos(angle)), math.abs(math.sin(angle))
 
     -- Start with the requested destination. Bounds are applied to this target,
@@ -633,16 +633,16 @@ function rt.Camera:update(delta)
         target_x = math.mix(target_fit.x, target_fit.x + target_fit.width, 0.5)
         target_y = math.mix(target_fit.y, target_fit.y + target_fit.height, 0.5)
 
-        self._scale_motion:set_target_value(target_scale)
+        self._scale_motion:set_target(target_scale)
     end
 
     self._scale_motion:update(delta)
 
-    self._position_motion:set_speed(self._position_speed_motion:get_value())
-    self._angle_motion:set_speed(self._angle_speed_motion:get_value())
-    self._scale_motion:set_speed(self._scale_speed_motion:get_value())
+    self._position_motion:set_speed(self._position_speed_motion:get())
+    self._angle_motion:set_speed(self._angle_speed_motion:get())
+    self._scale_motion:set_speed(self._scale_speed_motion:get())
 
-    local scale = self._scale_motion:get_value()
+    local scale = self._scale_motion:get()
     local bounds = self._bounds_requests_union or {}
 
     if not use_fit and self._scale_requests:get_count() == 0 then
@@ -675,13 +675,13 @@ function rt.Camera:update(delta)
     self._shake_impulse_offset_x = 0
     self._shake_impulse_offset_y = 0
 
-    self._position_motion:set_target_position(target_x, target_y)
-    self._angle_motion:set_target_value(angle)
-    self._scale_motion:set_target_value(scale)
+    self._position_motion:set_target(target_x, target_y)
+    self._angle_motion:set_target(angle)
+    self._scale_motion:set_target(scale)
     self._position_motion:update(delta)
 
-    local x, y = self._position_motion:get_position()
-    local current_scale = self._scale_motion:get_value()
+    local x, y = self._position_motion:get()
+    local current_scale = self._scale_motion:get()
 
     self._final_x, self._final_y = x, y
     self._final_scale = scale
@@ -695,7 +695,7 @@ function rt.Camera:update(delta)
         t:scale(1 + self._scale_add)
     end
 
-    t:rotate_z(self._angle_motion:get_value())
+    t:rotate_z(self._angle_motion:get())
     t:translate(-x, -y, 0)
 
     if self._is_bound then
@@ -723,22 +723,22 @@ function rt.Camera:reset()
     self._allow_override_requests:clear()
 
     self._position_motion:set_position(0, 0)
-    self._position_motion:set_target_position(0, 0)
+    self._position_motion:set_target(0, 0)
 
-    self._angle_motion:set_value(0)
-    self._angle_motion:set_target_value(0)
+    self._angle_motion:set(0)
+    self._angle_motion:set_target(0)
 
-    self._scale_motion:set_value(1)
-    self._scale_motion:set_target_value(1)
+    self._scale_motion:set(1)
+    self._scale_motion:set_target(1)
 
-    self._position_speed_motion:set_value(default_speed)
-    self._position_speed_motion:set_target_value(default_speed)
+    self._position_speed_motion:set(default_speed)
+    self._position_speed_motion:set_target(default_speed)
 
-    self._scale_speed_motion:set_value(default_speed)
-    self._scale_speed_motion:set_target_value(default_speed)
+    self._scale_speed_motion:set(default_speed)
+    self._scale_speed_motion:set_target(default_speed)
 
-    self._angle_speed_motion:set_value(default_speed)
-    self._angle_speed_motion:set_target_value(default_speed)
+    self._angle_speed_motion:set(default_speed)
+    self._angle_speed_motion:set_target(default_speed)
 
     self._shake_requests:clear()
     self._shake_path = rt.Path({ 0, 0, 0, 1 })

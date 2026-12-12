@@ -4,7 +4,7 @@ require "love.audio"
 require "common.filesystem"
 require "common.music_manager_playback"
 require "common.smoothed_motion_nd"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 
 rt.settings.music_manager = {
     config_directory = "assets/music",

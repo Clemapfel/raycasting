@@ -1,5 +1,5 @@
 
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.impulse_manager"
 require "overworld.movable_object"
 
@@ -239,7 +239,7 @@ function ow.BoostField:update(delta)
     self._player:set_velocity(new_vx, new_vy)
 
     self._player_influence_motion:update(delta)
-    self._player_influence_motion:set_target_value(ternary(is_active, 1, 0))
+    self._player_influence_motion:set_target(ternary(is_active, 1, 0))
 end
 
 --- @brief batched drawing
@@ -274,7 +274,7 @@ function ow.BoostField:draw()
     _shader:send("screen_to_world_transform", transform)
     _shader:send("animation_velocity", rt.settings.overworld.boost_field.animation_velocity)
     _shader:send("contrast", rt.settings.overworld.boost_field.contrast)
-    local player_influence = self._player_influence_motion:get_value() * math.mix(1, 1.4, self._impulse:get_beat())
+    local player_influence = self._player_influence_motion:get() * math.mix(1, 1.4, self._impulse:get_beat())
     if not self._is_active then player_influence = 0 end
 
     _shader:send("player_influence", player_influence)

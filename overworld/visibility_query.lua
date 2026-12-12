@@ -1,3 +1,5 @@
+require "physics.physics"
+
 --- @class ow.VisiblityQuery
 ow.VisibilityQuery = meta.class("VisibilityQuery")
 

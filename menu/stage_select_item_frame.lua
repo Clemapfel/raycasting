@@ -1,5 +1,5 @@
 require "common.render_texture"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "menu.stage_select_item"
 require "menu.stage_cleared_label"
 
@@ -372,7 +372,7 @@ function mn.StageSelectItemframe:_get_active_pages()
 
     local eps = 0.25
 
-    local current, target = self._motion:get_value(), self._motion:get_target_value()
+    local current, target = self._motion:get(), self._motion:get_target()
     if current - target < -eps and self._selected_page_i > 1 then
         table.insert(out, self._selected_page_i - 1)
     end
@@ -399,7 +399,7 @@ function mn.StageSelectItemframe:update(delta)
         self._motion:update(delta)
     end
 
-    local t = self._motion:get_value() -- index
+    local t = self._motion:get() -- index
     self._last_scroll_offset = self._scroll_offset
     self._scroll_offset = t * self._canvas:get_height()
 
@@ -451,7 +451,7 @@ function mn.StageSelectItemframe:update(delta)
             end
         elseif page.mode == _MODE_COLLAPSE or (
             page.mode == _MODE_EXPAND and
-                not (self._is_transitioning and math.abs((self._motion:get_value() + 1) - self._selected_page_i) > rt.settings.menu.stage_select_item_frame.expand_threshold)
+                not (self._is_transitioning and math.abs((self._motion:get() + 1) - self._selected_page_i) > rt.settings.menu.stage_select_item_frame.expand_threshold)
         ) then
             local mask_i = 1
             local mean_distance = 0
@@ -492,7 +492,7 @@ function mn.StageSelectItemframe:update(delta)
             if mean_distance / page.n_particles <= rt.settings.menu.stage_select_item_frame.mode_transition_distance_threshold * rt.SceneManager:get_pixel_scale() then
                 if page.mode == _MODE_EXPAND then
                     page.mode = _MODE_HOLD
-                    page.decoration_opacity_motion:set_target_value(1)
+                    page.decoration_opacity_motion:set_target(1)
                 elseif page.mode == _MODE_COLLAPSE and page_i == self._transitioning_page_i then
                     self._is_transitioning = false
                     self._transitioning_page_i = nil
@@ -631,7 +631,7 @@ function mn.StageSelectItemframe:set_selected_page(i)
 
     if self._selected_page_i ~= i then
         local current_i = self._selected_page_i
-        self._motion:set_target_value(i - 1)
+        self._motion:set_target(i - 1)
         self._selected_page_i = i
 
         -- reset pages to start animation
@@ -643,11 +643,11 @@ function mn.StageSelectItemframe:set_selected_page(i)
                         particle[_x] = page.x + 0.5 * page.width
                         particle[_y] = page.y + 0.5 * page.height
                     end
-                    page.decoration_opacity_motion:set_value(0)
+                    page.decoration_opacity_motion:set(0)
                     page.decoration:set_opacity(0)
                 else
                     page.mode = _MODE_COLLAPSE
-                    page.decoration_opacity_motion:set_target_value(0)
+                    page.decoration_opacity_motion:set_target(0)
                 end
             end
 

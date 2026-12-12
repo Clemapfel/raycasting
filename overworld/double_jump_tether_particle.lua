@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 
 rt.settings.overworld.double_jump_tether_particle = {
     explosion_distance = 80, -- px
@@ -56,7 +56,7 @@ local _edges = {
 --- @brief
 function ow.DoubleJumpTetherParticle:_update_vertices()
     local offset = self._scale_offset * rt.settings.overworld.double_jump_tether_particle.scale_offset_distance
-        + self._explosion_motion:get_value() * rt.settings.overworld.double_jump_tether_particle.explosion_distance
+        + self._explosion_motion:get() * rt.settings.overworld.double_jump_tether_particle.explosion_distance
 
     local vertices = self._vertices
     if vertices == nil then
@@ -118,9 +118,9 @@ end
 --- @brief
 function ow.DoubleJumpTetherParticle:set_is_exploded(b)
     if b == true then
-        self._explosion_motion:set_target_value(1)
+        self._explosion_motion:set_target(1)
     else
-        self._explosion_motion:set_target_value(0)
+        self._explosion_motion:set_target(0)
     end
 end
 
@@ -204,5 +204,5 @@ end
 --- @brief
 function ow.DoubleJumpTetherParticle:get_current_radius()
     return math.max(self._core_radius, self._scale_offset * rt.settings.overworld.double_jump_tether_particle.scale_offset_distance
-        + self._explosion_motion:get_value() * rt.settings.overworld.double_jump_tether_particle.explosion_distance)
+        + self._explosion_motion:get() * rt.settings.overworld.double_jump_tether_particle.explosion_distance)
 end

@@ -1,7 +1,7 @@
 require "overworld.dialog_box"
 require "common.label"
 require "common.translation"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.filesystem"
 
 --- @class ow.DialogEmitter
@@ -68,7 +68,7 @@ function ow.DialogEmitter:_start_dialog()
     self:_reformat_dialog_box()
     self._dialog_box_active = true
     self._dialog_box:reset()
-    self._dialog_box_motion:set_target_value(_REVEALED)
+    self._dialog_box_motion:set_target(_REVEALED)
 
     if self._should_lock then
         self._scene:get_player():set_movement_disabled(true)
@@ -93,7 +93,7 @@ function ow.DialogEmitter:_start_dialog()
 
     self._dialog_box:signal_connect("done", function(_)
         self:_end_dialog()
-        self._dialog_box_motion:set_target_value(_HIDDEN)
+        self._dialog_box_motion:set_target(_HIDDEN)
     end)
 end
 
@@ -145,9 +145,9 @@ function ow.DialogEmitter:update(delta)
     self._dialog_box_motion:update(delta)
     self._input_delay = self._input_delay - 1
 
-    if self._should_close and 1 - self._dialog_box_motion:get_value() < 1 / love.graphics.getHeight() then
+    if self._should_close and 1 - self._dialog_box_motion:get() < 1 / love.graphics.getHeight() then
         self._dialog_box:reset()
-        self._dialog_box_motion:set_value(_HIDDEN)
+        self._dialog_box_motion:set(_HIDDEN)
         self._dialog_box_active = false
     end
 end
@@ -162,7 +162,7 @@ function ow.DialogEmitter:draw()
     if self:get_is_active() then
         love.graphics.push()
         love.graphics.origin()
-        love.graphics.translate(0, self._dialog_box_motion:get_value() * self._dialog_box_motion_max_offset)
+        love.graphics.translate(0, self._dialog_box_motion:get() * self._dialog_box_motion_max_offset)
         self._dialog_box:draw()
         love.graphics.pop()
     end
@@ -172,7 +172,7 @@ end
 function ow.DialogEmitter:reset()
     self._dialog_box_active = false
     self._dialog_box:reset()
-    self._dialog_box_motion:set_value(_HIDDEN)
+    self._dialog_box_motion:set(_HIDDEN)
 end
 
 --- @brief
@@ -198,6 +198,6 @@ function ow.DialogEmitter:close()
     self._should_close = true
     self._dialog_box_active = false
 
-    self._dialog_box_motion:set_target_value(_HIDDEN)
+    self._dialog_box_motion:set_target(_HIDDEN)
     self._scene:set_control_indicator_type(nil)
 end

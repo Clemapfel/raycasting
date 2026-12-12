@@ -5,7 +5,7 @@ require "love.audio"
 require "include"
 require "common.common"
 require "common.random"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 
 local main_to_worker, worker_to_main, MessageType = ...
 
@@ -97,13 +97,13 @@ function state:update(delta)
         object:update(delta)
     end
 
-    if self.volume_motion:get_value() < self.volume_eps or not self.data then
+    if self.volume_motion:get() < self.volume_eps or not self.data then
         return
     end
 
     -- Process full buffers while the source demands them
     while self.source:getFreeBufferCount() > 0 do
-        local current_vol = self.volume_motion:get_value()
+        local current_vol = self.volume_motion:get()
         local base_period = 1.0 / self.density
         local max_idx = self.sample_count - 1
 
@@ -167,7 +167,7 @@ local message_type_to_handler = {
                         traceback = debug.traceback()
                     })
                 elseif key == "volume" then
-                    state.volume_motion:set_target_value(value)
+                    state.volume_motion:set_target(value)
                 else
                     state[key] = value
                 end
@@ -176,16 +176,16 @@ local message_type_to_handler = {
     end,
     [MessageType.INITIALIZE] = function(message)
         state:initialize(message.file)
-        state.volume_motion:set_value(0)
+        state.volume_motion:set(0)
     end,
     [MessageType.PLAY] = function(message)
         state.is_playing = true
-        state.volume_motion:set_target_value(1)
+        state.volume_motion:set_target(1)
         if state.source then state.source:play() end
     end,
     [MessageType.STOP] = function(message)
         state.is_playing = false
-        state.volume_motion:set_target_value(0)
+        state.volume_motion:set_target(0)
     end,
 }
 
@@ -206,7 +206,7 @@ local success, error_maybe = pcall(function()
 
     local shutdown_active = false
     while true do
-        if shutdown_active == true and state.volume_motion:get_value() < state.volume_eps then
+        if shutdown_active == true and state.volume_motion:get() < state.volume_eps then
             return
         else
             while main_to_worker:getCount() > 0 do

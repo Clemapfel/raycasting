@@ -361,7 +361,7 @@ function ow.Fireflies:update(delta)
                 end
 
                 -- clamp follow target so it never enters player radius
-                local cx, cy = entry.follow_motion:get_position()
+                local cx, cy = entry.follow_motion:get()
                 local dx = cx - px
                 local dy = cy - py
                 local distance = math.magnitude(dx, dy)
@@ -375,9 +375,9 @@ function ow.Fireflies:update(delta)
                 end
 
                 local before_x, before_y = cx, cy
-                entry.follow_motion:set_target_position(tx, ty)
+                entry.follow_motion:set_target(tx, ty)
                 entry.follow_motion:update(delta * entry.scale)
-                entry.follow_x, entry.follow_y = entry.follow_motion:get_position()
+                entry.follow_x, entry.follow_y = entry.follow_motion:get()
 
                 entry.body:set_position(
                     cx, cy

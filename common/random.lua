@@ -50,6 +50,40 @@ function rt.random.number(min, max)
     return math.mix(min or 0, max or 1, _random()) -- float with no rags
 end
 
+function rt.random.vec2(min, max)
+    min = min or 0
+    max = max or 1
+    return math.mix(min, max, _random()),
+        math.mix(min, max, _random())
+end
+
+function rt.random.vec3(min, max)
+    min = min or 0
+    max = max or 1
+    return math.mix(min, max, _random()),
+        math.mix(min, max, _random()),
+        math.mix(min, max, _random())
+end
+
+function rt.random.vec4(min, max)
+    min = min or 0
+    max = max or 1
+    return math.mix(min, max, _random()),
+        math.mix(min, max, _random()),
+        math.mix(min, max, _random()),
+        math.mix(min, max, _random())
+end
+
+--- @brief
+function rt.random.array(n, min, max)
+    meta.typecheck(n, mt.Integer)
+    min = min or 0
+    max = max or 1
+    local out = table.new(n, 0)
+    for i = 1, n do table.insert(out, math.mix(min, max, _random())) end
+    return out
+end
+
 --- @brief generate random integer in given range
 --- @param min Number
 --- @param max Number

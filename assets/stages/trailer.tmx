@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1544">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1547">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -67,8 +67,8 @@
   <object id="1447" type="CameraFit" x="3696" y="928">
    <polygon points="0,0 0,448 448,448 448,0"/>
   </object>
-  <object id="1539" x="5024" y="-176">
-   <polygon points="0,0 240,0 256,16 256,224 0,224"/>
+  <object id="1539" type="Hitbox" x="5024" y="-176">
+   <polygon points="0,0 240,0 256,16 256,224 752,224 752,0 816,0 816,400 0,400"/>
   </object>
   <object id="1541" type="CameraBounds" x="4912" y="-496">
    <polygon points="0,0 0,592 1136,592 1136,0"/>
@@ -76,8 +76,17 @@
   <object id="1542" type="AcceleratorSurface" x="5744" y="-144">
    <polygon points="0,0 -16,0 -16,176 0,176"/>
   </object>
-  <object id="1543" type="Hitbox" x="5728" y="-176">
-   <polygon points="0,0 0,-288 48,-288 48,0"/>
+  <object id="1543" type="Hitbox" x="5965.37" y="-216.022">
+   <polygon points="0,0 0,-208 48,-208 48,-98.6343 48,0"/>
+  </object>
+  <object id="1544" type="AirDashNode" x="5667.95" y="-332.597" width="108.045" height="108.597">
+   <properties>
+    <property name="direction" type="object" value="1545"/>
+   </properties>
+   <ellipse/>
+  </object>
+  <object id="1545" type="AirDashNodeDirection" x="5824" y="-336">
+   <point/>
   </object>
  </objectgroup>
  <objectgroup id="7" name="background">

@@ -49,7 +49,7 @@ do
 
         local black_r, black_g, black_b = rt.Palette.BLACK:unpack()
         local r, g, b = self._scene:get_player():get_color():unpack()
-        local a = self._opacity_motion:get_value()
+        local a = self._opacity_motion:get()
 
         if not is_bloom then
             love.graphics.setColor(black_r, black_g, black_b, a)
@@ -143,9 +143,9 @@ end
 function ow.DialogFocusIndicator:set_is_active(b)
     self._is_active = b
     if b == true then
-        self._opacity_motion:set_target_value(1)
+        self._opacity_motion:set_target(1)
     else
-        self._opacity_motion:set_target_value(0)
+        self._opacity_motion:set_target(0)
     end
 end
 

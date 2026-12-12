@@ -149,7 +149,6 @@ void main() {
     value = smoothstep(0.0, 0.41, value + mix(0.0, 0.03, falloff));
 
     float lambertian = smoothstep(0.0, 0.5, max(0.0, dot(light_dir, normal)) * falloff);
-
     float specular = pow(max(0.0, dot(light_dir, normal)), mix(16.0, 28.0, clamp(falloff, 0.0, 1.0)));
     vec3 color_a = lch_to_rgb(vec3(0.8, lambertian, gnoise));
     vec3 color_b = lch_to_rgb(vec3(0.8, 1.0, 1.0 - gnoise));

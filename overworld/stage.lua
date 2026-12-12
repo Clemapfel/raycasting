@@ -2,6 +2,7 @@ require "common.player"
 require "common.shader"
 require "common.noise_texture"
 require "overworld.visibility_query"
+require "overworld.contour_manager"
 require "overworld.stage_config"
 require "overworld.object_wrapper"
 require "overworld.pathfinding_graph"
@@ -70,6 +71,7 @@ function ow.Stage:instantiate(scene, id)
         _coins = {}, -- cf. add_coin
         _checkpoints = meta.make_weak({}), -- Table<ow.Checkpoint, Number>
 
+        _contour_manager = ow.ContourManager(), -- ow.ContourManager
         _blood_spatter = nil, -- ow.BloodSpatter
         _shadow_cast = nil, -- ow.ShadowCast
         _mirror = nil, -- ow.Mirror,
@@ -181,6 +183,8 @@ function ow.Stage:instantiate(scene, id)
     local coins = {}
     local n_time_attack_npcs = 0
 
+    local all_objects = {}
+
     -- parse layers
     for layer_i = 1, self._config:get_n_layers() do
         --local spritebatches = self._config:get_layer_sprite_batches(layer_i)
@@ -283,6 +287,8 @@ function ow.Stage:instantiate(scene, id)
                 if meta.is_function(instance.get_contour) then
                     table.insert(self._contour_bodies, instance)
                 end
+
+                table.insert(all_objects, instance)
             end
         end
     end
@@ -404,6 +410,12 @@ function ow.Stage:instantiate(scene, id)
     self:signal_emit("initialized")
     self:signal_emit("post_initialized")
 
+    -- wait for initialization in case objects construct contours during that signal handler
+
+    self._contour_manager:initialize(
+        all_objects
+    )
+
     self._shadow_cast:initialize(
         self._contour_bodies
     )
@@ -474,6 +486,8 @@ function ow.Stage:draw_above_bloom()
     for object in values(self._above_bloom) do
         object:draw(math.huge) -- above bloom priority
     end
+    
+    self._contour_manager:debug_draw(self._scene)
 end
 
 local _last_frame_i = 0

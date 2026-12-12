@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "overworld.movable_object"
 
 rt.settings.overworld.hook = {
@@ -94,7 +94,7 @@ function ow.Hook:instantiate(object, stage, scene)
 
     self._body:signal_connect("collision_end", function(_)
         if self._is_blocked == true then
-            self._motion:set_target_value(1)
+            self._motion:set_target(1)
         end
         self._is_blocked = false
     end)
@@ -238,8 +238,8 @@ function ow.Hook:_hook()
     end
 
     self._color = rt.RGBA(rt.lcha_to_rgba(0.8, 1, self._hue, 1))
-    self._motion:set_target_value(0)
-    self._motion:set_value(0)
+    self._motion:set_target(0)
+    self._motion:set(0)
 end
 
 --- @brief
@@ -283,8 +283,8 @@ function ow.Hook:_unhook()
         return meta.DISCONNECT_SIGNAL
     end)
 
-    self._motion:set_target_value(0)
-    self._motion:set_value(0)
+    self._motion:set_target(0)
+    self._motion:set(0)
 end
 
 --- @brief
@@ -294,7 +294,7 @@ function ow.Hook:draw()
     love.graphics.push()
     love.graphics.translate(self._body:get_position())
 
-    local value = self._motion:get_value()
+    local value = self._motion:get()
     local radius = self._radius
     local brightness_scale = math.mix(1, rt.settings.impulse_manager.max_brightness_factor, self._impulse:get_pulse())
 

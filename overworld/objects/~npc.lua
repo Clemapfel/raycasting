@@ -219,10 +219,10 @@ function ow.NPC:instantiate(object, stage, scene)
     self._sensor_active = math.distance(self._sensor_x, self._sensor_y, self._scene:get_player():get_position()) < self._sensor_radius
 
     if self._type == ow.NPCType.EYES then
-        self._dilation_motion:set_target_value(ternary(self._sensor_active, 1, 0))
+        self._dilation_motion:set_target(ternary(self._sensor_active, 1, 0))
     end
 
-    self._focus_indicator_opacity_motion:set_target_value(ternary(self._sensor_active, 1, 0))
+    self._focus_indicator_opacity_motion:set_target(ternary(self._sensor_active, 1, 0))
 
     if self._has_interact_dialog then
         self._input = rt.InputSubscriber()
@@ -298,16 +298,16 @@ function ow.NPC:update(delta)
 
     self._focus_indicator_opacity_motion:update(delta)
     if is_active ~= was_active then
-        self._focus_indicator_opacity_motion:set_target_value(ternary(self._sensor_active, 1, 0))
+        self._focus_indicator_opacity_motion:set_target(ternary(self._sensor_active, 1, 0))
     end
 
     if self._type == ow.NPCType.EYES then
         if is_active ~= was_active then
-            self._dilation_motion:set_target_value(ternary(self._sensor_active, 1, 0))
+            self._dilation_motion:set_target(ternary(self._sensor_active, 1, 0))
         end
 
         self._dilation_motion:update(delta)
-        self._graphics_body:set_dilation(self._dilation_motion:get_value())
+        self._graphics_body:set_dilation(self._dilation_motion:get())
 
     elseif self._type == ow.NPCType.GHOST_BUBBLE or self._type == ow.NPCType.GHOST then
         self._graphics_body:update(delta)
@@ -388,7 +388,7 @@ function ow.NPC:_draw_focus_indicator(x, y)
 
     local black_r, black_g, black_b = rt.Palette.BLACK:unpack()
     local r, g, b = self._scene:get_player():get_color():unpack() -- rt.Cursor:_get_color()
-    local a = self._focus_indicator_opacity_motion:get_value()
+    local a = self._focus_indicator_opacity_motion:get()
 
     love.graphics.setColor(black_r, black_g, black_b, a)
     love.graphics.polygon("fill",

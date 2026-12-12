@@ -72,6 +72,10 @@ vec4 effect(vec4 color, sampler2D tex, vec2 texture_coords, vec2 screen_coords) 
         const float edge_eps = 0.2;
         edge = smoothstep(edge_threshold - edge_eps, edge_threshold + edge_eps, edge);
 
+        const vec3 light_direction = vec3(0.2, -1.0, 0.0);
+        const float ambient_strength = 0.35;
+        const float shadow_falloff = 1.0;
+
         vec3 normal = normalize(cross(dFdx(world_position), dFdy(world_position)));
         vec3 light_dir = normalize(-light_direction);
 

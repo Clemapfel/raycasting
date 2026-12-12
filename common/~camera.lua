@@ -1,5 +1,5 @@
 require "common.random"
-require "common.smoothed_motion_2d"
+require "common.smoothed_motion"
 require "common.transform"
 
 rt.settings.camera = {

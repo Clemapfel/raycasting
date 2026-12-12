@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 
 rt.settings.overworld.air_dash_node_particle = {
     explosion_distance = 50, -- px
@@ -20,7 +20,7 @@ function ow.AirDashNodeParticle:instantiate(radius)
     self._static_axis_x, self._static_axis_y, self._static_axis_z = 0, 0, 0
 
     self._explosion_motion = rt.SmoothedMotion1D(0) -- 0: not exploded, 1: fully exploded
-    self._explosion_motion:set_speed(2, 1 / 100) -- attack, decay, fractional
+    self._explosion_motion:set_speed(16, 1) -- attack, decay, fractional
 
     self._brightness_offset = 0
     self._scale_offset = 0
@@ -67,7 +67,7 @@ local _sqrt3 = math.sqrt(3)
 
 --- @brief compute 3D oriented circle basis, sample it, and split into back/front line strips
 function ow.AirDashNodeParticle:_update_segments()
-    local explosion_offset = self._explosion_motion:get_value() * rt.settings.overworld.air_dash_node_particle.explosion_distance
+    local explosion_offset = self._explosion_motion:get() * rt.settings.overworld.air_dash_node_particle.explosion_distance
     local scale_offset = self._scale_offset * rt.settings.overworld.air_dash_node_particle.scale_offset_distance
     local total_offset = scale_offset + explosion_offset
 
@@ -75,7 +75,7 @@ function ow.AirDashNodeParticle:_update_segments()
     local center_y = self._y
     local center_z = self._z
 
-    local alignment_factor = self._alignment_motion:get_value()
+    local alignment_factor = self._alignment_motion:get()
 
     local target_normal_x, target_normal_y, target_normal_z = math.normalize3(
         self._target_normal_x,
@@ -321,9 +321,9 @@ end
 --- @brief
 function ow.AirDashNodeParticle:set_is_exploded(b)
     if b == true then
-        self._explosion_motion:set_target_value(1)
+        self._explosion_motion:set_target(1)
     else
-        self._explosion_motion:set_target_value(0)
+        self._explosion_motion:set_target(0)
     end
 end
 
@@ -340,9 +340,9 @@ function ow.AirDashNodeParticle:set_aligned(is_aligned, normal_x, normal_y, norm
         self._target_normal_x = normal_x
         self._target_normal_y = normal_y
         self._target_normal_z = normal_z
-        self._alignment_motion:set_target_value(1)
+        self._alignment_motion:set_target(1)
     else
-        self._alignment_motion:set_target_value(0)
+        self._alignment_motion:set_target(0)
     end
 end
 
@@ -402,7 +402,7 @@ function ow.AirDashNodeParticle:draw(x, y, draw_shape, draw_core)
         if self._use_static_axis then
             -- rotate to align with axis
             love.graphics.rotate(
-                math.mix(0.5 * math.pi + static_axis_angle, 0, self._alignment_motion:get_value())
+                math.mix(0.5 * math.pi + static_axis_angle, 0, self._alignment_motion:get())
             )
         end
 

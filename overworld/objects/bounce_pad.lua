@@ -282,7 +282,7 @@ do
 
         if not self._stage:get_is_body_visible(self._body) then return end
 
-        if self._is_single_use and math.equals(self._pop_motion:get_value(), 0) then return end
+        if self._is_single_use and math.equals(self._pop_motion:get(), 0) then return end
 
         self._signal_elapsed = self._signal_elapsed + delta
         self._signal_elapsed = self._signal_elapsed + self._signal

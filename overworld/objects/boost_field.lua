@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.impulse_manager"
 require "overworld.movable_object"
 

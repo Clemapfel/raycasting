@@ -108,10 +108,10 @@ function ow.NPC:update(delta)
     ) < self._sensor_radius
 
     if self._sensor_active ~= sensor_was_active then
-        self._dilation_motion:set_target_value(ternary(self._sensor_active, 1, 0))
+        self._dilation_motion:set_target(ternary(self._sensor_active, 1, 0))
     end
     self._dilation_motion:update(delta)
-    self._graphics_body:set_dilation(self._dilation_motion:get_value())
+    self._graphics_body:set_dilation(self._dilation_motion:get())
 
     if self._dialog_emitter ~= nil then
         if sensor_was_active == false and self._sensor_active == true then
@@ -138,7 +138,7 @@ do
 
     --- @brief
     function ow.NPC:draw(priority)
-        if priority == base_priority and self._dilation_motion:get_value() > 0.01 then
+        if priority == base_priority and self._dilation_motion:get() > 0.01 then
             if exclude_from_drawing == true
                 or not self._stage:get_is_body_visible(self._camera_body) then
                 return

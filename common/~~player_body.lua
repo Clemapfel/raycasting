@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.polyline"
 require "common.softbody"
 require "common.hairbody"
@@ -190,7 +190,7 @@ function rt.PlayerBody:_initialize()
     ))
     self._bubble_body:set_anchor(center_x, center_y)
     self._bubble_body:set_config(rt.settings.player_body.bubble_config)
-    self._bubble_body:set_contraction(self._bubble_contraction_motion:get_value())
+    self._bubble_body:set_contraction(self._bubble_contraction_motion:get())
     self._bubble_body_mesh = nil
     self._bubble_body_mesh_data = nil
     self._bubble_body_contour = nil
@@ -201,7 +201,7 @@ function rt.PlayerBody:_initialize()
     )
 
     self._hair_body:set_anchor(center_x, center_y)
-    self._hair_body:set_contraction(self._hair_contraction_motion:get_value())
+    self._hair_body:set_contraction(self._hair_contraction_motion:get())
     self._hair_body:set_config(rt.settings.player_body.hair_non_bubble_config)
     self._hair_body_mesh = nil
     self._hair_body_mesh_data = nil
@@ -282,12 +282,12 @@ function rt.PlayerBody:update(delta)
     self._triangulate_needed = true
 
     do
-        local contraction = self._bubble_contraction_motion:get_value()
+        local contraction = self._bubble_contraction_motion:get()
         self._bubble_body:set_contraction(contraction)
     end
 
     do
-        local contraction = self._hair_contraction_motion:get_value()
+        local contraction = self._hair_contraction_motion:get()
         self._hair_body:set_contraction(contraction)
     end
 
@@ -352,7 +352,7 @@ function rt.PlayerBody:_apply_transform()
     local radius = rt.settings.player.radius
 
     local function apply(motion, normal_x, normal_y, origin_x, origin_y)
-        local amount = motion:get_value()
+        local amount = motion:get()
         if amount <= 0.01 then return end
         normal_x, normal_y = math.normalize(normal_x, normal_y)
 
@@ -484,7 +484,7 @@ function rt.PlayerBody:draw_core()
     -- contours drawn here as they need to check against core stencil, not body stencil
     local r, g, b = self._color:unpack()
 
-    local bubble_t = math.clamp(self._bubble_contraction_motion:get_value(), 0, 1)
+    local bubble_t = math.clamp(self._bubble_contraction_motion:get(), 0, 1)
 
     local angle = bubble_t * (math.pi / 2)
     local hair_alpha = math.cos(angle)
@@ -557,16 +557,16 @@ function rt.PlayerBody:set_state(state)
     self._state = state
 
     if before ~= rt.PlayerBodyState.BUBBLE and state == rt.PlayerBodyState.BUBBLE then
-        self._bubble_contraction_motion:set_value(0)
-        self._bubble_contraction_motion:set_target_value(1)
-        self._hair_contraction_motion:set_target_value(0)
+        self._bubble_contraction_motion:set(0)
+        self._bubble_contraction_motion:set_target(1)
+        self._hair_contraction_motion:set_target(0)
         self._core_body:set_config(rt.settings.player_body.core_bubble_config)
         self._hair_body:set_config(rt.settings.player_body.hair_bubble_config)
         self._core_body:relax()
     elseif before == rt.PlayerBodyState.BUBBLE and state ~= rt.PlayerBodyState.BUBBLE then
-        self._bubble_contraction_motion:set_target_value(0)
-        self._hair_contraction_motion:set_value(0)
-        self._hair_contraction_motion:set_target_value(1)
+        self._bubble_contraction_motion:set_target(0)
+        self._hair_contraction_motion:set(0)
+        self._hair_contraction_motion:set_target(1)
         self._core_body:set_config(rt.settings.player_body.core_non_bubble_config)
         self._hair_body:set_config(rt.settings.player_body.hair_non_bubble_config)
         self._core_body:relax()
@@ -598,9 +598,9 @@ function rt.PlayerBody:set_down_squish(b, nx, ny, contact_x, contact_y)
     self._down_squish_origin_y = contact_y or self._down_squish_origin_y
 
     if b == true then
-        self._down_squish_motion:set_target_value(_squished)
+        self._down_squish_motion:set_target(_squished)
     else
-        self._down_squish_motion:set_target_value(_not_squished)
+        self._down_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -613,9 +613,9 @@ function rt.PlayerBody:set_left_squish(b, nx, ny, contact_x, contact_y)
     self._left_squish_origin_y = contact_y or self._left_squish_origin_y
 
     if b == true then
-        self._left_squish_motion:set_target_value(_squished)
+        self._left_squish_motion:set_target(_squished)
     else
-        self._left_squish_motion:set_target_value(_not_squished)
+        self._left_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -628,9 +628,9 @@ function rt.PlayerBody:set_right_squish(b, nx, ny, contact_x, contact_y)
     self._right_squish_origin_y = contact_y or self._right_squish_origin_y
 
     if b == true then
-        self._right_squish_motion:set_target_value(_squished)
+        self._right_squish_motion:set_target(_squished)
     else
-        self._right_squish_motion:set_target_value(_not_squished)
+        self._right_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -643,9 +643,9 @@ function rt.PlayerBody:set_up_squish(b, nx, ny, contact_x, contact_y)
     self._up_squish_origin_y = contact_y or self._up_squish_origin_y
 
     if b == true then
-        self._up_squish_motion:set_target_value(_squished)
+        self._up_squish_motion:set_target(_squished)
     else
-        self._up_squish_motion:set_target_value(_not_squished)
+        self._up_squish_motion:set_target(_not_squished)
     end
 end
 

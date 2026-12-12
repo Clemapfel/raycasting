@@ -1,3 +1,4 @@
+--- @class rt.SmoothedMotion
 rt.SmoothedMotion = meta.class("SmoothedMotion")
 
 function rt.SmoothedMotion:instantiate(values, speed, ramp)
@@ -11,9 +12,9 @@ function rt.SmoothedMotion:instantiate(values, speed, ramp)
     self._elapsed = 0
 
     speed = speed or 1
-    ramp = ramp or math.ln(1000) -- 1s
+    ramp = ramp or math.ln(1000)
     for i = 1, #values do
-        self:_add_dimensions(values[i], values[i], speed, ramp)
+        self:_add_dimensions(values[i] or 0, values[i] or 0, speed, ramp)
     end
 end
 
@@ -25,48 +26,43 @@ function rt.SmoothedMotion:_add_dimensions(current, target, speed, ramp)
         current = current,
         target = target,
         is_periodic = false,
-        use_angles = false,
         periodic_lower_bound = 0,
         periodic_upper_bound = 1
     })
 end
 
+--- @vararg Integer indices
 local _get = function(dimensions, property, ...)
     local n = select("#", ...)
-    if n == 0 then n = #self._dimensions end
 
+    -- hard code common cases to avoid the table allocation
     if n == 1 then
-        local first = dimensions[select(1, ...) or 1]
-        if first ~= nil then return first[property] end
+        local a = dimensions[1]
+        if a ~= nil then
+            return a[property]
+        else
+            return nil
+        end
     elseif n == 2 then
-        local first = dimensions[select(1, ...) or 1]
-        if first ~= nil then
-            first = first[property]
-        end
-
-        local second = dimensions[select(2, ...) or 2]
-        if second ~= nil then
-            second = second[property]
-        end
-
-        return first, second
-    elseif n == 3 then
-        local first = dimensions[select(1, ...) or 1]
-        if first ~= nil then first = first[property] end
-
-        local second = dimensions[select(2, ...) or 2]
-        if second ~= nil then second = second[property] end
-
-        local third = dimensions[select(3, ...) or 3]
-        if third ~= nil then third = third[property] end
-
-        return first, second, third
+        local a, b = dimensions[1], dimensions[2]
+        return a ~= nil and a[property], b ~= nil and b[property]
     else
         local result = {}
-        for i = 1, n do
-            local dimension = dimensions[select(i, ...)]
-            if dimension ~= nil then
-                result[i] = dimension[property]
+        if n == 0 then
+            n = #dimensions
+            for i = 1, n do
+                local dimension = dimensions[i]
+                if dimension ~= nil then
+                    result[i] = dimension[property]
+                end
+            end
+        else
+            for i = 1, n do
+                local index = select(i, ...) or i
+                local dimension = dimensions[index]
+                if dimension ~= nil then
+                    result[i] = dimension[property]
+                end
             end
         end
 
@@ -74,62 +70,45 @@ local _get = function(dimensions, property, ...)
     end
 end
 
-local _get = function(dimensions, property, ...)
-    local n = select("#", ...)
-
-    -- No indices: return every dimension
-    if n == 0 then
-        local result = {}
-
-        for i = 1, #dimensions do
-            result[i] = dimensions[i][property]
-        end
-
-        return table.unpack(result, 1, #dimensions)
-    end
-
-    -- Explicit indices: return selected dimensions
-    local result = {}
-
-    for i = 1, n do
-        local dimension = dimensions[select(i, ...)]
-
-        if dimension ~= nil then
-            result[i] = dimension[property]
-        end
-    end
-
-    return table.unpack(result, 1, n)
-end
-
 local _set = function(dimensions, property, value, ...)
     local n = select("#", ...)
 
     if n == 0 then
         for i = 1, #dimensions do
-            dimensions[i][property] = value
+            local dimension = dimensions[i]
+            if dimension ~= nil then
+                dimension[property] = value
+            end
         end
-
-        return
-    end
-
-    for i = 1, n do
-        local dimension = dimensions[select(i, ...)]
-
-        if dimension ~= nil then
-            dimension[property] = value
+    elseif n == 1 then
+        local a = dimensions[select(1, ...)]
+        if a ~= nil then a[property] = value end
+    elseif n == 2 then
+        local a, b = dimensions[select(1, ...)], dimensions[select(2, ...)]
+        if a ~= nil then a[property] = value end
+        if b ~= nil then b[property] = value end
+    else
+        for i = 1, n do
+            local dimension = dimensions[select(i, ...)]
+            if dimension ~= nil then
+                dimension[property] = value
+            end
         end
     end
 end
 
 function rt.SmoothedMotion:set(...)
     local dimensions = self._dimensions
-    for i = 1, select("#", ...) do
-        local value = select(i, ...)
-        meta.typecheck(value, mt.Number)
+    local n = select("#", ...)
 
-        if dimensions[i] ~= nil then
-            dimensions[i].current = value
+    for i = 1, n do
+        meta.typecheck(select(i, ...), mt.Number)
+    end
+
+    for i = 1, n do
+        local dimension = dimensions[i]
+        if dimension ~= nil then
+            dimension.current = select(i, ...)
         end
     end
 end
@@ -142,27 +121,61 @@ function rt.SmoothedMotion:get_target(...)
     return _get(self._dimensions, "target", ...)
 end
 
-function rt.SmoothedMotion:set_target(x, ...)
-    _set(self._dimensions, "target", x, ...)
+function rt.SmoothedMotion:set_target(...)
+    local dimensions = self._dimensions
+    local n = select("#", ...)
+
+    for i = 1, n do
+        local value = select(i, ...)
+        meta.typecheck(value, mt.Number)
+
+        if math.is_nan(value) then
+            rt.error("In rt.SmoothedMotion.set_target: argument is NaN")
+            return
+        end
+    end
+
+    for i = 1, n do
+        local dimension = dimensions[i]
+        if dimension ~= nil then
+            dimension.target = select(i, ...)
+        end
+    end
 end
 
 function rt.SmoothedMotion:set_speed(attack_speed, decay_speed, ...)
+    meta.typecheck(attack_speed, mt.Number)
     if decay_speed == nil then decay_speed = attack_speed end
+    meta.typecheck(decay_speed, mt.Number)
 
     _set(self._dimensions, "attack_speed", attack_speed, ...)
     _set(self._dimensions, "decay_speed", decay_speed, ...)
 end
 
 function rt.SmoothedMotion:set_attack_speed(speed, ...)
+    meta.typecheck(speed, mt.Number)
     _set(self._dimensions, "attack_speed", speed, ...)
 end
 
 function rt.SmoothedMotion:set_decay_speed(speed, ...)
+    meta.typecheck(speed, mt.Number)
     _set(self._dimensions, "decay_speed", speed, ...)
 end
 
-function rt.SmoothedMotion:update(delta, ...)
+function rt.SmoothedMotion:set_lag_time(seconds, ...)
+    meta.typecheck(seconds, mt.Number)
+
+    local speed = 1 / seconds
+    _set(self._dimensions, "attack_speed", speed, ...)
+    _set(self._dimensions, "decay_speed", speed, ...)
+end
+
+--- @brief
+function rt.SmoothedMotion:update(delta)
+    meta.typecheck(delta, mt.Number)
+
     local dimensions = self._dimensions
+    local threshold = 0.001
 
     for i = 1, #dimensions do
         local dimension = dimensions[i]
@@ -171,57 +184,43 @@ function rt.SmoothedMotion:update(delta, ...)
         local target = dimension.target
         local distance
 
-        if dimension.use_angles then
-            local diff = (target - current) % math.tau
-            if diff > math.pi then
-                distance = diff - math.tau
+        if dimension.is_periodic then
+            local diff = (target - current) % dimension.periodic_upper_bound
+            if diff > 0.5 * dimension.periodic_upper_bound then
+                distance = diff - dimension.periodic_lower_bound
             else
                 distance = diff
             end
-        elseif dimension.is_periodic then
-            local range = dimension.periodic_upper_bound - dimension.periodic_lower_bound
-            local direct_distance = target - current
-            distance = direct_distance - range * math.floor((direct_distance + range * 0.5) / range)
         else
             distance = target - current
         end
 
-        local step
+        local speed
         if distance > 0 then
-            step = dimension.ramp * distance * dimension.attack_speed * delta
+            speed = dimension.attack_speed
         else
-            step = dimension.ramp * distance * dimension.decay_speed * delta
+            speed = dimension.decay_speed
         end
 
+        local alpha = 1 - math.exp(-dimension.ramp * speed * delta)
+        local step = distance * alpha
         current = current + step
 
-        if dimension.use_angles then
-            local diff = (target - current) % math.tau
-            local final_distance = diff
-
-            if final_distance > math.pi then
-                final_distance = final_distance - math.tau
-            end
-
-            if math.abs(final_distance) < math.abs(step) then
-                current = current + final_distance
-            end
-        elseif dimension.is_periodic then
+        if dimension.is_periodic then
             local lower = dimension.periodic_lower_bound
             local range = dimension.periodic_upper_bound - lower
 
             current = lower + ((current - lower) % range)
 
             local final_distance = target - current
-            local wrapped_final_distance = final_distance - range * math.floor((final_distance + range * 0.5) / range)
+            local wrapped_final_distance = final_distance -
+                range * math.floor((final_distance + range * 0.5) / range)
 
-            if math.abs(wrapped_final_distance) < math.abs(step) then
+            if math.abs(wrapped_final_distance) < threshold then
                 current = target
             end
         else
-            if (distance > 0 and current > target) or
-                (distance < 0 and current < target)
-            then
+            if math.abs(target - current) < threshold then
                 current = target
             end
         end
@@ -229,17 +228,7 @@ function rt.SmoothedMotion:update(delta, ...)
         dimension.current = current
     end
 
-    if select("#", ...) == 0 then
-        local first = dimensions[1]
-        if first ~= nil then return first.current end
-        return nil
-    end
-
-    return _get(dimensions, "current", ...)
-end
-
-function rt.SmoothedMotion:set_value(x, ...)
-    _set(self._dimensions, "current", x, ...)
+    return _get(dimensions, "current")
 end
 
 function rt.SmoothedMotion:skip(...)
@@ -264,6 +253,8 @@ end
 function rt.SmoothedMotion:set_is_periodic(b, lower, upper, ...)
     if b == true then
         meta.typecheck(b, mt.Boolean, lower, mt.Number, upper, mt.Number)
+    else
+        meta.typecheck(b, mt.Boolean)
     end
 
     _set(self._dimensions, "is_periodic", b, ...)
@@ -275,10 +266,6 @@ function rt.SmoothedMotion:set_is_periodic(b, lower, upper, ...)
     if upper ~= nil then
         _set(self._dimensions, "periodic_upper_bound", upper, ...)
     end
-end
-
-function rt.SmoothedMotion:set_use_angles(b, ...)
-    _set(self._dimensions, "use_angles", b, ...)
 end
 
 -- TODO: compat
@@ -295,15 +282,19 @@ rt.SmoothedMotion.get_target_value = rt.SmoothedMotion.get_target
 rt.SmoothedMotion.set_target_position = rt.SmoothedMotion.set_target
 rt.SmoothedMotion.get_target_position = rt.SmoothedMotion.get_target
 
+--- @class rt.SmoothedMotion1D
 rt.SmoothedMotion1D = function(x, speed, ramp)
     return rt.SmoothedMotion({ x }, speed, ramp)
 end
 
+--- @class rt.SmoothedMotion2D
 rt.SmoothedMotion2D = function(x, y, speed, ramp)
+    if x == nil then x = 0 end
+    if y == nil then y = x end
     return rt.SmoothedMotion({ x, y }, speed, ramp)
 end
 
+--- @class rt.SmoothedMotion3D
 rt.SmoothedMotion3D = function(x, y, z, speed, ramp)
     return rt.SmoothedMotion({ x, y, z }, speed, ramp)
 end
-

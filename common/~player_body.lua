@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.lch_texture"
 require "common.player_body_core_type"
 
@@ -1110,7 +1110,7 @@ function rt.PlayerBody:_apply_squish()
     local radius = rt.settings.player.radius
 
     local function apply(motion, normal_x, normal_y, origin_x, origin_y)
-        local amount = motion:get_value()
+        local amount = motion:get()
         if amount <= 0.01 then return end
         normal_x, normal_y = math.normalize(normal_x, normal_y)
 
@@ -1178,7 +1178,7 @@ function rt.PlayerBody:draw_body()
         rt.Palette.TRUE_WHITE:bind()
         _instance_draw_shader:bind()
         _instance_draw_shader:send("texture_scale", rt.settings.player_body.particle_texture_scale)
-        _instance_draw_shader:send("contour_interpolation_factor", self._contour_transition_motion:get_value())
+        _instance_draw_shader:send("contour_interpolation_factor", self._contour_transition_motion:get())
         self._instance_mesh:draw_instanced(self._n_particles)
         _instance_draw_shader:unbind()
 
@@ -1326,7 +1326,7 @@ end
 --- @brief
 function rt.PlayerBody:set_use_contour(b)
     self._use_contour = b
-    self._contour_transition_motion:set_target_value(ternary(b, 1, 0))
+    self._contour_transition_motion:set_target(ternary(b, 1, 0))
 end
 
 --- @brief
@@ -1380,9 +1380,9 @@ function rt.PlayerBody:set_down_squish(b, nx, ny, contact_x, contact_y)
     self._down_squish_origin_y = contact_y or self._down_squish_origin_y
 
     if b == true then
-        self._down_squish_motion:set_target_value(_squished)
+        self._down_squish_motion:set_target(_squished)
     else
-        self._down_squish_motion:set_target_value(_not_squished)
+        self._down_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -1395,9 +1395,9 @@ function rt.PlayerBody:set_left_squish(b, nx, ny, contact_x, contact_y)
     self._left_squish_origin_y = contact_y or self._left_squish_origin_y
 
     if b == true then
-        self._left_squish_motion:set_target_value(_squished)
+        self._left_squish_motion:set_target(_squished)
     else
-        self._left_squish_motion:set_target_value(_not_squished)
+        self._left_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -1410,9 +1410,9 @@ function rt.PlayerBody:set_right_squish(b, nx, ny, contact_x, contact_y)
     self._right_squish_origin_y = contact_y or self._right_squish_origin_y
 
     if b == true then
-        self._right_squish_motion:set_target_value(_squished)
+        self._right_squish_motion:set_target(_squished)
     else
-        self._right_squish_motion:set_target_value(_not_squished)
+        self._right_squish_motion:set_target(_not_squished)
     end
 end
 
@@ -1425,9 +1425,9 @@ function rt.PlayerBody:set_up_squish(b, nx, ny, contact_x, contact_y)
     self._up_squish_origin_y = contact_y or self._up_squish_origin_y
 
     if b == true then
-        self._up_squish_motion:set_target_value(_squished)
+        self._up_squish_motion:set_target(_squished)
     else
-        self._up_squish_motion:set_target_value(_not_squished)
+        self._up_squish_motion:set_target(_not_squished)
     end
 end
 

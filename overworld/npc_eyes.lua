@@ -4,7 +4,7 @@ require "common.color"
 require "common.palette"
 require "common.blur"
 require "common.interpolation_functions"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.render_texture"
 require "common.projection_3d"
 
@@ -54,7 +54,7 @@ function ow.NPCEyes:instantiate(position_x, position_y, radius)
     self._input = rt.InputSubscriber()
     self._input:signal_connect("keyboard_key_pressed", function(_, which)
         local set = function(motion)
-            if motion:get_target_value() == 0 then motion:set_target_value(1) else motion:set_target_value(0) end
+            if motion:get_target() == 0 then motion:set_target(1) else motion:set_target(0) end
         end
 
         if which == "1" then

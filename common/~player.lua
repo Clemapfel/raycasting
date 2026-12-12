@@ -4,7 +4,7 @@ require "common.player_body"
 require "common.player_trail"
 require "common.random"
 require "common.palette"
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.path"
 require "common.timed_animation"
 require "common.direction"
@@ -2100,7 +2100,7 @@ function rt.Player:update(delta)
             flow_attack_t
         ))
 
-        self._flow_motion:set_target_value(flow_target_value)
+        self._flow_motion:set_target(flow_target_value)
     end
 
     if self._skip_next_flow_update == true then
@@ -2805,17 +2805,17 @@ end
 
 --- @brief
 function rt.Player:get_flow()
-    return self._override_flow or self._flow_motion:get_value()
+    return self._override_flow or self._flow_motion:get()
 end
 
 --- @brief
 function rt.Player:set_flow(x)
-    self._flow_motion:set_value(x)
+    self._flow_motion:set(x)
 end
 
 --- @brief
 function rt.Player:get_flow_velocity()
-    return math.sign(self._flow_motion:get_target_value() - self._flow_motion:get_value())
+    return math.sign(self._flow_motion:get_target() - self._flow_motion:get())
 end
 
 --- @brief
@@ -2827,8 +2827,8 @@ end
 function rt.Player:reset_flow()
     self._flow_fraction_history_sum = 0
     self._flow_fraction_history = table.rep(0, _settings.flow_fraction_history_n)
-    self._flow_motion:set_value(0)
-    self._flow_motion:set_target_value(0)
+    self._flow_motion:set(0)
+    self._flow_motion:set_target(0)
 end
 
 --- @brie

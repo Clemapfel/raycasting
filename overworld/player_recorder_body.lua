@@ -1,4 +1,4 @@
-require "common.smoothed_motion_1d"
+require "common.smoothed_motion"
 require "common.player_body"
 
 rt.settings.overworld.player_recorder_body = {
