@@ -24,6 +24,7 @@ function ow.NOOP:instantiate(object, stage, scene)
                 table.insert(self._contour, y + math.sin(angle) * radius)
             end
 
+            self._contour = rt.Polyline(self._contour)
             self._fill = rt.MeshCircle(x, y, radius)
         else
             self._contour = object:create_contour():close()
@@ -38,8 +39,8 @@ function ow.NOOP:draw()
     local r, g, b, a = rt.Palette.TRUE_MAGENTA:unpack()
 
     love.graphics.setColor(r, g, b, a)
-    self._contour:draw()
+    if self._contour ~= nil then self._contour:draw() end
 
     love.graphics.setColor(r, g, b, 0.5 * a)
-    self._fill:draw()
+    if self._fill ~= nil then self._fill:draw() end
 end

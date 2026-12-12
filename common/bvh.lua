@@ -779,7 +779,7 @@ do
                             properties[property_result_size + 2] = nodes[base + _data_b_offset]
                             properties[property_result_size + 3] = nodes[base + _data_c_offset]
                             properties[property_result_size + 4] = nodes[base + _data_d_offset]
-                            property_result_size = property_result_size + 5
+                            property_result_size = property_result_size + 4
                         end
                     end
                 end

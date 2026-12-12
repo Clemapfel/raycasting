@@ -169,11 +169,11 @@ function ow.Stage:instantiate(scene, id)
     render_priority_to_entry[hitbox_render_priority] = {
         priority = hitbox_render_priority,
         objects = { {
-            draw = function()
-                ow.Hitbox:draw_base()
-                self._normal_map:draw_shadow(self._scene:get_camera())
-            end
-       } }
+                        draw = function()
+                            ow.Hitbox:draw_base()
+                            self._normal_map:draw_shadow(self._scene:get_camera())
+                        end
+                    } }
     }
 
     -- checkpoint to checkpoint split
@@ -486,7 +486,7 @@ function ow.Stage:draw_above_bloom()
     for object in values(self._above_bloom) do
         object:draw(math.huge) -- above bloom priority
     end
-    
+
     self._contour_manager:debug_draw(self._scene)
 end
 
@@ -503,6 +503,7 @@ function ow.Stage:update(delta)
     end
 
     self._world:update(delta)
+    self._contour_manager:update(delta)
     rt.SoundManager:set_player_position(self._scene:get_player():get_position())
 
     for object in values(self._to_update) do
@@ -608,7 +609,7 @@ function ow.Stage:instance_to_object_wrapper(instance)
         return nil
     end
 
-    return self._wrapper_id_to_wrapper[self._instance_to_wrapper[instance]]
+    return self._instance_to_wrapper[instance]
 end
 
 local _no_timestamp = -1

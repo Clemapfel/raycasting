@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1547,
+  nextobjectid = 1554,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -398,7 +398,7 @@ return {
         {
           id = 1542,
           name = "",
-          type = "AcceleratorSurface",
+          type = "Hitbox",
           shape = "polygon",
           x = 5744,
           y = -144,
@@ -437,28 +437,48 @@ return {
           properties = {}
         },
         {
-          id = 1544,
+          id = 1550,
           name = "",
-          type = "AirDashNode",
-          shape = "ellipse",
-          x = 5667.95,
-          y = -332.597,
-          width = 108.045,
-          height = 108.597,
+          type = "Fireflies",
+          shape = "point",
+          x = 5584,
+          y = -64,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1552,
+          name = "",
+          type = "Path",
+          shape = "point",
+          x = 5520,
+          y = -352,
+          width = 0,
+          height = 0,
           rotation = 0,
           opacity = 1,
           visible = true,
           properties = {
-            ["direction"] = { id = 1545 }
+            ["next"] = { id = 1553 },
+            ["target"] = {
+              1547,
+              1549,
+              1548,
+              "test"
+            }
           }
         },
         {
-          id = 1545,
+          id = 1553,
           name = "",
-          type = "AirDashNodeDirection",
+          type = "PathNode",
           shape = "point",
-          x = 5824,
-          y = -336,
+          x = 5504,
+          y = -112,
           width = 0,
           height = 0,
           rotation = 0,
@@ -527,6 +547,26 @@ return {
             { x = 0, y = 560 },
             { x = 656, y = 560 },
             { x = 656, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1551,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 4912,
+          y = 96,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = false,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 1056, y = 0 },
+            { x = 1056, y = -592 },
+            { x = 0, y = -592 }
           },
           properties = {}
         }
@@ -1331,6 +1371,63 @@ return {
             { x = 256, y = 224 },
             { x = 256, y = 16 },
             { x = 240, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1547,
+          name = "",
+          type = "SlipperyMovableHitbox",
+          shape = "polygon",
+          x = 5440,
+          y = -256,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = -64, y = 48 },
+            { x = 16, y = 96 }
+          },
+          properties = {}
+        },
+        {
+          id = 1548,
+          name = "",
+          type = "SlipperyMovableHitbox",
+          shape = "polygon",
+          x = 5393.74,
+          y = -154.86,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 174.26, y = -181.14 },
+            { x = 14.2603, y = 10.86 }
+          },
+          properties = {}
+        },
+        {
+          id = 1549,
+          name = "",
+          type = "SlipperyMovableHitbox",
+          shape = "polygon",
+          x = 5411.86,
+          y = -202.636,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 259.901, y = 42.6359 },
+            { x = 219.11, y = -65.8979 }
           },
           properties = {}
         }

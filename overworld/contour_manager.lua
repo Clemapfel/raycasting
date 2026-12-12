@@ -37,6 +37,18 @@ local _call = function(object, name, ...)
     return object[name](object, ...)
 end
 
+-- Paint record field offsets.
+local _t_min_offset = 1
+local _t_max_offset = 2
+local _ax_offset = 3
+local _ay_offset = 4
+local _bx_offset = 5
+local _by_offset = 6
+local _r_offset = 7
+local _g_offset = 8
+local _b_offset = 9
+local _a_offset = 10
+
 --- @brief
 function ow.ContourManager:initialize(objects)
     self._bvh = rt.BVH()
@@ -47,6 +59,7 @@ function ow.ContourManager:initialize(objects)
     self._hash_to_segment = {}
     self._hash_to_contour = {}
     self._hash_to_paint_entries = {}
+    self._hash_to_paint_frame = {}
 
     for object in values(objects) do
         -- verify interface
@@ -91,12 +104,14 @@ function ow.ContourManager:initialize(objects)
                     should_query_is_active = query_active,
 
                     object = object,
-                    hashes = {}
+                    hashes = {},
+                    contour_edges = {}
                 }
 
                 contour:close()
                 for i = 1, contour:get_n_edges() do
                     local ax, ay, bx, by = contour:get_edge(i)
+                    entry.contour_edges[i] = { ax, ay, bx, by }
                     ax = ax + entry.offset_x
                     ay = ay + entry.offset_y
                     bx = bx + entry.offset_x
@@ -129,14 +144,44 @@ function ow.ContourManager:update(_)
         end
 
         local needs_update = false
+        local offset_delta_x, offset_delta_y = 0, 0
 
         local mode = entry.mode
         if mode ~= ow.ContourMode.STATIC then
-            if entry.mode ~= ow.ContourMode.STATIC and entry.should_query_offset then
+            if entry.should_query_offset then
                 local new_offset_x, new_offset_y = _call(object, _get_contour_offset)
                 if entry.offset_x ~= new_offset_x or entry.offset_y ~= new_offset_y then
+                    offset_delta_x = new_offset_x - entry.offset_x
+                    offset_delta_y = new_offset_y - entry.offset_y
                     entry.offset_x, entry.offset_y = new_offset_x, new_offset_y
                     needs_update = true
+                end
+            end
+        end
+
+        if mode == ow.ContourMode.KINEMATIC
+            and (offset_delta_x ~= 0 or offset_delta_y ~= 0)
+        then
+            local paint_entries = self._hash_to_paint_entries
+            local paint_frames = self._hash_to_paint_frame
+
+            for i = 1, #entry.hashes do
+                local hash = entry.hashes[i]
+                local frame = paint_frames[hash]
+                if frame ~= nil then
+                    frame.ox = frame.ox + offset_delta_x
+                    frame.oy = frame.oy + offset_delta_y
+                end
+
+                local paint_entry = paint_entries[hash]
+                if paint_entry ~= nil then
+                    for node in paint_entry:iterate_nodes() do
+                        local record = node.value
+                        record[_ax_offset] = record[_ax_offset] + offset_delta_x
+                        record[_ay_offset] = record[_ay_offset] + offset_delta_y
+                        record[_bx_offset] = record[_bx_offset] + offset_delta_x
+                        record[_by_offset] = record[_by_offset] + offset_delta_y
+                    end
                 end
             end
         end
@@ -144,6 +189,30 @@ function ow.ContourManager:update(_)
         if mode == ow.ContourMode.DYNAMIC then
             local new_contour = _call(object, _get_contour)
             rt.assert(entry.contour:get_n_nodes() == new_contour:get_n_nodes(), "In ow.ContourManager: object `", meta.typeof(object), "` has contour mode `DYNAMIC`, but it's changed contour has a different number of vertices than on initialization")
+
+            local contour_changed = false
+            for i = 1, #entry.contour_edges do
+                local ax, ay, bx, by = new_contour:get_edge(i)
+                local previous = entry.contour_edges[i]
+                if previous[1] ~= ax or previous[2] ~= ay
+                    or previous[3] ~= bx or previous[4] ~= by
+                then
+                    contour_changed = true
+                    previous[1], previous[2], previous[3], previous[4] = ax, ay, bx, by
+                end
+            end
+
+            if contour_changed then
+                local paint_entries = self._hash_to_paint_entries
+                local paint_frames = self._hash_to_paint_frame
+
+                for i = 1, #entry.hashes do
+                    local hash = entry.hashes[i]
+                    paint_entries[hash] = nil
+                    paint_frames[hash] = nil
+                end
+            end
+
             entry.contour = new_contour
             needs_update = true
         end
@@ -198,7 +267,6 @@ do
         local p1_inside = p1_dist_sq <= radius_sq
         local p2_inside = p2_dist_sq <= radius_sq
 
-        -- Handle a point segment before any division by segment_length.
         if segment_length == 0 then
             if p1_inside then
                 return 0, 0, x1, y1, x2, y2
@@ -207,12 +275,10 @@ do
             end
         end
 
-        -- Both endpoints are inside the circle.
         if p1_inside and p2_inside then
             return 0, segment_length, x1, y1, x2, y2
         end
 
-        -- Early exit: closest point on the segment is outside the circle.
         if not p1_inside and not p2_inside then
             local ndx, ndy = dx / segment_length, dy / segment_length
 
@@ -267,17 +333,6 @@ do
         iy2 + cy
     end
 
-    local _t_min_offset = 1
-    local _t_max_offset = 2
-    local _ax_offset = 3
-    local _ay_offset = 4
-    local _bx_offset = 5
-    local _by_offset = 6
-    local _r_offset = 7
-    local _g_offset = 8
-    local _b_offset = 9
-    local _a_offset = 10
-
     local function _point_on_segment(t, t_min, t_max, ax, ay, bx, by)
         local u = (t - t_min) / (t_max - t_min)
 
@@ -289,21 +344,6 @@ do
     --- @brief
     local _EPSILON = 1e-6
 
-    local function _point_on_segment(t, t_min, t_max, ax, ay, bx, by)
-        local length = t_max - t_min
-
-        if length <= 0 then
-            return ax, ay
-        end
-
-        local u = math.clamp((t - t_min) / length, 0, 1)
-
-        return
-        ax + (bx - ax) * u,
-        ay + (by - ay) * u
-    end
-
-    -- Project a world-space point onto the persistent segment frame.
     local function _project_to_frame(x, y, frame)
         return
         (x - frame.ox) * frame.dx +
@@ -318,7 +358,6 @@ do
             return
         end
 
-        -- Initialize storage defensively.
         self._hash_to_paint_entries = self._hash_to_paint_entries or {}
         self._hash_to_paint_frame = self._hash_to_paint_frame or {}
 
@@ -329,7 +368,6 @@ do
             self:get_visible_subsegments_in_circle(x, y, x, y, radius, false)
         ) do
 
-            -- Find the part of this segment inside the circle.
             local clip_t_min, clip_t_max, ax, ay, bx, by =
             _clip_segment_in_circle(
                 result.ax, result.ay,
@@ -340,11 +378,6 @@ do
             if clip_t_min ~= nil
                 and clip_t_max - clip_t_min > _EPSILON
             then
-
-                --------------------------------------------------
-                -- Establish a persistent coordinate frame.
-                --------------------------------------------------
-
                 local hash = result.hash
                 local frame = frames[hash]
 
@@ -367,20 +400,8 @@ do
                 end
 
                 if frame ~= nil then
-
-                    --------------------------------------------------
-                    -- Convert clipped endpoints into frame space.
-                    --------------------------------------------------
-
                     local ta = _project_to_frame(ax, ay, frame)
                     local tb = _project_to_frame(bx, by, frame)
-
-                    -- IMPORTANT:
-                    -- The returned segment may have the opposite
-                    -- orientation from the persistent frame.
-                    --
-                    -- Always keep coordinates and world-space
-                    -- endpoints in the same orientation.
 
                     local t_min, t_max
 
@@ -395,11 +416,6 @@ do
                     end
 
                     if t_max - t_min > _EPSILON then
-
-                        --------------------------------------------------
-                        -- Remove the new paint interval from old records.
-                        --------------------------------------------------
-
                         local entry = entries[hash]
                         local records = {}
 
@@ -416,7 +432,6 @@ do
                                 local old_bx = other[_bx_offset]
                                 local old_by = other[_by_offset]
 
-                                -- Ignore invalid or zero-length records.
                                 if old_t_max > old_t_min then
 
                                     local overlap_min =
@@ -424,23 +439,11 @@ do
 
                                     local overlap_max =
                                     math.min(old_t_max, t_max)
-
-                                    --------------------------------------------------
-                                    -- No overlap: preserve the entire old segment.
-                                    --------------------------------------------------
-
                                     if overlap_min >= overlap_max then
 
                                         records[#records + 1] = other
 
                                     else
-
-                                        --------------------------------------------------
-                                        -- Left remainder.
-                                        --
-                                        -- Keep the old color before the new paint.
-                                        --------------------------------------------------
-
                                         if overlap_min > old_t_min then
 
                                             local cut_x, cut_y =
@@ -468,12 +471,6 @@ do
                                             }
                                         end
 
-                                        --------------------------------------------------
-                                        -- Right remainder.
-                                        --
-                                        -- Keep the old color after the new paint.
-                                        --------------------------------------------------
-
                                         if overlap_max < old_t_max then
 
                                             local cut_x, cut_y =
@@ -500,17 +497,10 @@ do
                                                 other[_a_offset]
                                             }
                                         end
-
-                                        -- The overlapping portion is deliberately
-                                        -- discarded. The new paint replaces it.
                                     end
                                 end
                             end
                         end
-
-                        --------------------------------------------------
-                        -- Insert the new paint.
-                        --------------------------------------------------
 
                         records[#records + 1] = {
                             t_min,
@@ -524,10 +514,6 @@ do
                             color:unpack()
                         }
 
-                        --------------------------------------------------
-                        -- Keep records ordered along the segment.
-                        --------------------------------------------------
-
                         table.sort(records, function(a, b)
                             if a[_t_min_offset] == b[_t_min_offset] then
                                 return a[_t_max_offset] < b[_t_max_offset]
@@ -535,10 +521,6 @@ do
 
                             return a[_t_min_offset] < b[_t_min_offset]
                         end)
-
-                        --------------------------------------------------
-                        -- Rebuild the linked list.
-                        --------------------------------------------------
 
                         local updated = rt.LinkedList()
 
@@ -912,9 +894,6 @@ do
         return t_enter, t_max
     end
 
-    -- Clips the accumulated visible segment to the selected shape (circle for
-    -- circle queries, rectangle for AABB queries) and appends it to result.
-    -- Always returns nil so callers can do `current_edge_i = _push_current(...)`.
     local function _push_current(
         result, edges, hash_to_entry, hash_to_contour,
         current_edge_i, ax, ay, bx, by,
@@ -954,7 +933,7 @@ do
             ax, ay = mix2(original_ax, original_ay, bx, by, t_start)
             bx, by = mix2(original_ax, original_ay, bx, by, t_end)
         else
-            -- Liang-Barsky clipping against the requested AABB.
+            -- liang-barsky
             local dx, dy = bx - ax, by - ay
             local t_start, t_end = 0, 1
             local is_visible = true
@@ -1417,7 +1396,6 @@ do
                     local edge_i = active_edges[candidate_i]
                     local edge_base = (edge_i - 1) * _edge_stride
 
-                    -- Synthetic AABB edges define clipping/events, not occlusion.
                     if edges[edge_base + _edge_is_bound_offset] == 0 then
                         local distance, _, _, overlap_end = _ray_segment_intersection(
                             edges, edge_i, dir_x, dir_y,
@@ -1451,9 +1429,6 @@ do
                 end
             end
 
-            -- The polygon is the visible part of the rectangle along this angular
-            -- sector. If the origin is outside, this is a quad between entry and
-            -- exit rays; if it is inside, the entry points collapse to the origin.
             if compute_polygon and clip_to_aabb and ray_enter ~= nil then
                 local dir1_x, dir1_y = cos(angle1), sin(angle1)
                 local dir2_x, dir2_y = cos(angle2), sin(angle2)
@@ -1632,8 +1607,7 @@ do
         return result
     end
 
-    --- @brief Query visibility from an origin, clipping subsegments to a circle.
-    --- The candidate and polygon bounds are the circle's enclosing AABB.
+    --- @brief
     function ow.ContourManager:get_visible_subsegments_in_circle(
         origin_x, origin_y,
         circle_x, circle_y, circle_r,

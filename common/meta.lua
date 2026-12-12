@@ -358,7 +358,7 @@ do
 end
 
 function meta.is_enum_value(x, enum)
-    local is_present = _g_type(enum) == "table" and _enum_to_value_to_is_present[enum]
+    local is_present = _enum_to_value_to_is_present[enum]
     if is_present == nil then
         rt.error("In meta.is_enum_value: for argument #2: expected `Enum`, got `", meta.typeof(enum), "`")
         return false

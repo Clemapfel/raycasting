@@ -97,6 +97,13 @@ function ow.StageConfig:instantiate(stage_id)
 
     local layer_i_to_objects = ow.ObjectWrapper.parse_object_groups(stage_id, _get(self._config, "layers"))
 
+    local object_id_to_wrapper = {}
+    for objects in values(layer_i_to_objects) do
+        for object in values(objects) do
+            object_id_to_wrapper[object.id] = object
+        end
+    end
+
     local layer_i = 1
     local n_layers = 0
     for layer_entry in values(_get(self._config, "layers")) do
@@ -109,7 +116,8 @@ function ow.StageConfig:instantiate(stage_id)
             x_offset = _get(layer_entry, "offsetx"),
             y_offset = _get(layer_entry, "offsety"),
             spritebatches = {},
-            objects = {}
+            objects = {},
+            properties = {}
         }
 
         self._layer_i_to_layer[layer_i] = to_add
@@ -206,11 +214,28 @@ function ow.StageConfig:instantiate(stage_id)
                 end
             end
 
-            -- set object wrapper body type based on whether a path points to it
             for path in values(all_path_objects) do
                 for property in values(path:get_property_names()) do
                     if rt.settings.overworld.path.is_target_property_pattern(property) then
-                        path:get_object(property, true).should_be_kinematic = true
+                        local target = path:get(property, true)
+                        if meta.isa(target, ow.ObjectWrapper) then
+                            target.should_be_kinematic = true
+                        elseif meta.is_table(target) then
+                            for key, value in pairs(target) do
+                                local target_wrapper = value
+
+                                if meta.is_number(value) then
+                                    target_wrapper = object_id_to_wrapper[value]
+                                    if target_wrapper ~= nil then
+                                        target[key] = target_wrapper
+                                    end
+                                end
+
+                                if meta.isa(target_wrapper, ow.ObjectWrapper) then
+                                    target_wrapper.should_be_kinematic = true
+                                end
+                            end
+                        end
                     end
                 end
             end

@@ -205,6 +205,11 @@ function ow.MovableHitbox:get_contour_offset()
 end
 
 --- @brief
+function ow.MovableHitbox:get_contour_mode()
+    return ow.ContourMode.KINEMATIC
+end
+
+--- @brief
 function ow.MovableHitbox:get_is_visible()
     return self._stage:get_is_body_visible(self._body)
 end

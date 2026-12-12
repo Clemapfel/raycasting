@@ -594,7 +594,7 @@ do
         end
     end
 
-    local _HALF_PI = math.pi / 2
+    local _HALF_PI =     math.pi / 2
     local _TAU = math.tau
     local empty = {}
 

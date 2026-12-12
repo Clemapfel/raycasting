@@ -98,9 +98,17 @@ function ow.Path:instantiate(object, stage, scene)
     -- get additional targets
     for property_name in values(object:get_property_names()) do
         if rt.settings.overworld.path.is_target_property_pattern(property_name) then
-            local target = object:get_object(property_name, false)
-            if target ~= nil then
-                table.insert(targets, target)
+            local target_property = object:get(property_name, false)
+
+            if meta.isa(target_property, ow.ObjectWrapper) then
+                table.insert(targets, target_property)
+
+            elseif meta.is_table(target_property) then
+                for _, target in pairs(target_property) do
+                    if meta.isa(target, ow.ObjectWrapper) then
+                        table.insert(targets, target)
+                    end
+                end
             end
         end
     end

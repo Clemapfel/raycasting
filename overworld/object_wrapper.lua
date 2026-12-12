@@ -212,11 +212,28 @@ function ow.ObjectWrapper:_as_point(x, y, origin_x, origin_y)
     })
 end
 
+local function _clone_property_value(value)
+   if meta.isa(value, ow.ObjectWrapper) then
+        return value
+    elseif meta.is_table(value) then
+        local out = {}
+        for key, child in pairs(value) do
+            out[key] = _clone_property_value(child)
+        end
+        return out
+    end
+    return value
+end
+
 --- @brief
 function ow.ObjectWrapper:clone()
     local out = ow.ObjectWrapper(self.type, self.id, self.scope)
     for k, v in pairs(self) do
-        out[k] = v
+        if k == "properties" then
+            out[k] = _clone_property_value(v)
+        else
+            out[k] = v
+        end
     end
     return out
 end
@@ -729,8 +746,8 @@ function ow.ObjectWrapper:_initialize_contour_prototype()
 
     if #self.contour >= 6 then
         self.contour = rt.Polyline(self.contour)
-            :set_winding(rt.PolylineWinding.CLOCKWISE)
-            :get_vertices()
+                         :set_winding(rt.PolylineWinding.CLOCKWISE)
+                         :get_vertices()
     end
 
     local centroid_x = self.physics_body_x
@@ -899,7 +916,7 @@ end
 --- @brief
 function ow.ObjectWrapper:list_properties()
     local out = {}
-    for key, value in pairs(sefl.properties) do
+    for key, value in pairs(self.properties) do
         out[key] = value
     end
     return out
@@ -1039,7 +1056,7 @@ function ow.ObjectWrapper:get_object(id, assert_exists)
         return nil
     end
 
-    if not meta.is_table(out) then
+    if not meta.isa(out, ow.ObjectWrapper) then
         rt.error("In ow.ObjectWrapper: when trying to access property `", id, "` of object `", self.id, "` in stage `", self.scope, "`: expected `ObjectWrapper`, got `", meta.typeof(out), "`")
     end
 
@@ -1060,7 +1077,7 @@ function ow.ObjectWrapper:get_list(id, assert_exists)
         return nil
     end
 
-    if not meta.is_table(out) then
+    if not meta.is_table(out) or meta.isa(out, ow.ObjectWrapper) then
         rt.error("In ow.ObjectWrapper: when trying to access property `", id, "` of object `", self.id, "` in stage `", self.scope, "`: expected `Table`, got `", meta.typeof(out), "`")
     end
 
@@ -1174,11 +1191,14 @@ local function _decode_gid(gid)
 end
 
 local _is_object = function(x)
-    return meta.is_table(x) and x["id"] ~= nil
+    return meta.is_table(x)
+        and x["id"] ~= nil
+        and next(x) == "id"
+        and next(x, "id") == nil
 end
 
 local _is_list = function(x)
-    return meta.is_table(x) and x["id"] == nil
+    return meta.is_table(x) and not _is_object(x)
 end
 
 local _is_plain = function(x)
@@ -1186,21 +1206,25 @@ local _is_plain = function(x)
 end
 
 local function _parse_property(wrapper, x, path)
-    if meta.is_table(x) and x.id ~= nil then
-        -- tiled object pointer
+    if _is_object(x) then
         table.insert(wrapper.to_replace, {
             path = table.deepcopy(path),
             value = { id = _get(x, "id") }
         })
-    elseif meta.is_table(x) then
-        -- tiled list property
-        for i, value in ipairs(x) do
-            local child_path = table.deepcopy(path)
-            table.insert(child_path, i)
-            _parse_property(wrapper, value, child_path)
+    elseif _is_list(x) then
+        if next(x) == nil then
+            table.insert(wrapper.to_replace, {
+                path = table.deepcopy(path),
+                value = {}
+            })
+        else
+            for key, value in pairs(x) do
+                local child_path = table.deepcopy(path)
+                table.insert(child_path, key)
+                _parse_property(wrapper, value, child_path)
+            end
         end
     else
-        -- plain data property
         table.insert(wrapper.to_replace, {
             path = table.deepcopy(path),
             value = x
