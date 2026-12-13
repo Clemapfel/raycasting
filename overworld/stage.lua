@@ -130,18 +130,11 @@ function ow.Stage:instantiate(scene, id)
     )
     self._normal_map._debug_draw_enabled = true
 
-    -- static hitbox mirrors
-
     self._contour_bodies = {}
 
-    self._paint_spatter = ow.PaintSpatter(self, scene)
-    self._shadow_cast = ow.ShadowCast(scene)
-
-    self._mirror = ow.Mirror(
-        scene,
-        function() ow.Hitbox:draw_mask(false, true) end,
-        function() ow.Hitbox:draw_mask(true, false) end
-    )
+    self._paint_spatter = ow.PaintSpatter(self)
+    self._shadow_cast = ow.ShadowCast(self)
+    self._mirror = ow.Mirror(self)
 
     -- misc
 
@@ -169,11 +162,11 @@ function ow.Stage:instantiate(scene, id)
     render_priority_to_entry[hitbox_render_priority] = {
         priority = hitbox_render_priority,
         objects = { {
-                        draw = function()
-                            ow.Hitbox:draw_base()
-                            self._normal_map:draw_shadow(self._scene:get_camera())
-                        end
-                    } }
+            draw = function()
+                ow.Hitbox:draw_base()
+                self._normal_map:draw_shadow(self._scene:get_camera())
+            end
+        } }
     }
 
     -- checkpoint to checkpoint split
@@ -412,19 +405,8 @@ function ow.Stage:instantiate(scene, id)
 
     -- wait for initialization in case objects construct contours during that signal handler
 
-    self._contour_query:initialize(
-        all_objects
-    )
-
-    self._shadow_cast:initialize(
-        self._contour_bodies
-    )
-
-    self._mirror:initialize(
-        ow.Hitbox:get_contours(false, true) -- slippery
-    )
-
-    self._scene:get_player():set_contour_query(self._shadow_cast._query)
+    self._contour_query:initialize(all_objects)
+    self._scene:get_player():set_contour_query(self._contour_query)
 
     self._is_first_spawn = true
     self:signal_connect("respawn", function()
@@ -471,6 +453,7 @@ end
 function ow.Stage:draw_bloom()
     self._paint_spatter:draw_bloom()
     self._shadow_cast:draw_bloom()
+    self._mirror:draw_bloom()
 
     for object in values(self._bloom_objects) do
         object:draw_bloom()
@@ -505,6 +488,12 @@ function ow.Stage:update(delta)
 
     self._paint_spatter:update(delta)
 
+    self._mirror:update(delta)
+    self._mirror:set_intensity(self._scene:get_player():get_flow())
+
+    self._shadow_cast:update(delta)
+    self._shadow_cast:set_intensity(self._scene:get_player():get_flow())
+
     -- update stage objects
     for object in values(self._to_update) do
         object:update(delta)
@@ -516,13 +505,8 @@ function ow.Stage:update(delta)
 
     rt.Animalese:update(delta) -- update global animalese playback
 
-    self._shadow_cast:set_intensity(self._scene:get_player():get_flow())
-
     -- only update visual-only objects when a new render frame is required
     if rt.SceneManager:get_frame_index() ~= _last_frame_i then
-        self._mirror:update(delta)
-        self._shadow_cast:update(delta)
-
         if self._normal_map_done and self._light_mask_needs_update == true then
             -- collect light sources and visible bodies
             local light_map = rt.SceneManager:get_light_map()
@@ -842,13 +826,9 @@ function ow.Stage:reset()
     -- reset geometry
     self._contour_query:reset()
 
-    self._shadow_cast = ow.ShadowCast(self._scene)
-
-    self._mirror = ow.Mirror(
-        self._scene,
-        function() ow.Hitbox:draw_mask(false, true) end,
-        function() ow.Hitbox:draw_mask(true, false) end
-    )
+    self._paint_spatter:reset()
+    self._shadow_cast:reset()
+    self._mirror:reset()
 
     self:signal_emit("reset")
 end

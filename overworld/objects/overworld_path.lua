@@ -1,7 +1,6 @@
 require "common.path"
 require "common.spline"
 require "overworld.normal_map"
-require "overworld.mirror"
 require "overworld.movable_object"
 require "overworld.path_rail"
 

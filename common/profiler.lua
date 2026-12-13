@@ -11,6 +11,8 @@ rt.settings.profiler = {
         --"SoftBody:(.*)",
         --"VisibilityQuery:(.*)",
         --"DelaunayTriangulation:(.*)"
+
+        "ContourQuery:(.*)"
     },
     blacklist = {
         "LinkedList(.*)"

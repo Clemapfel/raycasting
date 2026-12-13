@@ -71,6 +71,7 @@ uniform vec4 axis_of_reflection;
 uniform float radius;
 uniform vec2 player_position;
 uniform vec4 player_color;
+uniform float intensity;
 
 vec4 effect(vec4 color, sampler2D img, vec2 texture_coords, vec2 screen_coords)
 {
@@ -99,8 +100,8 @@ vec4 effect(vec4 color, sampler2D img, vec2 texture_coords, vec2 screen_coords)
 
     const float glow_intensity = 0.2;
     const float mirror_opacity = 0.25;
-    const float diffuse_inensity = 0.5;
-    return vec4(mirror_opacity * texel * mirror_falloff + glow * player_color * glow_intensity + diffuse * player_color * diffuse_inensity);
+    const float diffuse_intensity = 0.5;
+    return vec4(mirror_opacity * texel * mirror_falloff + (1.0 + 0.25 * intensity) * color.a * glow * player_color * glow_intensity + diffuse * player_color * diffuse_intensity);
 }
 
 #endif

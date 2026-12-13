@@ -1,20 +1,19 @@
 require "overworld.contour_query"
 
-rt.settings.overworld.blood_splatter = {
+rt.settings.overworld.paint_spatter = {
     line_width = 3.5,
-    subdivision_length = rt.settings.player.radius / 2,
-    hue_difference_threshold = 1 / 8
+    segment_light_intensity = 0.15
 }
 
 --- @class ow.PaintSpatter
 ow.PaintSpatter = meta.class("PaintSpatter")
 
 --- @brief
-function ow.PaintSpatter:instantiate(stage, scene)
-    meta.typecheck(stage, ow.Stage, scene, ow.OverworldScene)
+function ow.PaintSpatter:instantiate(stage)
+    meta.typecheck(stage, ow.Stage)
     meta.install(self, {
         _stage = stage,
-        _scene = scene,
+        _scene = stage:get_scene(),
 
         _segments = {}, -- Table<Table<Number, Number, Number, Number>>
         _segment_colors = {}, -- Table<rt.RGBA>
@@ -52,7 +51,7 @@ local _t = 0.1 -- experimentally determined to compensate best
 function ow.PaintSpatter:draw()
     love.graphics.push("all")
 
-    local line_width = rt.settings.overworld.blood_splatter.line_width
+    local line_width = rt.settings.overworld.paint_spatter.line_width
     love.graphics.setLineWidth(line_width)
     love.graphics.setLineStyle("rough")
     love.graphics.setLineJoin("bevel")
@@ -77,7 +76,7 @@ function ow.PaintSpatter:draw_bloom()
     love.graphics.push("all")
 
     local brightness_offset = math.mix(1, rt.settings.impulse_manager.max_brightness_factor, self._impulse:get_pulse())
-    local line_width = rt.settings.overworld.blood_splatter.line_width
+    local line_width = rt.settings.overworld.paint_spatter.line_width
     love.graphics.setLineWidth(line_width)
     love.graphics.setLineStyle("rough")
     love.graphics.setLineJoin("bevel")
@@ -99,12 +98,17 @@ end
 
 --- @brief
 function ow.PaintSpatter:collect_segment_lights(callback)
+    local intensity = rt.settings.overworld.paint_spatter.segment_light_intensity
     for i = 1, self._n_segments do
         local segment = self._segments[i]
         local color = self._segment_colors[i]
 
         local r, g, b, a = color:unpack()
-        a = 0.15
-        callback(segment[1], segment[2], segment[3], segment[4], r, g, b, a)
+        callback(segment[1], segment[2], segment[3], segment[4], r, g, b, a * intensity)
     end
+end
+
+--- @brief
+function ow.PaintSpatter:reset()
+    self._segments, self._segment_colors, self._n_segments = {}, {}, 0
 end

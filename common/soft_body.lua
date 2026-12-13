@@ -320,7 +320,7 @@ end
 
 --- @brief
 function rt.SoftBody:set_contour_query(query)
-    meta.typecheck(query, ow.VisibilityQuery)
+    meta.typecheck(query, ow.ContourQuery)
     self._query = query
 end
 
@@ -1307,13 +1307,15 @@ do -- update
 
             self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
 
-            for segment_data in values(self._query:get_visible_segments(
+            local collision_segments, collision_normals, n_collision_segments = self._query:get_colliding_segments(
                 self._bounds.x + 0.5 * self._bounds.width,
                 self._bounds.y + 0.5 * self._bounds.height,
                 self._bounds
-            )) do
-                local ax, ay, bx, by = segment_data.ax, segment_data.ay, segment_data.bx, segment_data.by
-                local nx, ny = segment_data.normal_x, segment_data.normal_y
+            )
+
+            for i = 1, n_collision_segments do
+                local ax, ay, bx, by = table.unpack(collision_segments[i])
+                local nx, ny = table.unpack(collision_normals[i])
 
                 -- constraint assumes unit normals, skip zero-length segments / normals
                 local normal_length = magnitude(nx, ny)

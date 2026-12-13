@@ -185,7 +185,7 @@ end
 
 --- @brief
 function rt.PlayerBody:set_contour_query(query)
-    meta.typecheck(query, ow.VisibilityQuery)
+    meta.typecheck(query, ow.ContourQuery)
     for body in range(
         self._core_body,
         self._body_body

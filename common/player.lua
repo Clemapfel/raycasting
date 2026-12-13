@@ -3658,6 +3658,6 @@ end
 
 --- @brief
 function rt.Player:set_contour_query(query)
-    meta.typecheck(query, ow.VisibilityQuery)
+    meta.typecheck(query, ow.ContourQuery)
     self._graphics_body:set_contour_query(query)
 end

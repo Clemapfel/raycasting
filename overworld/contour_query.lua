@@ -256,6 +256,8 @@ function ow.ContourQuery:update(_)
             end
 
             if contour_changed then
+                -- changed geometry invalidates paint because its old coordinates no longer
+                -- describe the current contour edges.
                 local paint_entries = self._hash_to_paint_entries
                 local paint_frames = self._hash_to_paint_frame
 
@@ -263,6 +265,31 @@ function ow.ContourQuery:update(_)
                     local hash = entry.hashes[i]
                     paint_entries[hash] = nil
                     paint_frames[hash] = nil
+                end
+            elseif offset_delta_x ~= 0 or offset_delta_y ~= 0 then
+                -- dynamic contours can move without changing their local geometry.
+                -- translate the stored world-space paint just like a kinematic contour.
+                local paint_entries = self._hash_to_paint_entries
+                local paint_frames = self._hash_to_paint_frame
+
+                for i = 1, #entry.hashes do
+                    local hash = entry.hashes[i]
+                    local frame = paint_frames[hash]
+                    if frame ~= nil then
+                        frame.ox = frame.ox + offset_delta_x
+                        frame.oy = frame.oy + offset_delta_y
+                    end
+
+                    local paint_entry = paint_entries[hash]
+                    if paint_entry ~= nil then
+                        for node in paint_entry:iterate_nodes() do
+                            local record = node.value
+                            record[_ax_offset] = record[_ax_offset] + offset_delta_x
+                            record[_ay_offset] = record[_ay_offset] + offset_delta_y
+                            record[_bx_offset] = record[_bx_offset] + offset_delta_x
+                            record[_by_offset] = record[_by_offset] + offset_delta_y
+                        end
+                    end
                 end
             end
 
@@ -304,63 +331,63 @@ function ow.ContourQuery:update(_)
     end
 end
 
-    --- @brief
-    function ow.ContourQuery:debug_draw(scene)
-        do return end
+--- @brief
+function ow.ContourQuery:debug_draw(scene)
+    do return end
 
-        meta.typecheck(scene, ow.OverworldScene)
-        local hashes = self._bvh:get_object_hashes_in_aabb(scene:get_camera():get_world_bounds():unpack())
+    meta.typecheck(scene, ow.OverworldScene)
+    local hashes = self._bvh:get_object_hashes_in_aabb(scene:get_camera():get_world_bounds():unpack())
 
-        --love.graphics.clear(0, 0, 0, 1)
+    --love.graphics.clear(0, 0, 0, 1)
 
 
-        love.graphics.setLineWidth(1)
-        for _, hash in ipairs(hashes) do
-            local aabb = self._bvh:object_get_aabb(hash)
-            local segment = self._hash_to_contour[hash]:get_vertices()
+    love.graphics.setLineWidth(1)
+    for _, hash in ipairs(hashes) do
+        local aabb = self._bvh:object_get_aabb(hash)
+        local segment = self._hash_to_contour[hash]:get_vertices()
 
-            love.graphics.setColor(0, 1, 0, 1)
-            --love.graphics.rectangle("line", aabb:unpack())
+        love.graphics.setColor(0, 1, 0, 1)
+        --love.graphics.rectangle("line", aabb:unpack())
 
-            love.graphics.setColor(1, 1, 1, 0.25)
-            --love.graphics.line(segment)
-        end
-
-        local cursor_x, cursor_y = scene:get_camera():screen_xy_to_world_xy(love.mouse.getPosition())
-        local bounds = scene:get_camera():get_world_bounds()
-
-        local player = scene:get_player()
-        local color = rt.RGBA(rt.lcha_to_rgba(rt.LCHA(0.8, 1, math.fract(1 / 8 * rt.SceneManager:get_elapsed()), 1):unpack()))
-        color:bind()
-        local player_r = 2 * player:get_radius()
-        love.graphics.setLineWidth(2)
-        love.graphics.circle("line", cursor_x, cursor_y, player_r)
-
-        if DEBUG_INPUT:get_is_down(rt.InputAction.CONFIRM) then
-            self:add_paint(cursor_x, cursor_y, player_r, color)
-            love.graphics.circle("fill", cursor_x, cursor_y, player_r)
-        end
-
-        local paint_segments, paint_colors, n_segments = self:get_paint(bounds)
-        for i = 1, #paint_segments do
-            paint_colors[i]:bind()
-            love.graphics.line(paint_segments[i])
-        end
-
-        local shadow_segments, shadow_tris = self:get_shadow_cast(
-            cursor_x, cursor_y,
-            bounds
-        )
-
-        love.graphics.setColor(1, 1, 1, 0.5)
-        for _, segment in ipairs(shadow_segments) do
-            love.graphics.line(segment)
-        end
-
-        for _, tri in ipairs(shadow_tris) do
-            love.graphics.polygon("fill", tri)
-        end
+        love.graphics.setColor(1, 1, 1, 0.25)
+        --love.graphics.line(segment)
     end
+
+    local cursor_x, cursor_y = scene:get_camera():screen_xy_to_world_xy(love.mouse.getPosition())
+    local bounds = scene:get_camera():get_world_bounds()
+
+    local player = scene:get_player()
+    local color = rt.RGBA(rt.lcha_to_rgba(rt.LCHA(0.8, 1, math.fract(1 / 8 * rt.SceneManager:get_elapsed()), 1):unpack()))
+    color:bind()
+    local player_r = 2 * player:get_radius()
+    love.graphics.setLineWidth(2)
+    love.graphics.circle("line", cursor_x, cursor_y, player_r)
+
+    if DEBUG_INPUT:get_is_down(rt.InputAction.CONFIRM) then
+        self:add_paint(cursor_x, cursor_y, player_r, color)
+        love.graphics.circle("fill", cursor_x, cursor_y, player_r)
+    end
+
+    local paint_segments, paint_colors, n_segments = self:get_paint(bounds)
+    for i = 1, #paint_segments do
+        paint_colors[i]:bind()
+        love.graphics.line(paint_segments[i])
+    end
+
+    local shadow_segments, shadow_tris = self:get_shadow_cast(
+        cursor_x, cursor_y,
+        bounds
+    )
+
+    love.graphics.setColor(1, 1, 1, 0.5)
+    for _, segment in ipairs(shadow_segments) do
+        love.graphics.line(segment)
+    end
+
+    for _, tri in ipairs(shadow_tris) do
+        love.graphics.polygon("fill", tri)
+    end
+end
 
 do
     local _line_segment_filter = { [rt.BVHObjectType.LINE_SEGMENT] = true }
@@ -1454,14 +1481,10 @@ function ow.ContourQuery:get_shadow_cast(px, py, aabb)
     return segments, tris, #segments
 end
 
-function ow.ContourQuery:get_collision(px, py, pr)
-    meta.typecheck(px, mt.Number, py, mt.Number, pr, mt.Number)
+function ow.ContourQuery:get_colliding_segments(px, py, aabb)
+    meta.typecheck(px, mt.Number, py, mt.Number, aabb, rt.AABB)
 
-    local hashes, properties = self._bvh:get_objects_in_aabb(
-        px - pr, py - pr,
-        2 * pr, 2 * pr
-    )
-
+    local hashes, properties = self._bvh:get_objects_in_aabb(aabb:unpack())
     local is_player_collision = self._hash_to_is_player_collision
 
     local segments, normals = {}, {}
@@ -1584,11 +1607,121 @@ do -- paint
 
     --- @brief
     local paint_eps = 1e-6
+    local paint_color_eps = 0.01
 
     local function _project_to_frame(x, y, frame)
         return
         (x - frame.ox) * frame.dx +
             (y - frame.oy) * frame.dy
+    end
+
+    local function _paint_colors_match(a, b)
+        return
+        math.abs(a[_r_offset] - b[_r_offset]) <= paint_color_eps and
+            math.abs(a[_g_offset] - b[_g_offset]) <= paint_color_eps and
+            math.abs(a[_b_offset] - b[_b_offset]) <= paint_color_eps and
+            math.abs(a[_a_offset] - b[_a_offset]) <= paint_color_eps
+    end
+
+    local function _merge_paint_records(records)
+        table.sort(records, function(a, b)
+            if a[_t_min_offset] == b[_t_min_offset] then
+                return a[_t_max_offset] < b[_t_max_offset]
+            end
+
+            return a[_t_min_offset] < b[_t_min_offset]
+        end)
+
+        local merged = {}
+        for _, record in ipairs(records) do
+            local previous = merged[#merged]
+            if previous ~= nil
+                and math.abs(record[_t_min_offset] - previous[_t_max_offset]) <= paint_eps
+                and _paint_colors_match(previous, record)
+            then
+                previous[_t_max_offset] = record[_t_max_offset]
+                previous[_bx_offset] = record[_bx_offset]
+                previous[_by_offset] = record[_by_offset]
+            else
+                merged[#merged + 1] = record
+            end
+        end
+
+        return merged
+    end
+
+    local function _clip_segment_to_aabb(
+        ax, ay, bx, by,
+        min_x, min_y, max_x, max_y
+    )
+        local dx, dy = bx - ax, by - ay
+        local t_min, t_max = 0, 1
+
+        -- liang-barsky clipping
+        local p, q = -dx, ax - min_x
+        if p == 0 then
+            if q < 0 then return nil end
+        else
+            local ratio = q / p
+            if p < 0 then
+                if ratio > t_max then return nil end
+                if ratio > t_min then t_min = ratio end
+            else
+                if ratio < t_min then return nil end
+                if ratio < t_max then t_max = ratio end
+            end
+        end
+
+        p, q = dx, max_x - ax
+        if p == 0 then
+            if q < 0 then return nil end
+        else
+            local ratio = q / p
+            if p < 0 then
+                if ratio > t_max then return nil end
+                if ratio > t_min then t_min = ratio end
+            else
+                if ratio < t_min then return nil end
+                if ratio < t_max then t_max = ratio end
+            end
+        end
+
+        p, q = -dy, ay - min_y
+        if p == 0 then
+            if q < 0 then return nil end
+        else
+            local ratio = q / p
+            if p < 0 then
+                if ratio > t_max then return nil end
+                if ratio > t_min then t_min = ratio end
+            else
+                if ratio < t_min then return nil end
+                if ratio < t_max then t_max = ratio end
+            end
+        end
+
+        p, q = dy, max_y - ay
+        if p == 0 then
+            if q < 0 then return nil end
+        else
+            local ratio = q / p
+            if p < 0 then
+                if ratio > t_max then return nil end
+                if ratio > t_min then t_min = ratio end
+            else
+                if ratio < t_min then return nil end
+                if ratio < t_max then t_max = ratio end
+            end
+        end
+
+        if t_min > t_max then return nil end
+        if (t_max - t_min) * math.magnitude(dx, dy) <= paint_eps then return nil end
+
+        return
+        ax + dx * t_min,
+        ay + dy * t_min,
+        ax + dx * t_max,
+        ay + dy * t_max
     end
 
     --- @brief
@@ -1751,21 +1884,18 @@ do -- paint
                             color:unpack()
                         }
 
-                        table.sort(records, function(a, b)
-                            if a[_t_min_offset] == b[_t_min_offset] then
-                                return a[_t_max_offset] < b[_t_max_offset]
-                            end
-
-                            return a[_t_min_offset] < b[_t_min_offset]
-                        end)
+                        records = _merge_paint_records(records)
 
                         local updated = rt.LinkedList()
-
                         for _, record in ipairs(records) do
                             updated:push_back(table.unpack(record))
                         end
 
-                        entries[hash] = updated
+                        if #records > 0 then
+                            entries[hash] = updated
+                        else
+                            entries[hash] = nil
+                        end
                     end
                 end
             end
@@ -1778,35 +1908,54 @@ do -- paint
         self._hash_to_paint_frame = {}
     end
 
-    --- @brie
+    --- @brief
     function ow.ContourQuery:get_paint(bounds)
         meta.typecheck(bounds, rt.AABB)
-        local hashes = self._bvh:get_object_hashes_in_aabb(bounds:unpack())
-        local is_paint = self._hash_to_is_paint
 
-        local segment, colors = {}, {}
+        local bounds_min_x, bounds_min_y, bounds_width, bounds_height = bounds:unpack()
+        local bounds_max_x = bounds_min_x + bounds_width
+        local bounds_max_y = bounds_min_y + bounds_height
+        local hashes = self._bvh:get_object_hashes_in_aabb(bounds:unpack())
+
+        local is_paint = self._hash_to_is_paint
+        local entries = self._hash_to_paint_entries or {}
+        local hash_to_entry = self._hash_to_entry
+
+        local segments, colors = {}, {}
         for hash in values(hashes) do
             if is_paint[hash] == true then
-                for _, paint_entry in pairs(self._hash_to_paint_entries) do
-                    for node in paint_entry:iterate_nodes() do
-                        local entry = node.value
-                        table.insert(colors, rt.RGBA(
-                            entry[_r_offset],
-                            entry[_g_offset],
-                            entry[_b_offset],
-                            entry[_a_offset]
-                        ))
+                local contour_entry = hash_to_entry[hash]
+                if contour_entry == nil or contour_entry.is_active ~= false then
+                    local paint_entry = entries[hash]
+                    if paint_entry ~= nil then
+                        for node in paint_entry:iterate_nodes() do
+                            local record = node.value
+                            local ax, ay, bx, by = _clip_segment_to_aabb(
+                                record[_ax_offset],
+                                record[_ay_offset],
+                                record[_bx_offset],
+                                record[_by_offset],
+                                bounds_min_x,
+                                bounds_min_y,
+                                bounds_max_x,
+                                bounds_max_y
+                            )
 
-                        table.insert(segment, {
-                            entry[_ax_offset],
-                            entry[_ay_offset],
-                            entry[_bx_offset],
-                            entry[_by_offset]
-                        })
+                            if ax ~= nil then
+                                segments[#segments + 1] = { ax, ay, bx, by }
+                                colors[#colors + 1] = rt.RGBA(
+                                    record[_r_offset],
+                                    record[_g_offset],
+                                    record[_b_offset],
+                                    record[_a_offset]
+                                )
+                            end
+                        end
                     end
                 end
             end
         end
-        return segment, colors, #segment
+
+        return segments, colors, #segments
     end
 end

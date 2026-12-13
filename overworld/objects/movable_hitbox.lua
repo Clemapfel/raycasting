@@ -1,6 +1,5 @@
 require "common.path"
 require "overworld.normal_map"
-require "overworld.mirror"
 require "overworld.shadow_cast"
 
 rt.settings.overworld.moving_hitbox = {
@@ -26,6 +25,9 @@ local schema = meta.schema({
     unjumpable = mt.Optional(ow.Boolean),
     unwalkable = mt.Optional(ow.Boolean)
 })
+
+ow.MovableHitbox._slippery_hitboxes = {}
+ow.MovableHitbox._sticky_hitboxes = {}
 
 --- @brief
 function ow.MovableHitbox:instantiate(object, stage, scene)
@@ -79,44 +81,26 @@ function ow.MovableHitbox:instantiate(object, stage, scene)
     self._is_slippery = object:get_boolean(b2.Tag.SLIPPERY)
     if self._is_slippery == nil then self._is_slippery = false end
 
-    if self._is_slippery then
-        self._mirror = ow.Mirror(
-            self._scene,
-            function() self._mesh:draw() end, -- mirror mask
-            nil  -- occluding mask
-        )
+    self._is_slippery = object:get_boolean(b2.Tag.SLIPPERY)
+    if self._is_slippery == nil then self._is_slippery = false end
 
-        self._mirror:initialize(
-            { self._contour:get_vertices() }, -- mirror
-            {} -- occluding
-        )
+    local hitboxes
+    if self._is_slippery then
+        hitboxes = ow.MovableHitbox._slippery_hitboxes
+    else
+        hitboxes = ow.MovableHitbox._sticky_hitboxes
     end
+
+    table.insert(hitboxes, self)
 end
 
 local dt = math.eps * 10e2
-
-function ow.MovableHitbox:update(delta)
-    local is_visible = self:get_is_visible()
-
-    if is_visible then
-        local offset_x, offset_y = self._body:get_position()
-
-        if self._mirror ~= nil then -- slippery
-            self._mirror:set_offset(offset_x, offset_y)
-            self._mirror:update(delta)
-        end
-    end
-end
 
 --- @brief
 function ow.MovableHitbox:draw(priority)
     if not self:get_is_visible() then return end
 
     local offset_x, offset_y = self._body:get_position()
-    if self._mirror ~= nil then
-        self._mirror:set_offset(offset_x, offset_y)
-    end
-
     if self._normal_map:get_is_done() then
         self._normal_map:set_offset(offset_x, offset_y)
     end
@@ -148,10 +132,6 @@ function ow.MovableHitbox:draw(priority)
         local camera = self._scene:get_camera()
         self._normal_map:draw_shadow(camera)
         self._normal_map:draw_light(camera)
-    end
-
-    if self._mirror ~= nil then
-        self._mirror:draw()
     end
 end
 
@@ -195,4 +175,110 @@ function ow.MovableHitbox:get_contour_type()
     else
         return ow.ContourType.PAINT, ow.ContourType.CAST_SHADOW
     end
+end
+
+local function _resolve_filters(sticky, slippery)
+    if sticky == nil then sticky = true end
+    if slippery == nil then slippery = true end
+    return sticky, slippery
+end
+
+local function _draw_hitboxes(hitboxes)
+    for hitbox in values(hitboxes) do
+        local x, y = hitbox._body:get_position()
+
+        love.graphics.push()
+        love.graphics.translate(x, y)
+        hitbox._mesh:draw()
+        love.graphics.pop()
+    end
+end
+
+local function _append_offset_tris(destination, hitboxes)
+    for hitbox in values(hitboxes) do
+        local x, y = hitbox._body:get_position()
+
+        for tri in values(hitbox._tris) do
+            table.insert(destination, {
+                tri[1] + x, tri[2] + y,
+                tri[3] + x, tri[4] + y,
+                tri[5] + x, tri[6] + y
+            })
+        end
+    end
+end
+
+local function _append_offset_contours(destination, hitboxes)
+    for hitbox in values(hitboxes) do
+        local x, y = hitbox._body:get_position()
+        local vertices = hitbox._contour:get_vertices()
+        local contour = {}
+
+        for i = 1, #vertices, 2 do
+            contour[i] = vertices[i] + x
+            contour[i + 1] = vertices[i + 1] + y
+        end
+
+        table.insert(destination, contour)
+    end
+end
+
+--- @brief
+function ow.MovableHitbox:draw_mask(sticky, slippery)
+    sticky, slippery = _resolve_filters(sticky, slippery)
+
+    love.graphics.setColor(1, 1, 1, 1)
+
+    if slippery then
+        _draw_hitboxes(ow.MovableHitbox._slippery_hitboxes)
+    end
+
+    if sticky then
+        _draw_hitboxes(ow.MovableHitbox._sticky_hitboxes)
+    end
+end
+
+--- @brief
+function ow.MovableHitbox:get_mesh_tris(sticky, slippery)
+    sticky, slippery = _resolve_filters(sticky, slippery)
+
+    local tris = {}
+
+    if sticky then
+        _append_offset_tris(tris, ow.MovableHitbox._sticky_hitboxes)
+    end
+
+    if slippery then
+        _append_offset_tris(tris, ow.MovableHitbox._slippery_hitboxes)
+    end
+
+    return tris
+end
+
+--- @brief
+function ow.MovableHitbox:get_collision_tris(sticky, slippery)
+    return self:get_mesh_tris(sticky, slippery)
+end
+
+--- @brief
+function ow.MovableHitbox:get_contours(sticky, slippery)
+    sticky, slippery = _resolve_filters(sticky, slippery)
+
+    local contours = {}
+
+    if sticky then
+        _append_offset_contours(contours, ow.MovableHitbox._sticky_hitboxes)
+    end
+
+    if slippery then
+        _append_offset_contours(contours, ow.MovableHitbox._slippery_hitboxes)
+    end
+
+    return contours
+end
+
+--- @brief
+function ow.MovableHitbox:reinitialize()
+    ow.MovableHitbox._slippery_hitboxes = {}
+    ow.MovableHitbox._sticky_hitboxes = {}
 end

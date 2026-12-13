@@ -268,7 +268,7 @@
   <object id="1548" type="SlipperyMovableHitbox" x="5393.74" y="-154.86">
    <polygon points="0,0 174.26,-181.14 14.2603,10.86"/>
   </object>
-  <object id="1549" type="SlipperyMovableHitbox" x="5411.86" y="-202.636">
+  <object id="1549" type="MovableHitbox" x="5411.86" y="-202.636">
    <polygon points="0,0 259.901,42.6359 219.11,-65.8979"/>
   </object>
  </objectgroup>

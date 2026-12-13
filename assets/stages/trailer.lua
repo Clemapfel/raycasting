@@ -468,7 +468,7 @@ return {
               1547,
               1549,
               1548,
-              "test"
+              "\"test\""
             }
           }
         },
@@ -1415,7 +1415,7 @@ return {
         {
           id = 1549,
           name = "",
-          type = "SlipperyMovableHitbox",
+          type = "MovableHitbox",
           shape = "polygon",
           x = 5411.86,
           y = -202.636,
