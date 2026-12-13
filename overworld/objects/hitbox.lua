@@ -159,6 +159,15 @@ function ow.Hitbox:get_contour()
 end
 
 --- @brief
+function ow.Hitbox:get_contour_type()
+    if self._body:has_tag(b2.Tag.SLIPPERY) then
+        return ow.ContourType.MIRROR, ow.ContourType.CAST_SHADOW
+    else
+        return ow.ContourType.PAINT, ow.ContourType.CAST_SHADOW
+    end
+end
+
+--- @brief
 function ow.Hitbox:reinitialize()
     ow.Hitbox._slippery_mesh_tris = {}
     ow.Hitbox._slippery_collision_tris = {}

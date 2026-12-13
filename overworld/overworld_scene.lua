@@ -657,6 +657,7 @@ function ow.OverworldScene:update(delta)
 
     if self._is_paused ~= true and self._restart_active ~= true then
         self._player:update(delta)
+
         self._camera:update(delta)
         self._stage:update(delta)
         self._background:notify_camera_changed(self._camera)
@@ -720,7 +721,7 @@ function ow.OverworldScene:draw()
     local draw_below = function()
         love.graphics.push()
         love.graphics.origin()
-        --self._background:draw()
+        self._background:draw()
         love.graphics.pop()
 
         local r, g, b, _ = rt.Palette.BLACK:unpack()
@@ -735,8 +736,8 @@ function ow.OverworldScene:draw()
     local draw_player = function()
         self._camera:bind()
         if self._player_is_visible then
-            --self._player:draw_body()
-            --self._player:draw_core()
+            self._player:draw_body()
+            self._player:draw_core()
         end
         self._camera:unbind()
     end
@@ -807,7 +808,7 @@ function ow.OverworldScene:draw()
         self._camera:bind()
 
         if self._player_is_visible then
-            --self._player:draw_bloom()
+            self._player:draw_bloom()
         end
 
         if self._state ~= _STATE_TITLE_CARD then
@@ -1181,4 +1182,7 @@ function ow.OverworldScene:_update_camera(delta)
             self._camera:request_position(self, rx, ry)
         end
     end
+
+    rt.SoundManager:set_player_position(self._camera:get_position())
+
 end

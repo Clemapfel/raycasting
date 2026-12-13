@@ -18,6 +18,7 @@ rt.settings.soft_body = {
         collision_compliance = 0,
         enforce_collision = true,
         collision_n_constraint_iterations = nil,
+        collision_cancel_tread = true,
 
         non_rotation_compliance = 0,
         enforce_non_rotation = true,
@@ -48,6 +49,7 @@ local ConfigSchema = meta.schema {
     collision_compliance = mt.Optional(mt.Number),
     collision_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_collision = mt.Optional(mt.Boolean),
+    collision_cancel_tread = mt.Optional(mt.Boolean),
 
     non_rotation_compliance = mt.Optional(mt.Number),
     non_rotation_n_constraint_iterations = mt.Optional(mt.Integer),
@@ -82,7 +84,9 @@ local _non_rotation_rest_y_offset = 20
 local _non_rotation_weight_offset = 21
 local _non_rotation_lambda_x_offset = 22
 local _non_rotation_lambda_y_offset = 23
-local _particle_data_stride = _non_rotation_lambda_y_offset + 1
+local _collision_side_x_offset = 24 -- normal of the wall face the particle is bound to, see collision
+local _collision_side_y_offset = 25
+local _particle_data_stride = _collision_side_y_offset + 1
 
 local _noop_index = 0
 local _particle_i_to_data_offset = function(particle_i)
@@ -127,6 +131,7 @@ function rt.SoftBody:instantiate(contour)
 
     self._collision_segments = {} -- Table<Number>
     self._collision_lambdas = {}
+    self._collision_scratch = {}
 
     self._volume_lambda = 0
     self._volume_gradient = table.new(2 * n, 0)
@@ -203,6 +208,8 @@ function rt.SoftBody:instantiate(contour)
         data[base + _bending_lambda_offset] = 0
 
         data[base + _mesh_vertex_index_offset] = particle_i
+        data[base + _collision_side_x_offset] = 0
+        data[base + _collision_side_y_offset] = 0
     end
 
     do
@@ -394,6 +401,8 @@ function rt.SoftBody:relax(x, y)
         data[base + _distance_lambda_offset] = 0
         data[base + _circle_lambda_offset] = 0
         data[base + _bending_lambda_offset] = 0
+        data[base + _collision_side_x_offset] = 0
+        data[base + _collision_side_y_offset] = 0
     end
 
     self._volume_lambda = 0
@@ -916,15 +925,55 @@ do -- update
     --- free point is the vertex itself, so the particle is pushed to it.
     ---
     --- Inequality XPBD constraint C = dot(p - a, n) >= 0, one lambda per (particle, segment)
+    ---
+    --- Two things make this robust where segments are collinear with opposite winding (both faces of
+    --- an infinitely thin wall, or a floor that turns into a ceiling):
+    ---
+    --- 1) Equally close candidates are ranked by the side the particle belongs to. Coincident opposite
+    ---    faces are exactly as close as each other for every particle in their strip, and exactly one
+    ---    of them is violated, so "closest" alone cannot say which face is the wall the particle has to
+    ---    stay in front of. Ranking by "which candidate is violated" (as an earlier revision did) pulls
+    ---    every particle onto the wall, however far away it is, and ranking by "which is satisfied"
+    ---    lets every particle straight through it.
+    ---
+    ---    The side cannot be read off the position alone, because a particle resting on a surface is
+    ---    on the surface (to within solver error, on either side of it) at the start of every
+    ---    sub-step. So the normal of the face the particle is bound to is remembered while it is in
+    ---    such a tie, bound initially by the side its previous position was clearly on, and
+    ---    forgotten as soon as it is not in one, e.g. once it has gone around the tip of the wall.
+    ---
+    --- 2) Not driving tread. A segment only pushes the particles inside its strip, so at its end the
+    ---    contact patch is cut off and the pushes no longer cancel around the body: the net push
+    ---    carries a torque about the center, clockwise at the end of a segment and counter-clockwise
+    ---    at its start. The contour is a closed chain of fixed-length edges with nothing tying
+    ---    particles to a body interior, so a net push along it circulates the whole chain like a belt
+    ---    ("tread"). The net push of a pass along the contour tangent is therefore removed again, as
+    ---    the smallest uniform slide along the contour (which changes no edge length to first
+    ---    order), if it would speed up the contour's motion along itself. If it slows it down it is
+    ---    left alone, up to the point where the motion is cancelled: collisions may brake tread,
+    ---    they may not cause it. Symmetric contact patches have no net push and are unaffected.
     local _enforce_segment_collision = function(
         data,
         start_i, end_i, i_step,
         n_particles,
         segments, n_segments,
         lambdas,
-        alpha
+        alpha,
+        scratch,     -- optional table, reused between calls to avoid garbage
+        cancel_tread -- optional, default true
     )
         if n_segments == 0 then return end
+        if cancel_tread == nil then cancel_tread = true end
+
+        -- scratch layout: [1, 2n] correction x / y per particle, [2n + 1, 4n] contour tangent x / y
+        local scratch_tangent_offset = 2 * n_particles
+        local corrections = scratch or {}
+        for k = 1, 2 * n_particles do
+            corrections[k] = 0
+        end
+
+        local tie_tolerance_sq = eps * eps
+        local any_correction = false
 
         for particle_i = start_i, end_i, i_step do
             local i = _particle_i_to_data_offset(particle_i)
@@ -933,12 +982,21 @@ do -- update
             if inverse_mass > 0 then
                 local x, y = data[i + _x_offset], data[i + _y_offset]
 
+                -- where the particle was when this sub-step began
+                local previous_x, previous_y = data[i + _previous_x_offset], data[i + _previous_y_offset]
+
+                -- normal of the wall face the particle is bound to, (0, 0) if none
+                local side_x, side_y = data[i + _collision_side_x_offset], data[i + _collision_side_y_offset]
+                local has_side = (side_x ~= 0 or side_y ~= 0)
+
                 -- find the segment feature closest to the particle
                 local closest_segment_i = 0
                 local closest_distance_sq = huge
                 local closest_is_interior = false
                 local closest_nx, closest_ny = 0, 0
                 local closest_constraint = 0
+                local closest_previous_constraint = 0
+                local closest_has_opposed_tie = false -- an equally close, oppositely facing face exists
                 local closest_vertex_x, closest_vertex_y = 0, 0
                 local closest_length_sq = 0
 
@@ -969,63 +1027,56 @@ do -- update
                         local is_interior = (t >= 0 and t <= 1)
                         local nx, ny = segments[s + _segment_nx_offset], segments[s + _segment_ny_offset]
                         local constraint = rx * nx + ry * ny -- < 0: behind the segment
+                        local previous_constraint = (previous_x - ax) * nx + (previous_y - ay) * ny
 
-                        local replace = (closest_segment_i == 0)
-                        if not replace then
-                            -- Distances that differ by less than positional epsilon are a tie.
-                            -- This matters when an endpoint lies on another collinear segment:
-                            -- opposite winding gives the two candidates opposite signed constraints.
-                            local distance_scale = sqrt(max(
-                                eps * eps,
-                                distance_sq,
-                                closest_distance_sq
-                            ))
-                            local distance_tolerance = eps * distance_scale
+                        local replace
+                        local ranked_tie = false      -- decided between coincident candidates
+                        local has_opposed_tie = false -- ... and they face opposite ways
+                        if closest_segment_i == 0 then
+                            replace = true
+                        else
+                            -- Distances that differ by less than a positional epsilon (or a tiny
+                            -- relative amount) are a tie: coincident segments, or the same vertex
+                            local tolerance = tie_tolerance_sq + 1e-9 * max(distance_sq, closest_distance_sq)
                             local distance_delta = distance_sq - closest_distance_sq
 
-                            if distance_delta < -distance_tolerance then
+                            if distance_delta < -tolerance then
                                 replace = true
-                            elseif distance_delta <= distance_tolerance then
-                                -- Preserve the interior-over-endpoint rule at corners. For an
-                                -- equally close pair of collinear segments with opposite winding,
-                                -- prefer the penetrating side; otherwise the result depends on
-                                -- the order in which the visibility query returns the segments.
-                                if is_interior and not closest_is_interior then
+                            elseif distance_delta > tolerance then
+                                replace = false
+                            elseif is_interior ~= closest_is_interior then
+                                -- interior beats endpoint, so a face is not overruled by the
+                                -- end of its neighbor at a corner
+                                replace = is_interior
+                            else
+                                -- remaining ties are coincident faces (or the same vertex): rank by
+                                -- the face the particle is bound to, which is the one it is meant
+                                -- to stay in front of. The winding of the faces does not matter
+                                ranked_tie = true
+                                has_opposed_tie = is_interior and (nx * closest_nx + ny * closest_ny < 0)
+
+                                local side = nx * side_x + ny * side_y
+                                local closest_side = closest_nx * side_x + closest_ny * side_y
+
+                                if has_side and abs(side - closest_side) > 1e-3 then
+                                    replace = side > closest_side
+                                elseif previous_constraint > closest_previous_constraint + eps then
+                                    -- not bound yet: the face it was clearly in front of
                                     replace = true
-                                elseif is_interior and closest_is_interior then
-                                    local closest_s = _segment_i_to_data_offset(closest_segment_i)
-                                    local closest_ax = segments[closest_s + _segment_ax_offset]
-                                    local closest_ay = segments[closest_s + _segment_ay_offset]
-                                    local closest_bx = segments[closest_s + _segment_bx_offset]
-                                    local closest_by = segments[closest_s + _segment_by_offset]
-                                    local closest_ex = closest_bx - closest_ax
-                                    local closest_ey = closest_by - closest_ay
-
-                                    local direction_cross = ex * closest_ey - ey * closest_ex
-                                    local direction_dot = ex * closest_ex + ey * closest_ey
-                                    local line_cross = (ax - closest_ax) * closest_ey
-                                        - (ay - closest_ay) * closest_ex
-                                    local normal_dot = nx * closest_nx + ny * closest_ny
-                                    local is_opposite_collinear =
-                                    direction_dot < 0
-                                        and normal_dot < 0
-                                        and abs(direction_cross) <= 1e-8 * sqrt(length_sq * closest_length_sq)
-                                        and abs(line_cross) <= eps * sqrt(closest_length_sq)
-
-                                    if is_opposite_collinear then
-                                        local candidate_is_violated = constraint < 0
-                                        local closest_is_violated = closest_constraint < 0
-                                        if candidate_is_violated and not closest_is_violated then
-                                            replace = true
-                                        elseif candidate_is_violated and closest_is_violated
-                                            and constraint < closest_constraint
-                                        then
-                                            replace = true
-                                        end
-                                    end
+                                elseif previous_constraint < closest_previous_constraint - eps then
+                                    replace = false
+                                else
+                                    -- it was on the line, too: prefer the face it is currently in
+                                    -- front of, and otherwise keep the first one (identical faces)
+                                    replace = constraint > closest_constraint + eps
                                 end
                             end
                         end
+
+                        -- a new best that is not merely a tie-break winner starts without ties; either
+                        -- way (winner or loser) a coincident opposite face counts as a tie of the best
+                        if replace and not ranked_tie then closest_has_opposed_tie = false end
+                        if has_opposed_tie then closest_has_opposed_tie = true end
 
                         if replace then
                             closest_segment_i = segment_i
@@ -1033,6 +1084,7 @@ do -- update
                             closest_is_interior = is_interior
                             closest_nx, closest_ny = nx, ny
                             closest_constraint = constraint
+                            closest_previous_constraint = previous_constraint
                             closest_length_sq = length_sq
 
                             if t < 0 then
@@ -1044,10 +1096,19 @@ do -- update
                     end
                 end
 
+                -- bind the particle to the face while it is in a coincident-opposite tie, else release it
+                if closest_is_interior and closest_has_opposed_tie then
+                    data[i + _collision_side_x_offset] = closest_nx
+                    data[i + _collision_side_y_offset] = closest_ny
+                elseif has_side then
+                    data[i + _collision_side_x_offset] = 0
+                    data[i + _collision_side_y_offset] = 0
+                end
+
                 local constraint, push_x, push_y -- nil: nothing to do
                 if closest_is_interior then
                     constraint, push_x, push_y = closest_constraint, closest_nx, closest_ny
-                elseif closest_constraint < 0 and closest_distance_sq > eps * eps then
+                elseif closest_segment_i ~= 0 and closest_constraint < 0 and closest_distance_sq > eps * eps then
                     -- past the end of a segment but behind its line: only a collision if this vertex
                     -- joins other segments that the particle is also behind (wedge behind a concave joint)
                     local vx, vy = closest_vertex_x, closest_vertex_y
@@ -1092,13 +1153,78 @@ do -- update
                             delta_lambda = lambda_new - lambda_before
 
                             local scale = inverse_mass * delta_lambda
-                            data[i + _x_offset] = x + scale * push_x
-                            data[i + _y_offset] = y + scale * push_y
+                            corrections[2 * particle_i - 1] = scale * push_x
+                            corrections[2 * particle_i] = scale * push_y
+                            if delta_lambda ~= 0 then any_correction = true end
 
                             lambdas[lambda_i] = lambda_new
                         end
                     end
                 end
+            end
+        end
+
+        if not any_correction then return end
+
+        -- cancel the net push along the contour: find beta such that the mass-weighted sum of
+        -- (correction - beta * tangent) . tangent over all movable particles is zero
+        local beta = 0
+        if cancel_tread then
+            local belt, travelled, weight = 0, 0, 0
+            for particle_i = 1, n_particles do
+                local i = _particle_i_to_data_offset(particle_i)
+                corrections[scratch_tangent_offset + 2 * particle_i - 1] = 0
+                corrections[scratch_tangent_offset + 2 * particle_i] = 0
+
+                if data[i + _inverse_mass_offset] > 0 then
+                    local previous_i = _particle_i_to_data_offset((particle_i == 1) and n_particles or (particle_i - 1))
+                    local next_i = _particle_i_to_data_offset((particle_i == n_particles) and 1 or (particle_i + 1))
+
+                    local tx = data[next_i + _x_offset] - data[previous_i + _x_offset]
+                    local ty = data[next_i + _y_offset] - data[previous_i + _y_offset]
+                    local length = sqrt(tx * tx + ty * ty)
+
+                    if length > eps then
+                        tx, ty = tx / length, ty / length
+                        corrections[scratch_tangent_offset + 2 * particle_i - 1] = tx
+                        corrections[scratch_tangent_offset + 2 * particle_i] = ty
+
+                        local mass = data[i + _mass_offset]
+                        belt = belt + mass * (corrections[2 * particle_i - 1] * tx + corrections[2 * particle_i] * ty)
+                        travelled = travelled + mass * (
+                            (data[i + _x_offset] - data[i + _previous_x_offset]) * tx
+                                + (data[i + _y_offset] - data[i + _previous_y_offset]) * ty
+                        )
+                        weight = weight + mass
+                    end
+                end
+            end
+
+            if weight > eps then
+                local push = belt / weight         -- mean push along the contour by this pass
+                local moved = travelled / weight   -- mean motion along the contour in this sub-step
+
+                if push * moved >= 0 then
+                    beta = push                    -- speeds the contour up (or starts it): remove
+                elseif abs(push) > abs(moved) then
+                    beta = push + moved            -- brakes it, but reverses it: remove the excess
+                end
+            end
+        end
+
+        for particle_i = 1, n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            if data[i + _inverse_mass_offset] > 0 then
+                local cx = corrections[2 * particle_i - 1]
+                local cy = corrections[2 * particle_i]
+
+                if beta ~= 0 then
+                    cx = cx - beta * corrections[scratch_tangent_offset + 2 * particle_i - 1]
+                    cy = cy - beta * corrections[scratch_tangent_offset + 2 * particle_i]
+                end
+
+                data[i + _x_offset] = data[i + _x_offset] + cx
+                data[i + _y_offset] = data[i + _y_offset] + cy
             end
         end
     end
@@ -1139,6 +1265,7 @@ do -- update
         local enforce_distance = get_setting("enforce_distance")
         local enforce_bending = get_setting("enforce_bending")
         local enforce_collision = get_setting("enforce_collision") and self._use_collision
+        local collision_cancel_tread = get_setting("collision_cancel_tread")
         local enforce_volume = get_setting("enforce_volume")
         local enforce_non_rotation = get_setting("enforce_non_rotation")
 
@@ -1158,6 +1285,7 @@ do -- update
 
         local segments = self._collision_segments
         local segment_lambdas = self._collision_lambdas
+        local collision_scratch = self._collision_scratch
         local n_segments = 0
 
         table.clear(self._collision_segments)
@@ -1403,7 +1531,9 @@ do -- update
                             n_particles,
                             segments, n_segments,
                             segment_lambdas,
-                            collision_alpha
+                            collision_alpha,
+                            collision_scratch,
+                            collision_cancel_tread
                         )
                     end
                     collision_n_iterations_done = collision_n_iterations_done + 1

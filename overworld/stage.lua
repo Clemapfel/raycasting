@@ -2,11 +2,11 @@ require "common.player"
 require "common.shader"
 require "common.noise_texture"
 require "overworld.visibility_query"
-require "overworld.contour_manager"
+require "overworld.contour_query"
 require "overworld.stage_config"
 require "overworld.object_wrapper"
 require "overworld.pathfinding_graph"
-require "overworld.blood_splatter"
+require "overworld.paint_spatter"
 require "overworld.mirror"
 require "overworld.shadow_cast"
 require "overworld.normal_map"
@@ -71,8 +71,8 @@ function ow.Stage:instantiate(scene, id)
         _coins = {}, -- cf. add_coin
         _checkpoints = meta.make_weak({}), -- Table<ow.Checkpoint, Number>
 
-        _contour_manager = ow.ContourManager(), -- ow.ContourManager
-        _blood_spatter = nil, -- ow.BloodSpatter
+        _contour_query = ow.ContourQuery(),
+        _paint_spatter = nil, -- ow.PaintSpatter
         _shadow_cast = nil, -- ow.ShadowCast
         _mirror = nil, -- ow.Mirror,
 
@@ -134,7 +134,7 @@ function ow.Stage:instantiate(scene, id)
 
     self._contour_bodies = {}
 
-    self._blood_spatter = ow.BloodSpatter(scene)
+    self._paint_spatter = ow.PaintSpatter(self, scene)
     self._shadow_cast = ow.ShadowCast(scene)
 
     self._mirror = ow.Mirror(
@@ -412,16 +412,12 @@ function ow.Stage:instantiate(scene, id)
 
     -- wait for initialization in case objects construct contours during that signal handler
 
-    self._contour_manager:initialize(
+    self._contour_query:initialize(
         all_objects
     )
 
     self._shadow_cast:initialize(
         self._contour_bodies
-    )
-
-    self._blood_spatter:initialize(
-        ow.Hitbox:get_contours(true, false) -- sticky
     )
 
     self._mirror:initialize(
@@ -452,7 +448,7 @@ function ow.Stage:draw_below_player()
     end
 
     self._player_recorder:draw()
-    self._blood_spatter:draw()
+    self._paint_spatter:draw()
     self._shadow_cast:draw()
 end
 
@@ -473,7 +469,7 @@ end
 
 --- @brief
 function ow.Stage:draw_bloom()
-    self._blood_spatter:draw_bloom()
+    self._paint_spatter:draw_bloom()
     self._shadow_cast:draw_bloom()
 
     for object in values(self._bloom_objects) do
@@ -487,7 +483,7 @@ function ow.Stage:draw_above_bloom()
         object:draw(math.huge) -- above bloom priority
     end
 
-    self._contour_manager:debug_draw(self._scene)
+    self._contour_query:debug_draw(self._scene)
 end
 
 local _last_frame_i = 0
@@ -503,9 +499,13 @@ function ow.Stage:update(delta)
     end
 
     self._world:update(delta)
-    self._contour_manager:update(delta)
-    rt.SoundManager:set_player_position(self._scene:get_player():get_position())
+    self._contour_query:update(delta)
 
+    local world_bounds = self._scene:get_camera():get_world_bounds()
+
+    self._paint_spatter:update(delta)
+
+    -- update stage objects
     for object in values(self._to_update) do
         object:update(delta)
     end
@@ -515,11 +515,6 @@ function ow.Stage:update(delta)
     end
 
     rt.Animalese:update(delta) -- update global animalese playback
-
-    if not self._is_first_spawn and not self._active_checkpoint:get_is_respawning() then
-        self._blood_spatter:update(delta) -- needs to check every subframe
-    end
-    self._blood_spatter:notify_camera_changed(self._scene:get_camera())
 
     self._shadow_cast:set_intensity(self._scene:get_player():get_flow())
 
@@ -763,8 +758,8 @@ function ow.Stage:get_coins()
 end
 
 --- @brief
-function ow.Stage:get_blood_spatter()
-    return self._blood_spatter
+function ow.Stage:get_paint_spatter()
+    return self._paint_spatter
 end
 
 --- @brief
@@ -776,7 +771,7 @@ function ow.Stage:destroy()
     for object in range(
         self._player_recorder,
         self._mirror,
-        self._blood_spatter,
+        self._paint_spatter,
         self._shadow_cast
     ) do
         if meta.is_function(object.destroy) then object:destroy() end
@@ -845,7 +840,8 @@ function ow.Stage:reset()
     self._darkness_mask_bodies = {}
 
     -- reset geometry
-    self._blood_spatter = ow.BloodSpatter(self._scene)
+    self._contour_query:reset()
+
     self._shadow_cast = ow.ShadowCast(self._scene)
 
     self._mirror = ow.Mirror(
@@ -925,11 +921,7 @@ function ow.Stage:collect_segment_lights(callback)
         instance:collect_segment_lights(count)
     end
 
-    self._blood_spatter:collect_segment_lights(
-        self._scene:get_camera():get_world_bounds(),
-        callback
-    )
-
+    self._paint_spatter:collect_segment_lights(callback)
     self._shadow_cast:collect_segment_lights(callback)
 end
 
@@ -969,4 +961,14 @@ function ow.Stage:restart()
     self._player_spawn_checkpoint:spawn(
         true, false -- no kill, no animation
     )
+end
+
+--- @brief
+function ow.Stage:get_contour_query()
+    return self._contour_query
+end
+
+--- @brief
+function ow.Stage:get_player_recorder()
+    return self._player_recorder
 end

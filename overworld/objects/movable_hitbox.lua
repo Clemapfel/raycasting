@@ -90,31 +90,6 @@ function ow.MovableHitbox:instantiate(object, stage, scene)
             { self._contour:get_vertices() }, -- mirror
             {} -- occluding
         )
-    else
-        self._blood_spatter = ow.BloodSpatter(self._scene)
-        self._blood_spatter:initialize(
-            { self._contour:get_vertices() }
-        )
-    end
-
-    -- lighting
-    if self._blood_spatter ~= nil then
-        self._body:add_tag(b2.Tag.SEGMENT_LIGHT_SOURCE)
-        self._body:set_user_data(self)
-        self.collect_segment_lights = function(self, callback)
-            local camera = self._scene:get_camera()
-            local bounds = camera:get_world_bounds()
-            local padding = rt.settings.overworld.stage.visible_area_padding * camera:get_final_scale()
-
-            bounds.x = bounds.x - padding
-            bounds.y = bounds.y - padding
-            bounds.width = bounds.width + 2 * padding
-            bounds.height = bounds.height + 2 * padding
-
-            local offset_x, offset_y = self._body:get_position()
-            self._blood_spatter:set_offset(offset_x, offset_y)
-            self._blood_spatter:collect_segment_lights(bounds, callback)
-        end
     end
 end
 
@@ -129,10 +104,6 @@ function ow.MovableHitbox:update(delta)
         if self._mirror ~= nil then -- slippery
             self._mirror:set_offset(offset_x, offset_y)
             self._mirror:update(delta)
-        else -- slippery
-            self._blood_spatter:update(delta)
-            self._blood_spatter:set_offset(offset_x, offset_y)
-            self._blood_spatter:notify_camera_changed(self._scene:get_camera())
         end
     end
 end
@@ -144,8 +115,6 @@ function ow.MovableHitbox:draw(priority)
     local offset_x, offset_y = self._body:get_position()
     if self._mirror ~= nil then
         self._mirror:set_offset(offset_x, offset_y)
-    else
-        self._blood_spatter:set_offset(offset_x, offset_y)
     end
 
     if self._normal_map:get_is_done() then
@@ -183,19 +152,12 @@ function ow.MovableHitbox:draw(priority)
 
     if self._mirror ~= nil then
         self._mirror:draw()
-    elseif self._blood_spatter ~= nil then
-        self._blood_spatter:draw()
     end
 end
 
 --- @brief
 function ow.MovableHitbox:draw_bloom()
     if not self:get_is_visible() then return end
-
-    if self._blood_spatter ~= nil then
-        love.graphics.setColor(1, 1, 1, 1)
-        self._blood_spatter:draw_bloom()
-    end
 end
 
 --- @brief
@@ -224,4 +186,13 @@ function ow.MovableHitbox:get_contour()
     end
 
     return rt.Polyline(res), true
+end
+
+--- @brief
+function ow.MovableHitbox:get_contour_type()
+    if self._body:has_tag(b2.Tag.SLIPPERY) then
+        return ow.ContourType.MIRROR, ow.ContourType.CAST_SHADOW
+    else
+        return ow.ContourType.PAINT, ow.ContourType.CAST_SHADOW
+    end
 end

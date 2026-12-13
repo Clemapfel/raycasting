@@ -18,9 +18,12 @@ rt.settings.overworld.player_recorder = {
 --- @class ow.PlayerRecorder
 ow.PlayerRecorder = meta.class("PlayerRecorder")
 
-local _STATE_IDLE = "idle"
-local _STATE_RECORDING = "recording"
-local _STATE_PLAYBACK = "playback"
+ow.PlayerRecorderState = {
+    INACTIVE = "idle",
+    RECORDING = "recording",
+    PLAYBACK = "playback"
+}
+ow.PlayerRecorderState = meta.enum("PlayerRecorderState", ow.PlayerRecorderState)
 
 --- @brief
 function ow.PlayerRecorder:instantiate(stage, scene, x, y, is_collidable)
@@ -40,7 +43,7 @@ function ow.PlayerRecorder:instantiate(stage, scene, x, y, is_collidable)
     -- playback
     self._path_elapsed = 0
 
-    self._state = _STATE_IDLE
+    self._state = ow.PlayerRecorderState.INACTIVE
 
     self._body = ow.PlayerRecorderBody(self._scene, self._stage)
     self._body:initialize(
@@ -72,8 +75,8 @@ end
 
 --- @brief
 function ow.PlayerRecorder:record()
-    if self._state == _STATE_RECORDING then return end
-    self._state = _STATE_RECORDING
+    if self._state == ow.PlayerRecorderState.RECORDING then return end
+    self._state = ow.PlayerRecorderState.RECORDING
 
     self._last_x, self._last_y = self._player:get_physics_body():get_position()
 
@@ -105,7 +108,7 @@ end
 
 --- @brief
 function ow.PlayerRecorder:play()
-    self._state = _STATE_PLAYBACK
+    self._state = ow.PlayerRecorderState.PLAYBACK
 
     local data = {}
     for _, node in ipairs(self._nodes) do
@@ -128,9 +131,9 @@ end
 function ow.PlayerRecorder:update(delta)
     local step = self._path_time_step * rt.settings.overworld.player_recorder.delta_time_step_factor
 
-    if self._state == _STATE_IDLE then return end
+    if self._state == ow.PlayerRecorderState.INACTIVE then return end
     -- noop
-    if self._state == _STATE_RECORDING then
+    if self._state == ow.PlayerRecorderState.RECORDING then
         local n_steps = 0
 
         self._recording_elapsed = self._recording_elapsed + delta
@@ -141,7 +144,7 @@ function ow.PlayerRecorder:update(delta)
             n_steps = n_steps + 1
             if n_steps > 16 then break end -- for safety
         end
-    elseif self._state == _STATE_PLAYBACK then
+    elseif self._state == ow.PlayerRecorderState.PLAYBACK then
         local t = self._path_elapsed / self._path_duration
         if t == 0 or t >= 1 then
             self._path_elapsed = 0
@@ -188,13 +191,13 @@ function ow.PlayerRecorder:update(delta)
         -- manually set position to prevent numerical drift from velocity
         if math.distance(x1, y1, self._body:get_physics_body():get_position()) > rt.settings.overworld.player_recorder.correction_threshold then
             self._body:set_position(x1, y1)
-        end
+        end 
     end
 end
 
 --- @brief
 function ow.PlayerRecorder:draw()
-    if self._state == _STATE_PLAYBACK then
+    if self._state == ow.PlayerRecorderState.PLAYBACK then
         love.graphics.setColor(1, 1, 1, 1)
         self._body:draw()
     end
@@ -458,4 +461,14 @@ function ow.PlayerRecorder:import(file_name, origin_x, origin_y)
     else
         rt.error("In ow.PlayerRecorder.import: unable to read file at `", path, "`")
     end
+end
+
+--- @brief
+function ow.PlayerRecorder:get_state()
+    return self._state
+end
+
+--- @brief
+function ow.PlayerRecorder:get_color()
+    return rt.RGBA(1, 1, 1, 1) -- TODO
 end
