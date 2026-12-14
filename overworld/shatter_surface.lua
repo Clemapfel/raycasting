@@ -152,7 +152,7 @@ function ow.ShatterSurface:shatter(origin_x, origin_y, velocity_x, velocity_y)
             part.body:set_user_data(part)
             part.collect_point_lights = function(_, callback)
                 local bx, by = part.body:get_position()
-                callback(bx, by, 1, part.color:unpack())
+                --TODO: callback(bx, by, 1, part.color:unpack())
             end
 
             local evx, evy = math.normalize(part.x - origin_x, part.y - origin_y)
@@ -300,10 +300,10 @@ local _triangulator = nil
 --- @brief
 function ow.ShatterSurface._generate_mesh(contour, min_x, min_y, max_x, max_y)
     if _triangulator == nil then
-        _triangulator = rt.DelaunayTriangulation(contour)
+        _triangulator = rt.DelaunayTriangulation()
     end
 
-    _triangulator:triangulate(contour)
+    _triangulator:triangulate(contour, contour)
 
     local data, indices = {}, {}
     for i = 1, contour:get_n_vertices() do
@@ -330,4 +330,20 @@ end
 --- @brief
 function ow.ShatterSurface:set_offset(x, y)
     self._offset_x, self._offset_y = x, y
+end
+
+--- @brief
+--- @brief Returns the contours of the surface or its shatter pieces.
+function ow.ShatterSurface:get_contours()
+    if not self._is_done or not self._is_shattered then
+        return self._contour
+    else
+        local out = {}
+        for part in values(self._parts) do
+            if part.contour ~= nil then
+                table.insert(out, part.contour)
+            end
+        end
+        return table.unpack(out)
+    end
 end

@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1554,
+  nextobjectid = 1568,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -380,8 +380,8 @@ return {
           name = "",
           type = "CameraBounds",
           shape = "polygon",
-          x = 4912,
-          y = -496,
+          x = 4464.82,
+          y = 336.636,
           width = 0,
           height = 0,
           rotation = 0,
@@ -412,27 +412,6 @@ return {
             { x = -16, y = 0 },
             { x = -16, y = 176 },
             { x = 0, y = 176 }
-          },
-          properties = {}
-        },
-        {
-          id = 1543,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 5965.37,
-          y = -216.022,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = -208 },
-            { x = 48, y = -208 },
-            { x = 48, y = -98.6343 },
-            { x = 48, y = 0 }
           },
           properties = {}
         },
@@ -468,7 +447,10 @@ return {
               1547,
               1549,
               1548,
-              "\"test\""
+              1559,
+              1560,
+              1561,
+              1564
             }
           }
         },
@@ -591,8 +573,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 5114.79,
-          y = -178.677,
+          x = 5072,
+          y = -176,
           width = 0,
           height = 0,
           rotation = 0,
@@ -1429,6 +1411,68 @@ return {
             { x = 259.901, y = 42.6359 },
             { x = 219.11, y = -65.8979 }
           },
+          properties = {}
+        },
+        {
+          id = 1564,
+          name = "",
+          type = "Bubble",
+          shape = "ellipse",
+          x = 5367.72,
+          y = -111.452,
+          width = 68.1819,
+          height = 65.0982,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1565,
+          name = "",
+          type = "BubbleField",
+          shape = "polygon",
+          x = 5185.42,
+          y = -383.954,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 144 },
+            { x = 128, y = 112 },
+            { x = 160, y = -32 }
+          },
+          properties = {}
+        },
+        {
+          id = 1566,
+          name = "",
+          type = "Bubble",
+          shape = "ellipse",
+          x = 5630.02,
+          y = -148.434,
+          width = 68.1819,
+          height = 65.0982,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1567,
+          name = "",
+          type = "Bubble",
+          shape = "ellipse",
+          x = 5476.7,
+          y = -157.349,
+          width = 68.1819,
+          height = 65.0982,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
           properties = {}
         }
       }

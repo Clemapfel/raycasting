@@ -488,11 +488,13 @@ function ow.Stage:update(delta)
 
     self._paint_spatter:update(delta)
 
+    local intensity = 1 --TODO self._scene:get_player():get_flow()
+
     self._mirror:update(delta)
-    self._mirror:set_intensity(self._scene:get_player():get_flow())
+    self._mirror:set_intensity(intensity)
 
     self._shadow_cast:update(delta)
-    self._shadow_cast:set_intensity(self._scene:get_player():get_flow())
+    self._shadow_cast:set_intensity(intensity)
 
     -- update stage objects
     for object in values(self._to_update) do

@@ -665,3 +665,23 @@ function ow.BouncePad:collect_point_lights(callback)
         )
     end
 end
+
+--- @brief
+function ow.BouncePad:get_contour()
+    return self._contour
+end
+
+--- @brief
+function ow.BouncePad:get_contour_type()
+    return self._body:get_type()
+end
+
+--- @brief
+function ow.BouncePad:get_contour_tags()
+    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
+end
+
+--- @brief
+function ow.BouncePad:get_contour_offset()
+    return self._body:get_position()
+end

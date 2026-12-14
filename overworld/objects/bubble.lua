@@ -577,3 +577,31 @@ function ow.Bubble:collect_point_lights(callback)
     end
     ]]
 end
+
+function ow.Bubble:get_contour()
+    return self._contour
+end
+
+function ow.Bubble:get_contour_type()
+    return self._body:get_type()
+end
+
+function ow.Bubble:get_contour_offset()
+    local path_x, path_y
+    if self._should_move_in_place then
+        path_x, path_y = self._path:at(math.fract(self._path_elapsed / self._path_duration))
+    else
+        path_x, path_y = 0, 0
+    end
+
+    local body_x, body_y = self._body:get_position()
+    return body_x + path_x, body_y + path_y
+end
+
+function ow.Bubble:get_contour_tags()
+    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW, ow.ContourTag.MIRROR
+end
+
+function ow.Bubble:get_contour_is_active()
+    return not self._is_destroyed
+end

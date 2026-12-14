@@ -179,7 +179,7 @@ end
 
 --- @brief
 function rt.VoronoiTesselation:tesselate()
-    self._triangulation = rt.DelaunayTriangulation(self._seeds)
+    self._triangulation = rt.DelaunayTriangulation():triangulate(self._seeds)
     self._tri_indices = self._triangulation:get_triangle_vertex_map()
 
     self._tris = {}

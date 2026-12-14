@@ -147,9 +147,20 @@ function ow.MovableHitbox:get_contour_offset()
 end
 
 --- @brief
-function ow.MovableHitbox:get_contour_mode()
-    return ow.ContourMode.KINEMATIC
+function ow.MovableHitbox:get_contour_type()
+    return ow.ContourType.KINEMATIC
 end
+
+
+--- @brief
+function ow.MovableHitbox:get_contour_tags()
+    if self._body:has_tag(b2.Tag.SLIPPERY) then
+        return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.MIRROR, ow.ContourTag.CAST_SHADOW
+    else
+        return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.PAINT, ow.ContourTag.CAST_SHADOW
+    end
+end
+
 
 --- @brief
 function ow.MovableHitbox:get_is_visible()
@@ -165,16 +176,7 @@ function ow.MovableHitbox:get_contour()
         res[i + 1] = res[i + 1] + y
     end
 
-    return rt.Polyline(res), true
-end
-
---- @brief
-function ow.MovableHitbox:get_contour_type()
-    if self._body:has_tag(b2.Tag.SLIPPERY) then
-        return ow.ContourType.MIRROR, ow.ContourType.CAST_SHADOW
-    else
-        return ow.ContourType.PAINT, ow.ContourType.CAST_SHADOW
-    end
+    return rt.Polyline(res)
 end
 
 local function _resolve_filters(sticky, slippery)

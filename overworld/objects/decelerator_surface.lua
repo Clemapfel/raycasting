@@ -122,3 +122,5 @@ function ow.DeceleratorSurface:reset()
     player:request_damping(self, nil)
     player:request_gravity_multiplier(self, nil)
 end
+
+-- TODO: contour?

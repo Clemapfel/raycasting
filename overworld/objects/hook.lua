@@ -127,7 +127,7 @@ function ow.Hook:instantiate(object, stage, scene)
         table.insert(self._outline, math.sin(angle) * r * 0.95)
     end
 
-    self._outline = self._outline:close()
+    self._outline = rt.Polyline(self._outline):close()
 end
 
 --- @brief
@@ -313,7 +313,7 @@ function ow.Hook:draw()
 
     rt.Palette.BLACK:bind()
     love.graphics.setLineWidth(brightness_scale * rt.settings.overworld.hook.outline_width + 2)
-    love.graphics.line(self._outline)
+    self._outline:draw()
 
     local r, g, b, a = self._color:unpack()
     love.graphics.setColor(
@@ -323,7 +323,7 @@ function ow.Hook:draw()
         a
     )
     love.graphics.setLineWidth(brightness_scale * rt.settings.overworld.hook.outline_width)
-    love.graphics.line(self._outline)
+    self._outline:draw()
 
     love.graphics.pop()
 end
@@ -335,7 +335,7 @@ function ow.Hook:draw_bloom()
 
     self._color:bind()
     love.graphics.setLineWidth(rt.settings.overworld.hook.outline_width * 1.5)
-    love.graphics.line(self._outline)
+    self._outline:draw()
     love.graphics.pop()
 end
 
@@ -352,4 +352,19 @@ function ow.Hook:collect_point_lights(callback)
         self._radius,
         self._color:unpack()
     )
+end
+
+--- @brief
+function ow.Hook:get_contour()
+    return self._outline
+end
+
+--- @brief
+function ow.Hook:get_contour_offset()
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.Hook:get_contour_type()
+    return self._body:get_type()
 end

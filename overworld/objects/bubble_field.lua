@@ -97,7 +97,7 @@ function ow.BubbleField:instantiate(object, stage, scene)
     end
 
     local settings = rt.settings.overworld.bubble_field
-    
+
     -- contour
     self._contour = object:create_contour(true)
         :close()
@@ -116,29 +116,37 @@ function ow.BubbleField:instantiate(object, stage, scene)
 
     local shape_mesh_data = {}
     local data_mesh_data = {}
-    
-    do -- compute origin vectors
+
+    -- compute origin vectors
+    do
         local path = rt.Path():create_from_and_reparameterize(self._contour)
-        
+
         local origins = {}
         local n = self._contour:get_n_vertices()
+
         for i = 1, n do
             local x1, y1 = self._contour:get_vertex(i)
             local x2, y2 = self._contour:get_vertex(math.wrap(i + 1, n))
-            local normal_x, normal_y = math.turn_right(math.normalize(math.subtract(x1, y1, x2, y2)))
-            
-            table.insert(origins, {
-                vertex_offset = i,
+
+            local normal_x, normal_y = math.turn_right(
+                math.normalize(math.subtract(x1, y1, x2, y2))
+            )
+
+            origins[i] = {
                 x = x1,
                 y = y1,
                 normal_x = normal_x,
                 normal_y = normal_y,
                 magnitude = settings.depth
-            })
+            }
         end
-        
-        -- clip origins to polygon
-        for origin in values(origins) do
+
+        -- clip origins to polygon, preserving vertex order
+        for i = 1, n do
+            local origin = origins[i]
+            local original_sign = origin.magnitude < 0 and -1 or 1
+            local max_length = math.abs(origin.magnitude)
+
             local intersections = path:get_intersections(
                 origin.x,
                 origin.y,
@@ -146,27 +154,35 @@ function ow.BubbleField:instantiate(object, stage, scene)
                 origin.y + origin.normal_y * origin.magnitude
             )
 
-            for i = 1, #intersections, 2 do
-                local ix, iy = intersections[i+0], intersections[i+1]
-                if math.distance(ix, iy, origin.x, origin.y) > 1 then
-                    local length = math.max(0, math.distance(origin.x, origin.y, ix, iy) - settings.padding)
-                    if length < origin.length then
-                        origin.magnitude = length
-                    end
+            for j = 1, #intersections, 2 do
+                local ix, iy = intersections[j], intersections[j + 1]
+                local distance = math.distance(
+                    origin.x, origin.y,
+                    ix, iy
+                )
+
+                if distance > 1 then
+                    local padding = settings.padding or 0
+                    max_length = math.min(
+                        max_length,
+                        math.max(0, distance - padding)
+                    )
                 end
             end
-            
-            table.insert(shape_mesh_data, {
+
+            origin.magnitude = original_sign * max_length
+
+            shape_mesh_data[i] = {
                 [_origin_x_index] = origin.x,
                 [_origin_y_index] = origin.y,
                 [_direction_x_index] = origin.normal_x,
                 [_direction_y_index] = origin.normal_y,
                 [_magnitude_index] = origin.magnitude
-            })
-            
-            table.insert(data_mesh_data, {
+            }
+
+            data_mesh_data[i] = {
                 [_offset_index] = 0
-            })
+            }
         end
     end
 
@@ -354,4 +370,24 @@ function ow.BubbleField:draw()
     _outline_shader:unbind()
 
     love.graphics.pop()
+end
+
+--- @brief
+function ow.BubbleField:get_contour()
+    return self._contour
+end
+
+--- @brief
+function ow.BubbleField:get_contour_type()
+    return self._body:get_type()
+end
+
+--- @brief
+function ow.BubbleField:get_contour_offset()
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.BubbleField:get_contour_tags()
+    return ow.ContourTag.CAST_SHADOW
 end

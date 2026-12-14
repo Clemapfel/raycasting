@@ -473,7 +473,17 @@ end
 
 --- @brief
 function ow.AcceleratorSurface:get_contour()
-    return self._raw_contour, self._body:get_type() ~= b2.BodyType.STATIC
+    return self._raw_contour
+end
+
+--- @brief
+function ow.AcceleratorSurface:get_contour_mode()
+    return self._body:get_type()
+end
+
+--- @brief
+function ow.AcceleratorSurface:get_contour_tags()
+    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
 end
 
 --- @brief

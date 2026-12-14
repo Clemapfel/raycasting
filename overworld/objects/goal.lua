@@ -19,7 +19,7 @@ rt.settings.overworld.goal.time_dilation_duration = rt.settings.overworld.shatte
 
 --- @class ow.Goal
 --- @types Point
-ow.Goal = meta.class("Goal")
+ow.Goal = meta.class("Goal", ow.MovableObject)
 
 local schema = meta.schema({}) -- no custom attributes
 
@@ -143,6 +143,7 @@ function ow.Goal:instantiate(object, stage, scene)
             b2.Rectangle(-0.5 * w, -0.5 * h, w, h)
         )
         self._body:set_rotation(self._rotation)
+        self._start_x, self._start_y = self._body:get_position()
 
         local offset = rt.settings.overworld.goal.outline_width / 2 -- for pixel perfect hitbox accuracy
 
@@ -399,6 +400,7 @@ function ow.Goal:draw_bloom()
         self._shatter_surface:draw_bloom()
 
         love.graphics.push()
+        love.graphics.translate(math.reverse_subtract2(self._start_x, self._start_y, self._body:get_position()))
         love.graphics.rotate(self._rotation)
         love.graphics.setLineWidth(2)
         love.graphics.line(self._outline)
@@ -447,4 +449,24 @@ end
 function ow.Goal:set_velocity(vx, vy)
     if self._is_shattered then return end
     self._body:set_velocity(vx, vy)
+end
+
+--- @brief
+function ow.Goal:get_contour()
+    return self._shatter_surface:get_contours()
+end
+
+--- @brief
+function ow.Goal:get_contour_offset()
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.Goal:get_contour_type()
+    return ow.ContourType.DYNAMIC
+end
+
+--- @brief
+function ow.Goal:get_contour_tags()
+    return ow.ContourTag.CAST_SHADOW
 end

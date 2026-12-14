@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1554">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1568">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -70,14 +70,11 @@
   <object id="1539" type="Hitbox" x="5024" y="-176">
    <polygon points="0,0 240,0 256,16 256,224 752,224 752,0 816,0 816,400 0,400"/>
   </object>
-  <object id="1541" type="CameraBounds" x="4912" y="-496">
+  <object id="1541" type="CameraBounds" x="4464.82" y="336.636">
    <polygon points="0,0 0,592 1136,592 1136,0"/>
   </object>
   <object id="1542" type="Hitbox" x="5744" y="-144">
    <polygon points="0,0 -16,0 -16,176 0,176"/>
-  </object>
-  <object id="1543" type="Hitbox" x="5965.37" y="-216.022">
-   <polygon points="0,0 0,-208 48,-208 48,-98.6343 48,0"/>
   </object>
   <object id="1550" type="Fireflies" x="5584" y="-64">
    <point/>
@@ -89,7 +86,10 @@
      <item type="object" value="1547"/>
      <item type="object" value="1549"/>
      <item type="object" value="1548"/>
-     <item value="&quot;test&quot;"/>
+     <item type="object" value="1559"/>
+     <item type="object" value="1560"/>
+     <item type="object" value="1561"/>
+     <item type="object" value="1564"/>
     </property>
    </properties>
    <point/>
@@ -110,7 +110,7 @@
   </object>
  </objectgroup>
  <objectgroup id="2" name="base">
-  <object id="1314" name="Spawn" type="PlayerSpawn" x="5114.79" y="-178.677">
+  <object id="1314" name="Spawn" type="PlayerSpawn" x="5072" y="-176">
    <properties>
     <property name="is_visible" type="bool" value="false"/>
    </properties>
@@ -270,6 +270,18 @@
   </object>
   <object id="1549" type="MovableHitbox" x="5411.86" y="-202.636">
    <polygon points="0,0 259.901,42.6359 219.11,-65.8979"/>
+  </object>
+  <object id="1564" type="Bubble" x="5367.72" y="-111.452" width="68.1819" height="65.0982">
+   <ellipse/>
+  </object>
+  <object id="1565" type="BubbleField" x="5185.42" y="-383.954">
+   <polygon points="0,0 0,144 128,112 160,-32"/>
+  </object>
+  <object id="1566" type="Bubble" x="5630.02" y="-148.434" width="68.1819" height="65.0982">
+   <ellipse/>
+  </object>
+  <object id="1567" type="Bubble" x="5476.7" y="-157.349" width="68.1819" height="65.0982">
+   <ellipse/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">

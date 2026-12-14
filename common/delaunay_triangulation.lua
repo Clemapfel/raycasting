@@ -280,7 +280,7 @@ do
         if meta.isa(contour, rt.Polyline) then contour = contour:get_vertices() end
         if meta.isa(points, rt.Polyline) then points = points:get_vertices() end
 
-        meta.typecheck(points, mt.Table(mt.Number), contour, mt.Table(mt.Number))
+        meta.typecheck(points, mt.Table(mt.Number), contour, mt.Optional(mt.Table(mt.Number)))
 
         self._constraints = contour or {}
 

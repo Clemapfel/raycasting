@@ -1317,7 +1317,6 @@ do -- update
                 local ax, ay, bx, by = table.unpack(collision_segments[i])
                 local nx, ny = table.unpack(collision_normals[i])
 
-                -- constraint assumes unit normals, skip zero-length segments / normals
                 local normal_length = magnitude(nx, ny)
                 local segment_length = magnitude(bx - ax, by - ay)
 

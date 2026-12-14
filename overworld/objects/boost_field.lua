@@ -1048,3 +1048,24 @@ do
         rt.graphics.set_stencil_mode(nil)
     end
 end -- particles
+
+--- @brief
+function ow.BoostField:get_contour()
+    return self._contour
+end
+
+--- @brief
+function ow.BoostField:get_contour_tags()
+    return ow.ContourTag.CAST_SHADOW
+end
+
+--- @brief
+function ow.BoostField:get_contour_offset()
+    -- self._contour is already at origin
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.BoostField:get_contour_type()
+    return self._body:get_type()
+end

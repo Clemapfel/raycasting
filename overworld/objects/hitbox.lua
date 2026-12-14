@@ -155,15 +155,20 @@ end
 
 --- @brief
 function ow.Hitbox:get_contour()
-    return self._contour, false -- not dynamic
+    return self._contour
 end
 
 --- @brief
 function ow.Hitbox:get_contour_type()
+    return ow.ContourType.STATIC
+end
+
+--- @brief
+function ow.Hitbox:get_contour_tags()
     if self._body:has_tag(b2.Tag.SLIPPERY) then
-        return ow.ContourType.MIRROR, ow.ContourType.CAST_SHADOW
+        return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.MIRROR, ow.ContourTag.CAST_SHADOW
     else
-        return ow.ContourType.PAINT, ow.ContourType.CAST_SHADOW
+        return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.PAINT, ow.ContourTag.CAST_SHADOW
     end
 end
 

@@ -766,7 +766,23 @@ end
 --- @brief
 function ow.Checkpoint:get_contour()
     if self._platform ~= nil then
-        return self._platform:get_contour(), false
+        return self._platform:get_contour()
+    else
+        return nil -- no contour for mid-way checkpoint
+    end
+end
+
+--- @brief
+function ow.Checkpoint:get_contour_type()
+    return ow.ContourType.STATIC
+end
+
+--- @brief
+function ow.Checkpoint:get_contour_tags()
+    if self._platform ~= nil then
+        return ow.ContourTag.CAST_SHADOW
+    else
+        return ow.ContourTag.NOTHING
     end
 end
 

@@ -10,6 +10,45 @@ rt.PolylineWinding = {
 -- distance below which first and last vertex count as the same point
 local _closure_tolerance = 1
 
+local function _remove_duplicate_vertices(vertices)
+    local out = {}
+    for i = 1, #vertices, 2 do
+        local x, y = vertices[i], vertices[i + 1]
+        local n = #out
+
+        if n == 0 or math.distance(out[n - 1], out[n], x, y) > math.eps then
+            out[#out + 1] = x
+            out[#out + 1] = y
+        end
+    end
+
+    if #out >= 4 and math.distance(out[1], out[2], out[#out - 1], out[#out]) <= math.eps then
+        out[#out] = nil
+        out[#out] = nil
+    end
+
+    return out
+end
+
+local function _get_unique_vertices(vertices)
+    local n = #vertices / 2
+    local is_closed = n > 1
+        and math.distance(vertices[1], vertices[2], vertices[#vertices - 1], vertices[#vertices]) <= _closure_tolerance
+
+    if is_closed then
+        n = n - 1 -- omit the repeated closing vertex
+    end
+
+    local out = {}
+    for i = 1, n do
+        local j = (i - 1) * 2 + 1
+        out[#out + 1] = vertices[j]
+        out[#out + 1] = vertices[j + 1]
+    end
+
+    return _remove_duplicate_vertices(out), is_closed
+end
+
 --- @brief
 function rt.Polyline:instantiate(first, ...)
     local vertices
@@ -329,29 +368,48 @@ end
 --- @param segment_length Number
 function rt.Polyline:subdivide(segment_length)
     meta.typecheck(segment_length, mt.Number)
-    local contour = self.vertices
+    rt.assert(segment_length > math.eps, "In rt.Polyline.subdivide: segment length must be positive")
+
+    local contour, is_closed = _get_unique_vertices(self.vertices)
+    local n = #contour / 2
     local out = {}
     local remainder = 0
 
-    for i = 1, #contour, 2 do
-        local x1, y1 = contour[i], contour[i + 1]
-        local next_i = (i + 2 > #contour) and 1 or i + 2
-        local x2, y2 = contour[next_i], contour[next_i + 1]
+    if n == 0 then
+        self.vertices = out
+        return self
+    end
 
-        table.insert(out, x1)
-        table.insert(out, y1)
+    for i = 1, n do
+        local j = (i - 1) * 2 + 1
+        local next_j = (i % n) * 2 + 1
+        local x1, y1 = contour[j], contour[j + 1]
+        local x2, y2 = contour[next_j], contour[next_j + 1]
+
+        out[#out + 1] = x1
+        out[#out + 1] = y1
 
         local dx, dy = x2 - x1, y2 - y1
         local edge_length = math.magnitude(dx, dy)
         local distance = segment_length - remainder
 
-        while distance < edge_length do
-            table.insert(out, x1 + (distance / edge_length) * dx)
-            table.insert(out, y1 + (distance / edge_length) * dy)
+        while distance < edge_length - math.eps do
+            out[#out + 1] = x1 + (distance / edge_length) * dx
+            out[#out + 1] = y1 + (distance / edge_length) * dy
             distance = distance + segment_length
         end
 
-        remainder = edge_length - (distance - segment_length)
+        -- keep the remainder below segment_length to avoid duplicating the next vertex
+        remainder = (remainder + edge_length) % segment_length
+        if remainder < math.eps or segment_length - remainder < math.eps then
+            remainder = 0
+        end
+    end
+
+    out = _remove_duplicate_vertices(out)
+    if is_closed and #out >= 4 then
+        out[#out + 1] = out[1]
+        out[#out + 1] = out[2]
     end
 
     self.vertices = out
@@ -362,17 +420,27 @@ end
 --- @param n_iterations Number
 function rt.Polyline:smooth(n_iterations)
     n_iterations = n_iterations or 1
-    local points = self.vertices
+    local points, is_closed = _get_unique_vertices(self.vertices)
+
     for _ = 1, n_iterations do
+        local n = #points / 2
+        if n == 0 then break end
+
         local smoothed = {}
-        local count = #points
-        for j = 1, count, 2 do
-            local previous_j = ((j - 3) % count) + 1
-            local next_j = ((j - 1 + 2) % count) + 1
-            smoothed[#smoothed + 1] = (points[previous_j] + points[j] + points[next_j]) / 3
-            smoothed[#smoothed + 1] = (points[previous_j + 1] + points[j + 1] + points[next_j + 1]) / 3
+        for i = 1, n do
+            local previous_j = ((i - 2 + n) % n) * 2 + 1
+            local current_j = (i - 1) * 2 + 1
+            local next_j = (i % n) * 2 + 1
+
+            smoothed[#smoothed + 1] = (points[previous_j] + points[current_j] + points[next_j]) / 3
+            smoothed[#smoothed + 1] = (points[previous_j + 1] + points[current_j + 1] + points[next_j + 1]) / 3
         end
-        points = smoothed
+        points = _remove_duplicate_vertices(smoothed)
+    end
+
+    if is_closed and #points >= 4 then
+        points[#points + 1] = points[1]
+        points[#points + 1] = points[2]
     end
 
     self.vertices = points

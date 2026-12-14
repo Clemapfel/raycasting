@@ -583,7 +583,6 @@ function ow.OneWayPlatform:reset()
     self._velocity_protection_body:set_is_sensor(true)
 end
 
-
 --- @brief
 function ow.OneWayPlatform:get_contour()
     local offset_x, offset_y = self._body:get_position()
@@ -599,17 +598,28 @@ function ow.OneWayPlatform:get_contour()
     local r = (rt.settings.overworld.one_way_platform.line_width
         + rt.settings.overworld.one_way_platform.outline_width_increase) * 0.5
 
+    local x, y = self._body:get_position()
+
     -- no contour if disabled
     return rt.Polyline(
-        cx1 + left_dx * r, cy1 + left_dy * r,
-        cx2 + left_dx * r, cy2 + left_dy * r,
-        cx2 - left_dx * r, cy2 - left_dy * r,
-        cx1 - left_dx * r, cy1 - left_dy * r
-    ), true -- always dynamic, because it can disable
+        cx1 + left_dx * r - x, cy1 + left_dy * r - y,
+        cx2 + left_dx * r - x, cy2 + left_dy * r - y,
+        cx2 - left_dx * r - x, cy2 - left_dy * r - y,
+        cx1 - left_dx * r - x, cy1 - left_dy * r - y
+    )
 end
 
 --- @brief
 function ow.OneWayPlatform:get_contour_offset()
-    local x, y = self._body:get_position()
-    return x - self._start_x, y - self._start_y
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.OneWayPlatform:get_contour_tags()
+    return ow.ContourTag.CAST_SHADOW
+end
+
+--- @brief
+function ow.OneWayPlatform:get_contour_type()
+    return self._body:get_type()
 end

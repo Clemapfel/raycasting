@@ -3,10 +3,10 @@ require "common.bvh"
 --- @class ow.ContourQuery
 ow.ContourQuery = meta.class("ContourQuery")
 
---- @enum ow.ContourMode
-ow.ContourMode = {
+--- @enum ow.ContourType
+ow.ContourType = {
     -- contour may change, offset may change
-    DYNAMIC = b2.BodyType.DYNAMIC,
+    DYNAMIC = -1, --b2.BodyType.DYNAMIC,
 
     -- contour constant, offset may change
     KINEMATIC = b2.BodyType.KINEMATIC,
@@ -14,12 +14,12 @@ ow.ContourMode = {
     -- contour constant, offset constant
     STATIC = b2.BodyType.STATIC
 }
-ow.ContourMode = meta.enum("ContourMode", ow.ContourMode)
+ow.ContourType = meta.enum("ContourType", ow.ContourType)
 
---- @enum ow.ContourType
-ow.ContourType = {
+--- @enum ow.ContourTag
+ow.ContourTag = {
     -- no paint no reflection no segment lights
-    DEFAULT = 2^0,
+    NOTHING = 2^0,
 
     -- reflection
     MIRROR = 2^1, -- (0x1 >> 1)
@@ -33,14 +33,14 @@ ow.ContourType = {
     -- shadow cast
     CAST_SHADOW = 2^5
 }
-ow.ContourType = meta.enum("ContourType", ow.ContourType)
+ow.ContourTag = meta.enum("ContourTag", ow.ContourTag)
 
 -- interface
 local _get_contour = "get_contour"
 local _get_contour_offset = "get_contour_offset"
-local _get_contour_mode = "get_contour_mode"
-local _get_contour_is_active = "get_contour_is_active"
 local _get_contour_type = "get_contour_type"
+local _get_contour_is_active = "get_contour_is_active"
+local _get_contour_tags = "get_contour_tags"
 
 --- @brief
 function ow.ContourQuery:instantiate(...)
@@ -55,6 +55,106 @@ end
 
 local _call = function(object, name, ...)
     return object[name](object, ...)
+end
+
+local function _rebuild_bvh(self, changed_entry, new_contours)
+    local old_paint_entries = self._hash_to_paint_entries or {}
+    local old_paint_frames = self._hash_to_paint_frame or {}
+
+    self._bvh = rt.BVH()
+    self._hash_to_entry = {}
+    self._hash_to_segment = {}
+    self._hash_to_contour = {}
+    self._hash_to_paint_entries = {}
+    self._hash_to_paint_frame = {}
+
+    self._hash_to_is_paint = {}
+    self._hash_to_is_mirror = {}
+    self._hash_to_is_segment_light = {}
+    self._hash_to_is_player_collision = {}
+    self._hash_to_is_cast_shadow = {}
+
+    local contour_type_to_set = {
+        [ow.ContourTag.MIRROR] = self._hash_to_is_mirror,
+        [ow.ContourTag.PAINT] = self._hash_to_is_paint,
+        [ow.ContourTag.PLAYER_COLLISION] = self._hash_to_is_player_collision,
+        [ow.ContourTag.CAST_SHADOW] = self._hash_to_is_cast_shadow
+    }
+
+    for entry in values(self._entries) do
+        local old_contour_hashes = entry.contour_hashes
+        local old_contour_edges = entry.contour_edges
+        if entry == changed_entry then
+            entry.contours = new_contours
+        end
+
+        entry.hashes = {}
+        entry.contour_hashes = {}
+        entry.contour_edges = {}
+
+        for contour_i, contour in ipairs(entry.contours) do
+            local previous_hashes = old_contour_hashes[contour_i] or {}
+            local previous_edges = old_contour_edges[contour_i] or {}
+            local contour_hashes = {}
+            local contour_edges = {}
+            entry.contour_hashes[contour_i] = contour_hashes
+            entry.contour_edges[contour_i] = contour_edges
+
+            local n_edges = #previous_edges
+            if entry == changed_entry then
+                contour:close()
+                n_edges = contour:get_n_edges()
+            end
+
+            for edge_i = 1, n_edges do
+                local ax, ay, bx, by
+                if entry == changed_entry then
+                    ax, ay, bx, by = contour:get_edge(edge_i)
+                else
+                    local previous = previous_edges[edge_i]
+                    ax, ay, bx, by = previous[1], previous[2], previous[3], previous[4]
+                end
+                contour_edges[edge_i] = { ax, ay, bx, by }
+
+                ax = ax + entry.offset_x
+                ay = ay + entry.offset_y
+                bx = bx + entry.offset_x
+                by = by + entry.offset_y
+
+                local hash = self._bvh:add_line_segment(ax, ay, bx, by)
+                entry.hashes[#entry.hashes + 1] = hash
+                contour_hashes[edge_i] = hash
+                self._hash_to_entry[hash] = entry
+                self._hash_to_contour[hash] = contour
+                self._hash_to_segment[hash] = { ax, ay, bx, by }
+
+                for type in pairs(entry.tags) do
+                    local tag_set = contour_type_to_set[type]
+                    if tag_set ~= nil then
+                        tag_set[hash] = true
+                    end
+                end
+
+                if entry ~= changed_entry then
+                    local old_hash = previous_hashes[edge_i]
+                    if old_hash ~= nil then
+                        local paint_entry = old_paint_entries[old_hash]
+                        local paint_frame = old_paint_frames[old_hash]
+                        if paint_entry ~= nil then
+                            self._hash_to_paint_entries[hash] = paint_entry
+                        end
+                        if paint_frame ~= nil then
+                            self._hash_to_paint_frame[hash] = paint_frame
+                        end
+                    end
+                end
+
+                if entry.is_active == false then
+                    self._bvh:object_set_is_active(hash, false)
+                end
+            end
+        end
+    end
 end
 
 -- paint record field offsets.
@@ -89,26 +189,27 @@ function ow.ContourQuery:initialize(objects)
     self._hash_to_is_cast_shadow = {}
 
     local contour_type_to_set = {
-        [ow.ContourType.DEFAULT] = nil,
-        [ow.ContourType.MIRROR] = self._hash_to_is_mirror,
-        [ow.ContourType.PAINT] = self._hash_to_is_paint,
-        [ow.ContourType.PLAYER_COLLISION] = self._hash_to_is_player_collision,
-        [ow.ContourType.CAST_SHADOW] = self._hash_to_is_cast_shadow
+        [ow.ContourTag.MIRROR] = self._hash_to_is_mirror,
+        [ow.ContourTag.PAINT] = self._hash_to_is_paint,
+        [ow.ContourTag.PLAYER_COLLISION] = self._hash_to_is_player_collision,
+        [ow.ContourTag.CAST_SHADOW] = self._hash_to_is_cast_shadow
     }
 
     for object in values(objects) do
         -- verify interface
         if meta.is_function(object[_get_contour]) then
-            local contour = _call(object, _get_contour)
-            if contour ~= nil then
-                rt.assert(meta.isa(contour, rt.Polyline), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour` does not return an object of type  `rt.Polyline`, got `", meta.typeof(contour), "`")
+            local contours = { _call(object, _get_contour) }
+            local mode = ow.ContourType.STATIC
+            local query_mode = false
+            if meta.is_function(object[_get_contour_type]) then
+                mode = _call(object, _get_contour_type)
+                rt.assert(meta.is_enum_value(mode, ow.ContourType), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour_mode` does not return an enum value of `ow.ContourType`, got `", meta.typeof(mode), "`")
+                query_mode = true
+            end
 
-                local mode = ow.ContourMode.STATIC
-                local query_mode = false
-                if meta.is_function(object[_get_contour_mode]) then
-                    mode = _call(object, _get_contour_mode)
-                    rt.assert(meta.is_enum_value(mode, ow.ContourMode), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour_mode` does not return an enum value of `ow.ContourMode`, got `", meta.typeof(mode), "`")
-                    query_mode = true
+            if contours[1] ~= nil or mode == ow.ContourType.DYNAMIC then
+                for i, contour in ipairs(contours) do
+                    rt.assert(meta.isa(contour, rt.Polyline), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour` does not return an object of type  `rt.Polyline`, got `", meta.typeof(contour), "` for return value `", i, "`")
                 end
 
                 local offset_x, offset_y = 0, 0
@@ -128,19 +229,18 @@ function ow.ContourQuery:initialize(objects)
                 end
 
 
-                local has_type = {} -- Set<ow.ContourType>
+                local has_type = {} -- Set<ow.ContourTag>
                 local query_type = false
-                if meta.is_function(object[_get_contour_type]) then
-                    local types = { _call(object, _get_contour_type) }
+                if meta.is_function(object[_get_contour_tags]) then
+                    local types = { _call(object, _get_contour_tags) }
                     for i, type in ipairs(types) do
-                        rt.assert(meta.is_enum_value(type, ow.ContourType), "In ow.Contourmanager: object `", meta.typeof(object), ".get_contour_type` does not return one or more `ow.ContourType`, got `", meta.typeof(type), "` for return value `", i, "`")
+                        rt.assert(meta.is_enum_value(type, ow.ContourTag), "In ow.Contourmanager: object `", meta.typeof(object), ".get_contour_type` does not return one or more `ow.ContourTag`, got `", meta.typeof(type), "` for return value `", i, "`")
                         has_type[type] = true
                     end
                     query_type = true
                 end
 
                 local entry = {
-                    contour = contour,
                     mode = mode,
                     is_active = is_active,
                     offset_x = offset_x,
@@ -152,27 +252,39 @@ function ow.ContourQuery:initialize(objects)
 
                     object = object,
                     hashes = {},
+                    contours = contours,
+                    tags = has_type,
+                    contour_hashes = {},
                     contour_edges = {}
                 }
 
-                contour:close()
-                for i = 1, contour:get_n_edges() do
-                    local ax, ay, bx, by = contour:get_edge(i)
-                    entry.contour_edges[i] = { ax, ay, bx, by }
-                    ax = ax + entry.offset_x
-                    ay = ay + entry.offset_y
-                    bx = bx + entry.offset_x
-                    by = by + entry.offset_y
+                for contour_i, contour in ipairs(contours) do
+                    local contour_hashes = {}
+                    local contour_edges = {}
+                    entry.contour_hashes[contour_i] = contour_hashes
+                    entry.contour_edges[contour_i] = contour_edges
 
-                    local hash = self._bvh:add_line_segment(ax, ay, bx, by)
-                    table.insert(entry.hashes, hash)
-                    self._hash_to_entry[hash] = entry
-                    self._hash_to_contour[hash] = contour
-                    self._hash_to_segment[hash] = { ax, ay, bx, by }
+                    contour:close()
+                    for i = 1, contour:get_n_edges() do
+                        local ax, ay, bx, by = contour:get_edge(i)
+                        contour_edges[i] = { ax, ay, bx, by }
+                        ax = ax + entry.offset_x
+                        ay = ay + entry.offset_y
+                        bx = bx + entry.offset_x
+                        by = by + entry.offset_y
 
-                    for type, value in pairs(has_type) do
-                        if value == true then
-                            contour_type_to_set[type][hash] = true
+                        local hash = self._bvh:add_line_segment(ax, ay, bx, by)
+                        table.insert(entry.hashes, hash)
+                        contour_hashes[i] = hash
+                        self._hash_to_entry[hash] = entry
+                        self._hash_to_contour[hash] = contour
+                        self._hash_to_segment[hash] = { ax, ay, bx, by }
+
+                        for type, value in pairs(has_type) do
+                            local tag_set = contour_type_to_set[type]
+                            if value == true and tag_set ~= nil then
+                                tag_set[hash] = true
+                            end
                         end
                     end
                 end
@@ -186,21 +298,19 @@ function ow.ContourQuery:initialize(objects)
 end
 
 function ow.ContourQuery:update(_)
-    local bvh = self._bvh
-
     for entry in values(self._entries) do
         local object = entry.object
 
         -- possibly update mode
         if entry.should_query_mode then
-            entry.mode = _call(object, _get_contour_mode)
+            entry.mode = _call(object, _get_contour_type)
         end
 
         local needs_update = false
         local offset_delta_x, offset_delta_y = 0, 0
 
         local mode = entry.mode
-        if mode ~= ow.ContourMode.STATIC then
+        if mode ~= ow.ContourType.STATIC then
             if entry.should_query_offset then
                 local new_offset_x, new_offset_y = _call(object, _get_contour_offset)
                 if entry.offset_x ~= new_offset_x or entry.offset_y ~= new_offset_y then
@@ -212,7 +322,7 @@ function ow.ContourQuery:update(_)
             end
         end
 
-        if mode == ow.ContourMode.KINEMATIC
+        if mode == ow.ContourType.KINEMATIC
             and (offset_delta_x ~= 0 or offset_delta_y ~= 0)
         then
             local paint_entries = self._hash_to_paint_entries
@@ -239,23 +349,35 @@ function ow.ContourQuery:update(_)
             end
         end
 
-        if mode == ow.ContourMode.DYNAMIC then
-            local new_contour = _call(object, _get_contour)
-            rt.assert(entry.contour:get_n_nodes() == new_contour:get_n_nodes(), "In ow.ContourQuery: object `", meta.typeof(object), "` has contour mode `DYNAMIC`, but it's changed contour has a different number of vertices than on initialization")
+        if mode == ow.ContourType.DYNAMIC then
+            local new_contours = { _call(object, _get_contour) }
+            local contour_count_changed = #entry.contours ~= #new_contours
+            local contour_changed = contour_count_changed
 
-            local contour_changed = false
-            for i = 1, #entry.contour_edges do
-                local ax, ay, bx, by = new_contour:get_edge(i)
-                local previous = entry.contour_edges[i]
-                if previous[1] ~= ax or previous[2] ~= ay
-                    or previous[3] ~= bx or previous[4] ~= by
-                then
-                    contour_changed = true
-                    previous[1], previous[2], previous[3], previous[4] = ax, ay, bx, by
+            for contour_i, new_contour in ipairs(new_contours) do
+                rt.assert(meta.isa(new_contour, rt.Polyline), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour` does not return an object of type `rt.Polyline`, got `", meta.typeof(new_contour), "` for return value `", contour_i, "`")
+                if not contour_count_changed then
+                    local contour = entry.contours[contour_i]
+                    rt.assert(contour:get_n_vertices() == new_contour:get_n_vertices(), "In ow.ContourQuery: object `", meta.typeof(object), "` has contour mode `DYNAMIC`, but its contour `", contour_i, "` has a different number of vertices than on initialization")
+
+                    local contour_edges = entry.contour_edges[contour_i]
+                    for i = 1, #contour_edges do
+                        local ax, ay, bx, by = new_contour:get_edge(i)
+                        local previous = contour_edges[i]
+                        if previous[1] ~= ax or previous[2] ~= ay
+                            or previous[3] ~= bx or previous[4] ~= by
+                        then
+                            contour_changed = true
+                            previous[1], previous[2], previous[3], previous[4] = ax, ay, bx, by
+                        end
+                    end
+                    entry.contours[contour_i] = new_contour
                 end
             end
 
-            if contour_changed then
+            if contour_count_changed then
+                _rebuild_bvh(self, entry, new_contours)
+            elseif contour_changed then
                 -- changed geometry invalidates paint because its old coordinates no longer
                 -- describe the current contour edges.
                 local paint_entries = self._hash_to_paint_entries
@@ -293,38 +415,39 @@ function ow.ContourQuery:update(_)
                 end
             end
 
-            entry.contour = new_contour
             needs_update = true
         end
 
         if needs_update and entry.is_active then
-            local contour = entry.contour
-            for hash_i = 1, #entry.hashes do
-                local ax, ay, bx, by = contour:get_edge(hash_i)
-                ax = ax + entry.offset_x
-                ay = ay + entry.offset_y
-                bx = bx + entry.offset_x
-                by = by + entry.offset_y
+            for contour_i, contour in ipairs(entry.contours) do
+                local contour_hashes = entry.contour_hashes[contour_i]
+                for edge_i = 1, #contour_hashes do
+                    local ax, ay, bx, by = contour:get_edge(edge_i)
+                    ax = ax + entry.offset_x
+                    ay = ay + entry.offset_y
+                    bx = bx + entry.offset_x
+                    by = by + entry.offset_y
 
-                local hash = entry.hashes[hash_i]
-                self._bvh:update_line_segment(
-                    hash,
-                    ax, ay, bx, by
-                )
+                    local hash = contour_hashes[edge_i]
+                    self._bvh:update_line_segment(
+                        hash,
+                        ax, ay, bx, by
+                    )
 
-                self._hash_to_entry[hash] = entry
-                self._hash_to_contour[hash] = contour
-                if self._hash_to_segment[hash] ~= nil then
-                    local value = self._hash_to_segment[hash]
-                    value[1], value[2], value[3], value[4] = ax, ay, bx, by
+                    self._hash_to_entry[hash] = entry
+                    self._hash_to_contour[hash] = contour
+                    if self._hash_to_segment[hash] ~= nil then
+                        local value = self._hash_to_segment[hash]
+                        value[1], value[2], value[3], value[4] = ax, ay, bx, by
+                    end
                 end
             end
         end
 
         if entry.should_query_is_active then
             local new_active = _call(object, _get_contour_is_active)
-            if new_active ~= entry.is_active then
-
+            for hash in values(entry.hashes) do
+                self._bvh:object_set_is_active(hash, entry.is_active)
             end
             entry.is_active = new_active
         end
@@ -333,6 +456,16 @@ end
 
 --- @brief
 function ow.ContourQuery:debug_draw(scene)
+
+    if self._dbg ~= nil then
+        love.graphics.circle("fill", self._dbg[1], self._dbg[2], 2)
+        love.graphics.rectangle("line", self._dbg[3]:unpack())
+
+        for x in values(self._dbg[4]) do
+            love.graphics.line(x)
+        end
+    end
+
     do return end
 
     meta.typecheck(scene, ow.OverworldScene)
@@ -1418,11 +1551,13 @@ do
         end
 
         local subsegments = self:_query_visible_subsegments(
-            px, py,
-            aabb_x, aabb_y,
-            aabb_x, aabb_y,
-            aabb_x + aabb_w, aabb_y + aabb_height,
-            false, nil, false, self._hash_to_is_mirror
+            px, py, -- origin xy
+            aabb_x, aabb_y, -- circle center
+            aabb_x, aabb_y, -- bounds min xy
+            aabb_x + aabb_w, aabb_y + aabb_height, -- bounds max xy
+            false, nil, -- no circle clipping
+            false, -- no polygon
+            self._hash_to_is_mirror -- filter
         )
 
         local mirror_images = {}
@@ -1460,11 +1595,13 @@ function ow.ContourQuery:get_shadow_cast(px, py, aabb)
     end
 
     local visible_subsegments, tris = self:_query_visible_subsegments(
-        px, py,
-        aabb_x, aabb_y,
-        aabb_x, aabb_y,
-        aabb_x + aabb_width, aabb_y + aabb_height,
-        false, nil, true, self._hash_to_is_cast_shadow
+        px, py, -- origin
+        aabb_x, aabb_y, -- circle center
+        aabb_x, aabb_y, -- bounds min xy
+        aabb_x + aabb_width, aabb_y + aabb_height, -- bounds max xy
+        false, nil, -- no circle clipping
+        true, -- compute visibility polygon
+        self._hash_to_is_cast_shadow -- filter
     )
 
     local segments = {}
@@ -1796,7 +1933,6 @@ do -- paint
 
                         if entry ~= nil then
                             for node in entry:iterate_nodes() do
-
                                 local other = node.value
 
                                 local old_t_min = other[_t_min_offset]
