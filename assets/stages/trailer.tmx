@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1571">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1572">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -68,7 +68,7 @@
    <polygon points="0,0 0,448 448,448 448,0"/>
   </object>
   <object id="1539" type="Hitbox" x="5024" y="-176">
-   <polygon points="0,0 240,0 256,16 256,224 752,224 752,0 816,0 816,400 0,400"/>
+   <polygon points="0,0 112,0 112,144 128,160 169.648,163.176 185.648,179.176 184.589,208.529 168.589,224.529 16,224 16,240 192,240 208,224 208,160 192,144 144.599,144 128,128 128,0 240,0 256,16 256,224 752,224 752,0 816,0 816,400 0,400"/>
   </object>
   <object id="1541" type="CameraBounds" x="4464.82" y="336.636">
    <polygon points="0,0 0,592 1136,592 1136,0"/>
@@ -260,7 +260,7 @@
    <point/>
   </object>
   <object id="1540" type="SlipperyHitbox" x="5024" y="-176">
-   <polygon points="0,0 0,-16 272,-16 272,16 275.393,58.0389 285.112,98.2985 297.462,128.273 320,160 343.336,176.284 377.527,189.53 415.997,201.995 464,208 720,208 720,32 704,32 704,0 752,0 752,224 256,224 256,16 240,0"/>
+   <polygon points="128,0 144,-16 272,-16 272,16 275.393,58.0389 285.112,98.2985 297.462,128.273 320,160 343.336,176.284 377.527,189.53 415.997,201.995 464,208 720,208 720,32 704,32 704,0 752,0 752,224 256,224 256,16 240,0"/>
   </object>
   <object id="1547" type="SlipperyMovableHitbox" x="5440" y="-256">
    <polygon points="0,0 -64,48 16,96"/>
@@ -271,17 +271,8 @@
   <object id="1549" type="MovableHitbox" x="5411.86" y="-202.636">
    <polygon points="0,0 259.901,42.6359 219.11,-65.8979"/>
   </object>
-  <object id="1564" type="Bubble" x="5367.72" y="-111.452" width="68.1819" height="65.0982">
-   <ellipse/>
-  </object>
   <object id="1565" type="BubbleField" x="4452.67" y="-533.714">
    <polygon points="0,0 0,144 128,112 160,-32"/>
-  </object>
-  <object id="1566" type="Bubble" x="5630.02" y="-148.434" width="68.1819" height="65.0982">
-   <ellipse/>
-  </object>
-  <object id="1567" type="Bubble" x="5476.7" y="-157.349" width="68.1819" height="65.0982">
-   <ellipse/>
   </object>
   <object id="1568" type="Hitbox" x="4624" y="-896">
    <polygon points="0,0 208,0 208,80 0,80"/>
@@ -294,6 +285,9 @@
   </object>
   <object id="1570" type="OneWayPlatformNode" x="5232" y="-288">
    <point/>
+  </object>
+  <object id="1571" type="SlipperyHitbox" x="5136" y="-176">
+   <polygon points="0,0 -16,-16 -112,-16 -112,0"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">

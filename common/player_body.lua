@@ -79,13 +79,13 @@ function rt.PlayerBody:instantiate(position_x, position_y)
 
         local body_contour = rt.PolylineCircle(
             position_x, position_y,
-            25, --rt.settings.player.bubble_radius_factor * rt.settings.player.radius + rt.settings.player_body.body_radius_offset,
+            rt.settings.player.bubble_radius_factor * rt.settings.player.radius + rt.settings.player_body.body_radius_offset,
             rt.settings.player_body.body_n_particles
         )
 
         self._core_body = rt.SoftBody(core_contour)
         self._body_body = rt.SoftBody(body_contour)
-        self._body_body:set_stretch(20) --rt.settings.player.radius)
+        --self._body_body:set_stretch(20) --rt.settings.player.radius)
     end
 
     self._body_stencil_bodies = {}
@@ -144,7 +144,7 @@ function rt.PlayerBody:update(delta)
     ) do
         body:update(delta)
     end
-    
+
     local t = self._global_contraction_motion:get()
     self._body_body:set_contraction(t * self._body_contraction_motion:get())
 
@@ -347,14 +347,8 @@ function rt.PlayerBody:set_state(state)
     self._state = state
     if state == rt.PlayerBodyState.BUBBLE then
         self._body_contraction_motion:set_target(2)
-        self._body_body:set_config({
-            damping = 0.9
-        })
     else
         self._body_contraction_motion:set_target(1)
-        self._body_body:set_config({
-            damping = nil
-        })
     end
 end
 

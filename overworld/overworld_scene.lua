@@ -372,9 +372,18 @@ function ow.OverworldScene:instantiate(state)
             end
         end
 
+        local is_down = false
         self._input:signal_connect("keyboard_key_pressed", function(_, which)
             if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-               set_override_active(not self._camera_override_active)
+                set_override_active(not self._camera_override_active)
+                is_down = true
+            end
+        end)
+
+        self._input:signal_connect("keyboard_key_released", function(_, which)
+            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
+                set_override_active(not self._camera_override_active)
+                is_down = false
             end
         end)
 
@@ -382,8 +391,9 @@ function ow.OverworldScene:instantiate(state)
             set_scale(self._camera_override_scale_motion:get_target() + dy * settings.scale_override_mouse_scroll_speed)
         end)
 
+        -- translate by moving the mouse
         self._input:signal_connect("mouse_moved", function(_, x, y)
-            if self._camera_override_active then
+            if self._camera_override_active and is_down then
                 local cx, cy = 0.5 * love.graphics.getWidth(), 0.5 * love.graphics.getHeight()
                 local offset = math.distance(x, y, cx, cy)
                 offset = offset / love.graphics.getHeight()

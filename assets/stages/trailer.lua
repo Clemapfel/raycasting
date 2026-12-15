@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1571,
+  nextobjectid = 1572,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -364,6 +364,22 @@ return {
           visible = true,
           polygon = {
             { x = 0, y = 0 },
+            { x = 112, y = 0 },
+            { x = 112, y = 144 },
+            { x = 128, y = 160 },
+            { x = 169.648, y = 163.176 },
+            { x = 185.648, y = 179.176 },
+            { x = 184.589, y = 208.529 },
+            { x = 168.589, y = 224.529 },
+            { x = 16, y = 224 },
+            { x = 16, y = 240 },
+            { x = 192, y = 240 },
+            { x = 208, y = 224 },
+            { x = 208, y = 160 },
+            { x = 192, y = 144 },
+            { x = 144.599, y = 144 },
+            { x = 128, y = 128 },
+            { x = 128, y = 0 },
             { x = 240, y = 0 },
             { x = 256, y = 16 },
             { x = 256, y = 224 },
@@ -1332,8 +1348,8 @@ return {
           opacity = 1,
           visible = true,
           polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = -16 },
+            { x = 128, y = 0 },
+            { x = 144, y = -16 },
             { x = 272, y = -16 },
             { x = 272, y = 16 },
             { x = 275.393, y = 58.0389 },
@@ -1414,20 +1430,6 @@ return {
           properties = {}
         },
         {
-          id = 1564,
-          name = "",
-          type = "Bubble",
-          shape = "ellipse",
-          x = 5367.72,
-          y = -111.452,
-          width = 68.1819,
-          height = 65.0982,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
-        },
-        {
           id = 1565,
           name = "",
           type = "BubbleField",
@@ -1445,34 +1447,6 @@ return {
             { x = 128, y = 112 },
             { x = 160, y = -32 }
           },
-          properties = {}
-        },
-        {
-          id = 1566,
-          name = "",
-          type = "Bubble",
-          shape = "ellipse",
-          x = 5630.02,
-          y = -148.434,
-          width = 68.1819,
-          height = 65.0982,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
-        },
-        {
-          id = 1567,
-          name = "",
-          type = "Bubble",
-          shape = "ellipse",
-          x = 5476.7,
-          y = -157.349,
-          width = 68.1819,
-          height = 65.0982,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
           properties = {}
         },
         {
@@ -1523,6 +1497,26 @@ return {
           rotation = 0,
           opacity = 1,
           visible = true,
+          properties = {}
+        },
+        {
+          id = 1571,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 5136,
+          y = -176,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = -16, y = -16 },
+            { x = -112, y = -16 },
+            { x = -112, y = 0 }
+          },
           properties = {}
         }
       }
