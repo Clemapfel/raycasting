@@ -616,7 +616,7 @@ end
 
 --- @brief
 function ow.OneWayPlatform:get_contour_tags()
-    return ow.ContourTag.CAST_SHADOW
+    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
 end
 
 --- @brief

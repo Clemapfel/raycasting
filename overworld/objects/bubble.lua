@@ -171,6 +171,9 @@ function ow.Bubble:instantiate(object, stage, scene)
 
     self._contour = rt.Polyline(contour)
     self._outline_contor = rt.Polyline(contour)
+    self._downsample_contour = rt.PolylineCircle(
+        mesh_x, mesh_y, self._x_radius, 5
+    )
 
     free(self._mesh)
     self._mesh = rt.Mesh(data)
@@ -579,7 +582,7 @@ function ow.Bubble:collect_point_lights(callback)
 end
 
 function ow.Bubble:get_contour()
-    return self._contour
+    return self._downsample_contour
 end
 
 function ow.Bubble:get_contour_type()
@@ -599,7 +602,7 @@ function ow.Bubble:get_contour_offset()
 end
 
 function ow.Bubble:get_contour_tags()
-    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW, ow.ContourTag.MIRROR
+    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
 end
 
 function ow.Bubble:get_contour_is_active()

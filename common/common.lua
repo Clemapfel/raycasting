@@ -584,70 +584,60 @@ do
 end
 
 --- @brief
-function table.encrypt(t)
+function table.encrypt(t, seen)
+    if seen ~= nil then
+        if meta.is_string(t) then
+            return string.reverse(string.encode(t, "base64"))
+        elseif meta.is_table(t) then
+            if seen[t] then
+                return seen[t]
+            end
+
+            local out = {}
+            seen[t] = out
+
+            for k, v in pairs(t) do
+                out[table.encrypt(k, seen)] = table.encrypt(v, seen)
+            end
+
+            return out
+        end
+
+        return t
+    end
+
     rt.assert(
         table.is_serializable(t),
         "In table.encrypt: table is not fully serializable"
     )
 
-    local function encrypt_table(t)
-        local seen = {}
-        local function encrypt_inner(v)
-            if meta.is_string(v) then
-                return string.reverse(string.encode(v, "base64"))
-            elseif meta.is_table(v) then
-                if seen[v] then
-                    return seen[v]
-                end
-
-                local out = {}
-                seen[v] = out
-
-                for k2, v2 in pairs(v) do
-                    out[encrypt_inner(k2)] = encrypt_inner(v2)
-                end
-                return out
-            end
-
-            return v
-        end
-
-        return encrypt_inner(t)
-    end
-
-    local encrypted = encrypt_table(table.deepcopy(t))
+    local encrypted = table.encrypt(t, {})
     local serialized = "return " .. table.serialize(encrypted)
-
-    love.filesystem.write("temp", string.dump(loadstring(serialized), true))
-
-    local bytecode = string.reverse(string.dump(loadstring(serialized), true)) -- no line numbers
+    local dumped = string.dump(loadstring(serialized), true)
+    local bytecode = string.reverse(dumped)
     return string.interlace(string.encode(bytecode), string.sha256(bytecode))
 end
 
-function table.decrypt(str)
-    local function decrypt_table(t)
-        local seen = {}
-        local function decrypt_inner(v)
-            if meta.is_table(v) then
-                if seen[v] then
-                    return seen[v]
-                end
-
-                local out = {}
-                seen[v] = out
-                for k2, v2 in pairs(v) do
-                    out[decrypt_inner(k2)] = decrypt_inner(v2)
-                end
-                return out
-            elseif meta.is_string(v) then
-                    return string.decode(string.reverse(v), "base64")
-                else
+function table.decrypt(str, seen)
+    if seen ~= nil then
+        if meta.is_table(str) then
+            if seen[str] then
+                return seen[str]
             end
 
-            return v
+            local out = {}
+            seen[str] = out
+
+            for k, v in pairs(str) do
+                out[table.decrypt(k, seen)] = table.decrypt(v, seen)
+            end
+
+            return out
+        elseif meta.is_string(str) then
+            return string.decode(string.reverse(str), "base64")
         end
 
-        return decrypt_inner(t)
+        return str
     end
 
     local encoded, hash = string.deinterlace(string.len(str) - 64, str)
@@ -662,7 +652,7 @@ function table.decrypt(str)
         return nil
     end
 
-    return decrypt_table(result)
+    return table.decrypt(result, {})
 end
 
 require "common.serialize"

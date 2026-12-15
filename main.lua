@@ -14,6 +14,15 @@ require "common.log"
 require "common.profiler"
 rt.Log.start_worker()
 
+if true then
+    require("common.functional"):install()
+    print(Array(1, Array(1, 3), 3, 4):add(2):apply(function(x)
+        println(x)
+        return x
+    end):typename())
+    --exit(0)
+end
+
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
     if which == rt.KeyboardKey.K then
         local pf = rt.Profiler

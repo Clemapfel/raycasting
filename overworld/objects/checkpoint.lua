@@ -780,7 +780,7 @@ end
 --- @brief
 function ow.Checkpoint:get_contour_tags()
     if self._platform ~= nil then
-        return ow.ContourTag.CAST_SHADOW
+        return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
     else
         return ow.ContourTag.NOTHING
     end

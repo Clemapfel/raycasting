@@ -347,8 +347,14 @@ function rt.PlayerBody:set_state(state)
     self._state = state
     if state == rt.PlayerBodyState.BUBBLE then
         self._body_contraction_motion:set_target(2)
+        self._body_body:set_config({
+            damping = 0.9
+        })
     else
         self._body_contraction_motion:set_target(1)
+        self._body_body:set_config({
+            damping = nil
+        })
     end
 end
 
