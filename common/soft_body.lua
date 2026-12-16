@@ -8,6 +8,7 @@ rt.settings.soft_body = {
         n_sub_steps = 2,
 
         distance_compliance = 2e-8,
+        anchor_compliance = 0,
         bending_compliance = 1e-6,
         collision_compliance = 1e-4,
         collision_end_cap_radius = 0,
@@ -17,22 +18,23 @@ rt.settings.soft_body = {
         self_collision_radius_scale = 1,
 
         enforce_distance = true,
-        distance_n_constraint_iterations = 2,
+        distance_n_constraint_iterations = 1,
+        anchor_n_constraint_iterations = 1,
 
         enforce_bending = false,
         bending_n_constraint_iterations = 1,
 
         enforce_collision = true,
-        collision_n_constraint_iterations = 2,
+        collision_n_constraint_iterations = 1,
 
         enforce_non_rotation = true,
-        non_rotation_n_constraint_iterations = 2,
+        non_rotation_n_constraint_iterations = 1,
 
         enforce_volume = true,
         volume_n_constraint_iterations = 1,
 
         enforce_self_collision = true,
-        self_collision_n_constraint_iterations = 2
+        self_collision_n_constraint_iterations = 1
     }
 }
 
@@ -47,6 +49,9 @@ local ConfigSchema = meta.schema {
     distance_compliance = mt.Optional(mt.Number),
     distance_n_constraint_iterations = mt.Optional(mt.Integer),
     enforce_distance = mt.Optional(mt.Boolean),
+
+    anchor_compliance = mt.Optional(mt.Number),
+    anchor_n_constraint_iterations = mt.Optional(mt.Integer),
 
     bending_compliance = mt.Optional(mt.Number),
     bending_n_constraint_iterations = mt.Optional(mt.Integer),
@@ -351,7 +356,7 @@ function rt.SoftBody:set_gravity(dx, dy)
     self._gravity_x, self._gravity_y = dx, dy
 end
 
---- @brief
+--- @briefs
 function rt.SoftBody:set_stretch(t)
     meta.typecheck(self, rt.SoftBody, t, mt.Union(mt.Nil, mt.Number))
     self._stretch = t
@@ -506,16 +511,13 @@ function rt.SoftBody:_update_mesh()
             nil, -- default vertex format
             rt.GraphicsBufferUsage.STREAM
         )
+
+        self._triangulator = rt.DelaunayTriangulation()
+        self._triangulator:triangulate(points, points)
+        self._mesh:set_vertex_map(self._triangulator:get_triangle_vertex_map())
     else
         self._mesh:replace_data(self._mesh_data)
     end
-
-    if self._triangulator == nil then
-        self._triangulator = rt.DelaunayTriangulation()
-    end
-
-    self._triangulator:triangulate(points, points)
-    self._mesh:set_vertex_map(self._triangulator:get_triangle_vertex_map())
 
     local draw_points = table.deepcopy(points)
     table.insert(draw_points, draw_points[1])
@@ -536,7 +538,7 @@ do -- update
     local normalize = math.normalize
     local clamp = math.clamp
 
-    local _pre_solve = function(
+    rt.SoftBody._pre_solve = function(
         position_x, position_y,
         velocity_x, velocity_y,
         inverse_mass,
@@ -560,7 +562,7 @@ do -- update
         previous_x, previous_y
     end
 
-    local _post_solve = function(
+    rt.SoftBody._post_solve = function(
         position_x, position_y,
         previous_x, previous_y,
         damping,
@@ -576,7 +578,7 @@ do -- update
         damping * (position_y - previous_y) / delta
     end
 
-    local _enforce_exact_distance = function(
+    rt.SoftBody._enforce_exact_distance = function(
         position_x, position_y, neighbor_x, neighbor_y,
         inverse_mass, neighbor_inverse_mass,
         target_distance,
@@ -611,7 +613,7 @@ do -- update
         lambda_new
     end
 
-    local _enforce_maximum_distance = function(
+    rt.SoftBody._enforce_maximum_distance = function(
         position_x, position_y, neighbor_x, neighbor_y,
         inverse_mass, neighbor_inverse_mass,
         maximum_distance,
@@ -647,7 +649,7 @@ do -- update
         lambda_new
     end
 
-    local _enforce_bending = function(
+    rt.SoftBody._enforce_bending = function(
         ax, ay, bx, by, cx, cy,
         inverse_mass_a, inverse_mass_b, inverse_mass_c,
         cos_rest, sin_rest, alpha, lambda_before
@@ -701,7 +703,7 @@ do -- update
         lambda_before + delta_lambda
     end
 
-    local _enforce_self_collision = function(
+    rt.SoftBody._enforce_self_collision = function(
         ax, ay, inverse_mass_a0, radius_a0,
         bx, by, inverse_mass_a1, radius_a1,
         cx, cy, inverse_mass_b0, radius_b0,
@@ -824,7 +826,7 @@ do -- update
         lambda_new
     end
 
-    local _enforce_volume = function(data, n_particles, target_area, gradient, alpha, lambda_before)
+    rt.SoftBody._enforce_volume = function(data, n_particles, target_area, gradient, alpha, lambda_before)
         local stride = _particle_data_stride
         local last = (n_particles - 1) * stride + 1
         local px, py = data[last + _x_offset], data[last + _y_offset]
@@ -857,7 +859,7 @@ do -- update
         return lambda_before + delta_lambda
     end
 
-    local _enforce_segment_line_collision = function(
+    rt.SoftBody._enforce_segment_line_collision = function(
         ax, ay, inverse_mass_a, radius_a,
         bx, by, inverse_mass_b, radius_b,
         line_ax, line_ay, line_bx, line_by,
@@ -1037,13 +1039,20 @@ do -- update
         lambda_new
     end
 
-    local _enforce_center_of_mass = function(data, n_particles, target_x, target_y)
+    rt.SoftBody._enforce_center_of_mass = function(
+        data, n_particles,
+        target_x, target_y,
+        alpha,
+        lambda_x_before, lambda_y_before
+    )
+        lambda_x_before = lambda_x_before or 0
+        lambda_y_before = lambda_y_before or 0
+
         if target_x == nil and target_y == nil then
-            return
+            return lambda_x_before, lambda_y_before
         end
 
         local total_mass = 0
-        local movable_mass = 0
         local center_x, center_y = 0, 0
 
         for particle_i = 1, n_particles do
@@ -1053,32 +1062,58 @@ do -- update
             total_mass = total_mass + mass
             center_x = center_x + mass * data[i + _x_offset]
             center_y = center_y + mass * data[i + _y_offset]
-
-            if data[i + _inverse_mass_offset] > 0 then
-                movable_mass = movable_mass + mass
-            end
         end
 
-        if total_mass <= eps or movable_mass <= eps then
-            return
+        if total_mass <= eps then
+            return lambda_x_before, lambda_y_before
         end
 
         center_x = center_x / total_mass
         center_y = center_y / total_mass
 
-        local correction_x = (target_x ~= nil) and ((target_x - center_x) * total_mass / movable_mass) or 0
-        local correction_y = (target_y ~= nil) and ((target_y - center_y) * total_mass / movable_mass) or 0
+        local weight_sum = 0
+        for particle_i = 1, n_particles do
+            local i = _particle_i_to_data_offset(particle_i)
+            local inverse_mass = data[i + _inverse_mass_offset]
+            if inverse_mass > 0 then
+                local gradient = data[i + _mass_offset] / total_mass
+                weight_sum = weight_sum + inverse_mass * gradient * gradient
+            end
+        end
+
+        local denominator = weight_sum + alpha
+        if denominator <= eps then
+            return lambda_x_before, lambda_y_before
+        end
+
+        local delta_lambda_x, delta_lambda_y = 0, 0
+        local lambda_x, lambda_y = lambda_x_before, lambda_y_before
+
+        if target_x ~= nil then
+            delta_lambda_x = -((center_x - target_x) + alpha * lambda_x_before) / denominator
+            lambda_x = lambda_x_before + delta_lambda_x
+        end
+
+        if target_y ~= nil then
+            delta_lambda_y = -((center_y - target_y) + alpha * lambda_y_before) / denominator
+            lambda_y = lambda_y_before + delta_lambda_y
+        end
 
         for particle_i = 1, n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            if data[i + _inverse_mass_offset] > 0 then
-                data[i + _x_offset] = data[i + _x_offset] + correction_x
-                data[i + _y_offset] = data[i + _y_offset] + correction_y
+            local inverse_mass = data[i + _inverse_mass_offset]
+
+            if inverse_mass > 0 then
+                local correction_scale = inverse_mass * data[i + _mass_offset] / total_mass
+                data[i + _x_offset] = data[i + _x_offset] + correction_scale * delta_lambda_x
+                data[i + _y_offset] = data[i + _y_offset] + correction_scale * delta_lambda_y
             end
         end
+
+        return lambda_x, lambda_y
     end
 
-    local _compute_angular_momentum = function(
+    rt.SoftBody._compute_angular_momentum = function(
         particle_data, n_particles,
         pivot_x, pivot_y,
         pivot_velocity_x, pivot_velocity_y,
@@ -1148,7 +1183,7 @@ do -- update
         target_angular_momentum
     end
 
-    local _enforce_angular_momentum = function(
+    rt.SoftBody._enforce_angular_momentum = function(
         particle_data,
         start_i, end_i, i_step,
         target_angular_momentum,
@@ -1255,6 +1290,7 @@ do -- update
         local sub_delta_sq = sub_delta ^ 2
 
         local distance_alpha = get_setting("distance_compliance") / sub_delta_sq
+        local anchor_alpha = get_setting("anchor_compliance") / sub_delta_sq
         local bending_alpha = get_setting("bending_compliance") / sub_delta_sq
         local collision_alpha = get_setting("collision_compliance") / sub_delta_sq
         local collision_end_cap_radius = max(get_setting("collision_end_cap_radius") or 0, 0)
@@ -1264,6 +1300,7 @@ do -- update
         local self_collision_radius_scale = max(get_setting("self_collision_radius_scale") or 1, 0) * self._contraction
 
         local distance_n_constraint_iterations = get_setting("distance_n_constraint_iterations") or default_n_constraint_iterations
+        local anchor_n_constraint_iterations = get_setting("anchor_n_constraint_iterations") or default_n_constraint_iterations
         local bending_n_constraint_iterations = get_setting("bending_n_constraint_iterations") or default_n_constraint_iterations
         local collision_n_constraint_iterations = get_setting("collision_n_constraint_iterations") or default_n_constraint_iterations
         local volume_n_constraint_iterations = get_setting("volume_n_constraint_iterations") or default_n_constraint_iterations
@@ -1351,7 +1388,7 @@ do -- update
                 local position_x, position_y = data[i + _x_offset], data[i + _y_offset]
                 local new_x, new_y,
                 new_velocity_x, new_velocity_y,
-                previous_x, previous_y = _pre_solve(
+                previous_x, previous_y = rt.SoftBody._pre_solve(
                     position_x,
                     position_y,
                     data[i + _velocity_x_offset],
@@ -1381,7 +1418,7 @@ do -- update
             if enforce_non_rotation then
                 angular_momentum_pivot_x, angular_momentum_pivot_y,
                 angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-                target_angular_momentum = _compute_angular_momentum(
+                target_angular_momentum = rt.SoftBody._compute_angular_momentum(
                     data, n_particles,
                     nil, nil,
                     0, 0,
@@ -1391,13 +1428,13 @@ do -- update
 
             self._volume_lambda = 0
             self._angular_momentum_lambda = 0
+            local anchor_lambda_x, anchor_lambda_y = 0, 0
             table.clear(self._self_collision_lambdas)
 
             for i = 1, n_particles * n_segments do
                 collision_lambdas[i] = 0
             end
 
-            -- switch gauss-seidel direction, prevents rotation artifacts
             -- switch gauss-seidel direction, prevents rotation artifacts
             reverse_iteration = not reverse_iteration
             local start_i, end_i, i_step
@@ -1429,7 +1466,7 @@ do -- update
                             local correction_ax, correction_ay,
                             correction_bx, correction_by,
                             correction_cx, correction_cy,
-                            lambda_new = _enforce_bending(
+                            lambda_new = rt.SoftBody._enforce_bending(
                                 ax, ay,
                                 bx, by,
                                 cx, cy,
@@ -1477,7 +1514,7 @@ do -- update
 
                         local correction_ax, correction_ay,
                         correction_bx, correction_by,
-                        lambda_new = _enforce_exact_distance(
+                        lambda_new = rt.SoftBody._enforce_exact_distance(
                             ax, ay, bx, by,
                             inverse_mass_a, inverse_mass_b,
                             target_distance,
@@ -1498,7 +1535,7 @@ do -- update
 
             if enforce_volume then
                 for _ = 1, volume_n_constraint_iterations do
-                    self._volume_lambda = _enforce_volume(
+                    self._volume_lambda = rt.SoftBody._enforce_volume(
                         data, n_particles,
                         rest_volume * contraction * contraction,
                         self._volume_gradient,
@@ -1508,10 +1545,14 @@ do -- update
                 end
             end
 
-            _enforce_center_of_mass(
-                data, n_particles,
-                anchor_target_x, anchor_target_y
-            )
+            for _ = 1, anchor_n_constraint_iterations do
+                anchor_lambda_x, anchor_lambda_y = rt.SoftBody._enforce_center_of_mass(
+                    data, n_particles,
+                    anchor_target_x, anchor_target_y,
+                    anchor_alpha,
+                    anchor_lambda_x, anchor_lambda_y
+                )
+            end
 
             if enforce_collision then
                 for _ = 1, collision_n_constraint_iterations do
@@ -1536,7 +1577,7 @@ do -- update
 
                             local correction_ax, correction_ay,
                             correction_bx, correction_by, lambda_new =
-                            _enforce_segment_line_collision(
+                            rt.SoftBody._enforce_segment_line_collision(
                                 ax, ay,
                                 data[ai + _inverse_mass_offset],
                                 data[ai + _radius_offset],
@@ -1563,7 +1604,7 @@ do -- update
 
             if enforce_non_rotation then
                 for _ = 1, non_rotation_n_constraint_iterations do
-                    self._angular_momentum_lambda = _enforce_angular_momentum(
+                    self._angular_momentum_lambda = rt.SoftBody._enforce_angular_momentum(
                         data,
                         start_i, end_i, i_step,
                         target_angular_momentum,
@@ -1595,7 +1636,7 @@ do -- update
                                 correction_bx, correction_by,
                                 correction_cx, correction_cy,
                                 correction_dx, correction_dy,
-                                lambda_new = _enforce_self_collision(
+                                lambda_new = rt.SoftBody._enforce_self_collision(
                                     data[ai + _x_offset], data[ai + _y_offset],
                                     data[ai + _inverse_mass_offset], data[ai + _radius_offset],
                                     data[bi + _x_offset], data[bi + _y_offset],
@@ -1628,7 +1669,7 @@ do -- update
             for particle_i = 1, n_particles do
                 local i = _particle_i_to_data_offset(particle_i)
 
-                local velocity_x, velocity_y, _, _ = _post_solve(
+                local velocity_x, velocity_y, _, _ = rt.SoftBody._post_solve(
                     data[i + _x_offset],
                     data[i + _y_offset],
                     data[i + _previous_x_offset],
@@ -1658,11 +1699,4 @@ do -- update
 
         return self
     end
-
-    rt.SoftBody._pre_solve = _pre_solve
-    rt.SoftBody._enforce_exact_distance = _enforce_exact_distance
-    rt.SoftBody._enforce_maximum_distance = _enforce_maximum_distance
-    rt.SoftBody._enforce_segment_line_collision = _enforce_segment_line_collision
-    rt.SoftBody._enforce_self_collision = _enforce_self_collision
-    rt.SoftBody._post_solve = _post_solve
 end -- update
