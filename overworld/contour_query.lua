@@ -46,6 +46,7 @@ local _get_contour_tags = "get_contour_tags"
 function ow.ContourQuery:instantiate(...)
     self._bvh = nil -- rt.BVH
     self._entries = {}
+    self._update_entries = {}
     self._hash_to_entry = {}
 
     if select("#", ...) > 0 then
@@ -173,6 +174,7 @@ local _a_offset = 10
 function ow.ContourQuery:initialize(objects)
     self._bvh = rt.BVH()
     self._entries = {}
+    self._update_entries = {}
 
     -- bvh hash to object indirection for faster query times
     self._hash_to_entry = {}
@@ -246,7 +248,6 @@ function ow.ContourQuery:initialize(objects)
                     offset_x = offset_x,
                     offset_y = offset_y,
 
-                    should_query_mode = query_mode,
                     should_query_offset = query_offset,
                     should_query_is_active = query_active,
 
@@ -290,6 +291,10 @@ function ow.ContourQuery:initialize(objects)
                 end
 
                 table.insert(self._entries, entry)
+
+                if mode ~= ow.ContourType.STATIC then
+                    table.insert(self._update_entries, entry)
+                end
             end
         end
     end
@@ -297,17 +302,18 @@ function ow.ContourQuery:initialize(objects)
     return self
 end
 
-function ow.ContourQuery:update(_)
-    for entry in values(self._entries) do
-        local object = entry.object
+function ow.ContourQuery:update(stage)
+    local bvh = self._bvh
+    bvh:pause_updates()
 
+    local n = 0
+    for entry in values(self._update_entries) do
+        n = n + 1
         -- possibly update mode
-        if entry.should_query_mode then
-            entry.mode = _call(object, _get_contour_type)
-        end
-
         local needs_update = false
         local offset_delta_x, offset_delta_y = 0, 0
+
+        local object = entry.object
 
         local mode = entry.mode
         if mode ~= ow.ContourType.STATIC then
@@ -378,8 +384,6 @@ function ow.ContourQuery:update(_)
             if contour_count_changed then
                 _rebuild_bvh(self, entry, new_contours)
             elseif contour_changed then
-                -- changed geometry invalidates paint because its old coordinates no longer
-                -- describe the current contour edges.
                 local paint_entries = self._hash_to_paint_entries
                 local paint_frames = self._hash_to_paint_frame
 
@@ -389,8 +393,6 @@ function ow.ContourQuery:update(_)
                     paint_frames[hash] = nil
                 end
             elseif offset_delta_x ~= 0 or offset_delta_y ~= 0 then
-                -- dynamic contours can move without changing their local geometry.
-                -- translate the stored world-space paint just like a kinematic contour.
                 local paint_entries = self._hash_to_paint_entries
                 local paint_frames = self._hash_to_paint_frame
 
@@ -452,6 +454,8 @@ function ow.ContourQuery:update(_)
             entry.is_active = new_active
         end
     end
+
+    bvh:unpause_updates()
 end
 
 --- @brief
@@ -547,7 +551,7 @@ do
     local _edge_stride = 19
 
     local _edge_no_angle = math.huge
-    local _edge_cache = table.new(256, 0)
+    local _edge_cache = table.new(1024, 0)
 
     local _abs = math.abs
     local _min = math.min
@@ -938,11 +942,55 @@ do
         return nil
     end
 
+    local _subsegment_query_cache_eps = 1
+    local function _subsegment_query_cache_key(
+        x, y, clip_x, clip_y,
+        bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+        clip_circle, radius, compute_polygon, hash_filter
+    )
+        local function pixel(value)
+            return math.floor(value / _subsegment_query_cache_eps + 0.5)
+        end
+
+        return table.concat({
+            pixel(x), pixel(y),
+            pixel(clip_x), pixel(clip_y),
+            pixel(bounds_min_x), pixel(bounds_min_y),
+            pixel(bounds_max_x), pixel(bounds_max_y),
+            clip_circle and 1 or 0,
+            radius ~= nil and pixel(radius) or 0,
+            compute_polygon and 1 or 0,
+            tostring(hash_filter)
+        }, ":")
+    end
+
     function ow.ContourQuery:_query_visible_subsegments(
         x, y, clip_x, clip_y,
         bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
         clip_circle, radius, compute_polygon, hash_filter
     )
+        local frame_index = rt.SceneManager:get_frame_index()
+        if self._subsegment_query_cache_frame ~= frame_index then
+            self._subsegment_query_cache = {}
+            self._subsegment_query_cache_frame = frame_index
+        end
+
+        local cache_key = _subsegment_query_cache_key(
+            x, y, clip_x, clip_y,
+            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+            clip_circle, radius, compute_polygon, hash_filter
+        )
+
+        local cached = self._subsegment_query_cache[cache_key]
+        if cached ~= nil then
+            return cached[1], cached[2]
+        end
+
+        local function cache_result(result, tris)
+            self._subsegment_query_cache[cache_key] = { result, tris }
+            return result, tris
+        end
+
         local bounds_width = bounds_max_x - bounds_min_x
         local bounds_height = bounds_max_y - bounds_min_y
         local radius_squared = clip_circle and radius * radius or 0
@@ -965,7 +1013,7 @@ do
             bounds_width, bounds_height,
             _line_segment_filter
         )
-        if #hashes == 0 and not compute_polygon and clip_circle then return {} end
+        if #hashes == 0 and not compute_polygon and clip_circle then return cache_result({}) end
 
         local hash_to_entry = self._hash_to_entry
         local hash_to_contour = self._hash_to_contour
@@ -1004,7 +1052,7 @@ do
             end
         end
 
-        if edge_count == 0 and not compute_polygon then return {} end
+        if edge_count == 0 and not compute_polygon then return cache_result({}) end
         if compute_polygon or not clip_circle then
             edge_count = _append_edge(
                 edges, edge_count,
@@ -1036,7 +1084,7 @@ do
         end
 
         if edge_count == 0 then
-            if compute_polygon then return {}, {} else return {} end
+            if compute_polygon then return cache_result({}, {}) else return cache_result({}) end
         end
 
         local angles = table.new(edge_count * 4, 0)
@@ -1186,7 +1234,7 @@ do
         end
 
         if unique_angle_count < 2 then
-            if compute_polygon then return {}, {} else return {} end
+            if compute_polygon then return cache_result({}, {}) else return cache_result({}) end
         end
 
         local sector_mid_angles = table.new(unique_angle_count, 0)
@@ -1514,9 +1562,9 @@ do
         end
 
         if compute_polygon then
-            return result, tris
+            return cache_result(result, tris)
         else
-            return result
+            return cache_result(result)
         end
     end
 end

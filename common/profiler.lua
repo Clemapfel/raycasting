@@ -2,7 +2,7 @@ require "common.linked_list"
 require "common.filesystem"
 
 rt.settings.profiler = {
-    n_measurements = 10000, -- how many to keep
+    n_measurements = 100000, -- how many to keep
     reference_duration = 1 / 60,
     out_folder = "profile",
     whitelist = {
@@ -10,10 +10,13 @@ rt.settings.profiler = {
         --"PlayerBody:(.*)",
         --"SoftBody:(.*)",
         --"VisibilityQuery:(.*)",
-        --"DelaunayTriangulation:(.*)"
-
-        "ContourQuery:(.*)"
+        "DelaunayTriangulation:(.*)",
+        "ContourQuery:(.*)",
+        "BVH:(.*)",
+        "SoftBody:(.*)",
+        "Spline:(.*)"
     },
+
     blacklist = {
         "LinkedList(.*)"
     }
@@ -156,6 +159,7 @@ function rt.Profiler:report()
 
         local row = {}
         row.region = region
+        row.n_samples = entry.n
         row.mean = mean / dur
         row.median = median / dur
         row.stddev = stddev / dur
@@ -194,6 +198,7 @@ function rt.Profiler:report()
 
     local max_ws = {
         region = 0,
+        n_samples = 0,
         mean = 0,
         median = 0,
         stddev = 0,
@@ -205,6 +210,7 @@ function rt.Profiler:report()
 
     for _, row in ipairs(rows) do
         row.region = tostring(row.region)
+        row.n_samples = tostring(row.n_samples)
         row.mean = format(row.mean)
         row.median = format(row.median)
         row.stddev = format(row.stddev)
@@ -214,6 +220,7 @@ function rt.Profiler:report()
         row.frame_max = format(row.frame_max)
 
         max_ws.region = math.max(max_ws.region, string.len(row.region))
+        max_ws.n_samples = math.max(max_ws.n_samples, string.len(row.n_samples))
         max_ws.mean = math.max(max_ws.mean, string.len(row.mean))
         max_ws.median = math.max(max_ws.median, string.len(row.median))
         max_ws.stddev = math.max(max_ws.stddev, string.len(row.stddev))
@@ -223,7 +230,7 @@ function rt.Profiler:report()
         max_ws.frame_max = math.max(max_ws.frame_max, string.len(row.frame_max))
     end
 
-    local header = { "region", "frame_max", "max", "median", "mean", "stddev", "min", "frame_mean" }
+    local header = { "region","frame_max", "max", "median", "mean", "stddev", "min", "frame_mean", "n_samples"  }
     for _, label in ipairs(header) do
         max_ws[label] = math.max(max_ws[label], string.len(label))
     end
@@ -232,7 +239,7 @@ function rt.Profiler:report()
     local v = "-"
     local hv = "+"
 
-    local res  = {}
+    local res = {}
 
     local pad = function(str, width, left)
         local fill = string.rep(" ", width - string.len(str))

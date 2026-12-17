@@ -34,7 +34,9 @@ rt.settings.soft_body = {
         volume_n_constraint_iterations = 1,
 
         enforce_self_collision = true,
-        self_collision_n_constraint_iterations = 1
+        self_collision_n_constraint_iterations = 1,
+
+        gravity = 1
     }
 }
 
@@ -43,6 +45,7 @@ rt.SoftBody = meta.class("SoftBody")
 
 local ConfigSchema = meta.schema {
     damping = mt.Optional(mt.Number),
+    gravity = mt.Optional(mt.Number),
     n_sub_steps = mt.Optional(mt.Integer),
     n_constraint_iterations = mt.Optional(mt.Integer),
 
@@ -279,6 +282,7 @@ function rt.SoftBody:instantiate(contour)
     self._rest_center_of_mass_y = center_y
     self._anchor_x = center_x
     self._anchor_y = center_y
+    self._anchor_offset = 0
 
     self._mesh = nil -- rt.Mesh
     self._mesh_data = nil -- rt.Table<Vertex>
@@ -356,7 +360,7 @@ function rt.SoftBody:set_gravity(dx, dy)
     self._gravity_x, self._gravity_y = dx, dy
 end
 
---- @briefs
+--- @brief
 function rt.SoftBody:set_stretch(t)
     meta.typecheck(self, rt.SoftBody, t, mt.Union(mt.Nil, mt.Number))
     self._stretch = t
@@ -372,6 +376,13 @@ function rt.SoftBody:set_anchor(x, y)
 
     self._anchor_x = x
     self._anchor_y = y
+end
+
+--- @brief
+function rt.SoftBody:set_anchor_offset(distance)
+    meta.typecheck(self, rt.SoftBody, distance, mt.Number)
+    self._anchor_offset = math.max(distance, 0)
+    return self
 end
 
 --- @brief
@@ -1043,7 +1054,8 @@ do -- update
         data, n_particles,
         target_x, target_y,
         alpha,
-        lambda_x_before, lambda_y_before
+        lambda_x_before, lambda_y_before,
+        maximum_distance
     )
         lambda_x_before = lambda_x_before or 0
         lambda_y_before = lambda_y_before or 0
@@ -1070,6 +1082,23 @@ do -- update
 
         center_x = center_x / total_mass
         center_y = center_y / total_mass
+
+        if maximum_distance ~= nil and target_x ~= nil and target_y ~= nil then
+            local correction_x, correction_y = rt.SoftBody._enforce_maximum_distance(
+                center_x, center_y,
+                target_x, target_y,
+                1, 0,
+                maximum_distance,
+                0, 0
+            )
+
+            if maximum_distance > 0 and correction_x == 0 and correction_y == 0 then
+                return 0, 0
+            end
+
+            target_x = center_x + correction_x
+            target_y = center_y + correction_y
+        end
 
         local weight_sum = 0
         for particle_i = 1, n_particles do
@@ -1307,25 +1336,28 @@ do -- update
         local non_rotation_n_constraint_iterations = get_setting("non_rotation_n_constraint_iterations") or default_n_constraint_iterations
         local self_collision_n_constraint_iterations = get_setting("self_collision_n_constraint_iterations") or default_n_constraint_iterations
 
+        local stretch = self._stretch or 1
+        local contraction = self._contraction
+        local rest_volume = self._rest_area
+
         local enforce_distance = get_setting("enforce_distance")
         local enforce_bending = get_setting("enforce_bending")
+            or abs(stretch - 1) > eps
         local enforce_collision = get_setting("enforce_collision") and self._use_collision
         local enforce_volume = get_setting("enforce_volume")
         local enforce_non_rotation = get_setting("enforce_non_rotation")
         local enforce_self_collision = get_setting("enforce_self_collision")
 
-        local stretch = self._stretch
-
         local data = self._particles
         local n_particles = self._n_particles
 
         local damping = get_setting("damping")
-        local contraction = self._contraction
-        local rest_volume = self._rest_area
+        local gravity = get_setting("gravity")
 
         local anchor_target_x, anchor_target_y = self._anchor_x, self._anchor_y
+        local anchor_offset = self._anchor_offset
 
-        local gravity_x, gravity_y = self._gravity_x, self._gravity_y
+        local gravity_x, gravity_y = gravity * self._gravity_x, gravity * self._gravity_y
         local reverse_iteration = self._reverse_iteration
 
         local segments = self._collision_segments
@@ -1511,6 +1543,7 @@ do -- update
 
                         local target_distance = data[ai + _distance_target_offset]
                             * contraction
+                            * stretch
 
                         local correction_ax, correction_ay,
                         correction_bx, correction_by,
@@ -1537,7 +1570,7 @@ do -- update
                 for _ = 1, volume_n_constraint_iterations do
                     self._volume_lambda = rt.SoftBody._enforce_volume(
                         data, n_particles,
-                        rest_volume * contraction * contraction,
+                        rest_volume * contraction * contraction * stretch * stretch,
                         self._volume_gradient,
                         volume_alpha,
                         self._volume_lambda
@@ -1550,7 +1583,8 @@ do -- update
                     data, n_particles,
                     anchor_target_x, anchor_target_y,
                     anchor_alpha,
-                    anchor_lambda_x, anchor_lambda_y
+                    anchor_lambda_x, anchor_lambda_y,
+                    anchor_offset
                 )
             end
 

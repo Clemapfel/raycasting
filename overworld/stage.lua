@@ -90,21 +90,8 @@ function ow.Stage:instantiate(scene, id)
         _visible_area = rt.AABB(),
 
         _light_sources = {},
-        _light_mask_needs_update = false,
-
-        -- npc
-        _player_recorder = nil, -- ow.PlayerRecorder
+        _light_mask_needs_update = false
     })
-
-    self._player_recorder = ow.PlayerRecorder(self, self._scene, self._scene:get_player():get_position())
-
-    DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_,which)
-        if which == rt.KeyboardKey.R then
-            self._player_recorder:record()
-        elseif which == rt.KeyboardKey.T then
-            self._player_recorder:play()
-        end
-    end)
 
     ow.Hitbox.reinitialize(self._scene, self)
     ow.Sprite.reinitialize(self._scene, self)
@@ -407,6 +394,7 @@ function ow.Stage:instantiate(scene, id)
 
     self._contour_query:initialize(all_objects)
     self._scene:get_player():set_contour_query(self._contour_query)
+    self._scene:get_player_recorder():set_contour_query(self._contour_query)
 
     self._is_first_spawn = true
     self:signal_connect("respawn", function()
@@ -429,7 +417,6 @@ function ow.Stage:draw_below_player()
         ow.Sprite.draw_all(entry.priority)
     end
 
-    self._player_recorder:draw()
     self._paint_spatter:draw()
     self._shadow_cast:draw()
 end
@@ -482,13 +469,13 @@ function ow.Stage:update(delta)
     end
 
     self._world:update(delta)
-    self._contour_query:update(delta)
+    self._contour_query:update(self, delta)
 
     local world_bounds = self._scene:get_camera():get_world_bounds()
 
     self._paint_spatter:update(delta)
 
-    local intensity = 1 --TODO self._scene:get_player():get_flow()
+    local intensity = self._scene:get_player():get_flow()
 
     self._mirror:update(delta)
     self._mirror:set_intensity(intensity)

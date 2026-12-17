@@ -2308,10 +2308,7 @@ end
 --- @brief
 function rt.Player:draw_bloom()
     if self:get_is_visible() == false then return end
-
-    if self:get_flow() == 0 then
-        self._graphics_body:draw_bloom()
-    end
+    self._graphics_body:draw_bloom()
 end
 
 --- @brief
@@ -2470,6 +2467,11 @@ function rt.Player:get_radius(is_bubble)
     else
         return self._bubble_radius
     end
+end
+
+--- @brief
+function rt.Player:get_body()
+    return self._graphics_body
 end
 
 --- @brief
@@ -3660,4 +3662,9 @@ end
 function rt.Player:set_contour_query(query)
     meta.typecheck(query, ow.ContourQuery)
     self._graphics_body:set_contour_query(query)
+end
+
+--- @brief
+function rt.Player:get_squish_state()
+    return self._graphics_body:get_squish_state()
 end

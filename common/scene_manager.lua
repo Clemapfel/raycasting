@@ -896,6 +896,7 @@ love.run = function()
                 while state._update_accumulator >= step do
 
                     if love.update then
+                        if PROFILE then rt.Profiler:start_frame() end
                         love.update(step)
                         _should_draw = true
                     end

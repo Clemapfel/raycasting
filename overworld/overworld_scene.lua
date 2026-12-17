@@ -140,6 +140,8 @@ function ow.OverworldScene:instantiate(state)
             mn.MessageDialogOption.ACCEPT, mn.MessageDialogOption.CANCEL
         ),
 
+        _player_recorder = ow.PlayerRecorder(self, 0, 0),
+
         _input = rt.InputSubscriber(-math.huge)
     })
 
@@ -288,6 +290,10 @@ function ow.OverworldScene:instantiate(state)
             self:_set_state(_STATE_TIME_ATTACK_COUNTDOWN)
         elseif which == rt.KeyboardKey.O then
             self:_set_state(_STATE_TITLE_CARD)
+        elseif which ==  rt.KeyboardKey.R then
+            self._player_recorder:set_state(ow.PlayerRecorderState.RECORDING)
+        elseif which == rt.KeyboardKey.T then
+            self._player_recorder:set_state(ow.PlayerRecorderState.PLAYBACK)
         end
     end)
 
@@ -418,8 +424,6 @@ function ow.OverworldScene:instantiate(state)
                 v
             ))
         end)
-
-
     end
 end
 
@@ -478,6 +482,7 @@ function ow.OverworldScene:set_stage(stage_id, entry_mode)
     self._stage:set_active_checkpoint(nil) -- spawn
     self._player:move_to_stage(self._stage)
 
+    self._player_recorder:reset()
     self._timer:reset()
 
     if rt.GameState:get_is_dynamic_lighting_enabled() then
@@ -667,6 +672,7 @@ function ow.OverworldScene:update(delta)
 
     if self._is_paused ~= true and self._restart_active ~= true then
         self._player:update(delta)
+        self._player_recorder:update(delta)
 
         self._camera:update(delta)
         self._stage:update(delta)
@@ -748,7 +754,11 @@ function ow.OverworldScene:draw()
         if self._player_is_visible then
             self._player:draw_body()
             self._player:draw_core()
+
+            self._player_recorder:draw_body()
+            self._player_recorder:draw_core()
         end
+
         self._camera:unbind()
     end
 
@@ -819,6 +829,7 @@ function ow.OverworldScene:draw()
 
         if self._player_is_visible then
             self._player:draw_bloom()
+            self._player_recorder:draw_bloom()
         end
 
         if self._state ~= _STATE_TITLE_CARD then
@@ -979,6 +990,11 @@ end
 --- @brief
 function ow.OverworldScene:get_player_is_visible()
     return self._player_is_visible
+end
+
+--- @brief
+function ow.OverworldScene:get_player_recorder()
+    return self._player_recorder
 end
 
 --- @brief

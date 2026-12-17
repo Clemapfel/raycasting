@@ -30,14 +30,14 @@ function ow.PaintSpatter:update(_)
     local player = self._scene:get_player()
     if player:get_is_trail_enabled() and not (player:get_is_disabled() or player:get_is_ghost()) then
         local x, y = player:get_position()
-        local radius = player:get_radius()
+        local radius = player:get_body():get_radius() -- use graphical radius
         query:add_paint(x, y, radius, player:get_color())
     end
 
-    local recorder = self._stage:get_player_recorder()
+    local recorder = self._scene:get_player_recorder()
     if recorder ~= nil and recorder:get_state() == ow.PlayerRecorderState.PLAYBACK then
         local x, y = recorder:get_position()
-        local radius = recorder:get_radius()
+        local radius = recorder:get_body():get_radius()
         query:add_paint(x, y, radius, recorder:get_color())
     end
 

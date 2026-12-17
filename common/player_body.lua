@@ -9,15 +9,35 @@ rt.settings.player_body = {
     texture_scale = 4,
     msaa = 2,
 
-    core_n_particles = 16,
-    body_n_particles = 24,
-    hair_n_particles = 21,
+    core_n_particles = 9,
+    body_n_particles = 19,
 
     core_radius_offset = -3,
-    hair_radius_offset = 10,
-    body_radius_offset = -2,
+    body_radius_offset = 10,
 
-    hair_stretch = 2,
+    core_bubble_config = {},
+    core_non_bubble_config = {},
+
+    body_bubble_config = {
+        anchor_compliance = 0,
+        anchor_n_constraint_iterations = 1,
+        volume_compliance = 1e-4
+    },
+
+    body_non_bubble_config = {
+        anchor_compliance = 1e-7,
+        anchor_n_constraint_iterations = 1,
+        volume_compliance = 1e-3,
+        distance_compliance = 2e-4,
+        damping = 0.95,
+        gravity = 1
+    },
+
+    bubble_stretch = math.sqrt(2),
+    bubble_body_offset = 0,
+
+    non_bubble_stretch = 1.05,
+    non_bubble_body_offset = 7, -- rope joint for core-body desync
 
     outline_width = 2,
 
@@ -61,7 +81,10 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._saturation = 1
 
     self._body_contraction_motion = rt.SmoothedMotion1D(1)
+    self._core_contraction_motion = rt.SmoothedMotion1D(1)
     self._global_contraction_motion = rt.SmoothedMotion1D(1)
+
+    self._body_offset_motion = rt.SmoothedMotion1D(0)
 
     self._position_x = position_x
     self._position_y = position_y
@@ -71,21 +94,22 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._is_disabled = false
 
     do
+        self._core_radius = rt.settings.player.radius + rt.settings.player_body.core_radius_offset
         local core_contour = rt.PolylineCircle(
             position_x, position_y,
-            rt.settings.player.radius + rt.settings.player_body.core_radius_offset,
+            self._core_radius,
             rt.settings.player_body.core_n_particles
         )
 
+        self._body_radius = rt.settings.player.radius + rt.settings.player_body.body_radius_offset
         local body_contour = rt.PolylineCircle(
             position_x, position_y,
-            rt.settings.player.bubble_radius_factor * rt.settings.player.radius + rt.settings.player_body.body_radius_offset,
+            self._body_radius,
             rt.settings.player_body.body_n_particles
         )
 
         self._core_body = rt.SoftBody(core_contour)
         self._body_body = rt.SoftBody(body_contour)
-        --self._body_body:set_stretch(20) --rt.settings.player.radius)
     end
 
     self._body_stencil_bodies = {}
@@ -144,12 +168,16 @@ function rt.PlayerBody:update(delta)
     ) do
         body:update(delta)
     end
-
+    
     local t = self._global_contraction_motion:get()
-    self._body_body:set_contraction(t * self._body_contraction_motion:get())
+    self._body_body:set_stretch(t * self._body_contraction_motion:get())
+    self._core_body:set_stretch(t * self._core_contraction_motion:get())
+    self._body_body:set_anchor_offset(self._body_offset_motion:get())
 
     for motion in range(
         self._body_contraction_motion,
+        self._core_contraction_motion,
+        self._body_offset_motion,
         self._global_contraction_motion,
 
         self._down_squish_motion,
@@ -159,6 +187,12 @@ function rt.PlayerBody:update(delta)
     ) do
         motion:update(delta)
     end
+end
+
+--- @brief
+function rt.PlayerBody:get_radius()
+    local t = self._global_contraction_motion:get()
+    return (1 + t * self._body_contraction_motion:get()) * self._body_radius
 end
 
 --- @brief
@@ -233,6 +267,29 @@ function rt.PlayerBody:_apply_transform()
         self._right_squish_normal_x, self._right_squish_normal_y,
         self._right_squish_origin_x, self._right_squish_origin_y
     )
+end
+
+--- @brief
+function rt.PlayerBody:get_squish_state()
+    -- defaults
+    local t, nx, ny, ox, oy = 0, 0, 1, 0, 0
+
+    return
+    self._up_squish_motion:get() or t,
+    self._up_squish_normal_x or nx, self._up_squish_normal_y or ny,
+    self._up_squish_origin_x or ox, self._up_squish_origin_y or oy,
+
+    self._right_squish_motion:get() or t,
+    self._right_squish_normal_x or nx, self._right_squish_normal_y or ny,
+    self._right_squish_origin_x or ox, self._right_squish_origin_y or oy,
+
+    self._down_squish_motion:get() or t,
+    self._down_squish_normal_x or nx, self._down_squish_normal_y or ny,
+    self._down_squish_origin_x or ox, self._down_squish_origin_y or oy,
+
+    self._left_squish_motion:get() or t,
+    self._left_squish_normal_x or nx, self._left_squish_normal_y or ny,
+    self._left_squish_origin_x or ox, self._left_squish_origin_y or oy
 end
 
 --- @brief
@@ -320,6 +377,11 @@ function rt.PlayerBody:set_position(x, y)
 end
 
 --- @brief
+function rt.PlayerBody:get_position()
+    return self._position_x, self._position_y
+end
+
+--- @brief
 function rt.PlayerBody:set_color(color)
     meta.typecheck(color, rt.RGBA)
     self._color = color
@@ -346,9 +408,19 @@ end
 function rt.PlayerBody:set_state(state)
     self._state = state
     if state == rt.PlayerBodyState.BUBBLE then
-        self._body_contraction_motion:set_target(2)
+        self._body_body:set_config({
+            damping = 0.9
+        })
+
+        self._core_body:set_config(rt.settings.player_body.core_bubble_config)
+        self._body_body:set_config(rt.settings.player_body.body_bubble_config)
+        self._body_contraction_motion:set_target_value(rt.settings.player_body.bubble_stretch)
+        self._body_offset_motion:set_target_value(rt.settings.player_body.bubble_body_offset)
     else
-        self._body_contraction_motion:set_target(1)
+        self._core_body:set_config(rt.settings.player_body.core_non_bubble_config)
+        self._body_body:set_config(rt.settings.player_body.body_non_bubble_config)
+        self._body_contraction_motion:set_target_value(rt.settings.player_body.non_bubble_stretch)
+        self._body_offset_motion:set_target_value(rt.settings.player_body.non_bubble_body_offset)
     end
 end
 
@@ -422,6 +494,46 @@ function rt.PlayerBody:set_up_squish(b, nx, ny, contact_x, contact_y)
     else
         self._up_squish_motion:set_target(_not_squished)
     end
+end
+
+--- @brief
+function rt.PlayerBody:set_squish_state(
+    up, up_nx, up_ny, up_ox, up_oy,
+    right, right_nx, right_ny, right_ox, right_oy,
+    down, down_nx, down_ny, down_ox, down_oy,
+    left, left_nx, left_ny, left_ox, left_oy
+)
+    -- up
+    self._up_squish = up > 0.01
+    self._up_squish_normal_x = up_nx
+    self._up_squish_normal_y = up_ny
+    self._up_squish_origin_x = up_ox
+    self._up_squish_origin_y = up_oy
+    self._up_squish_motion:set(up)
+
+    -- right
+    self._right_squish = right > 0.01
+    self._right_squish_normal_x = right_nx
+    self._right_squish_normal_y = right_ny
+    self._right_squish_origin_x = right_ox
+    self._right_squish_origin_y = right_oy
+    self._right_squish_motion:set(right)
+
+    -- down
+    self._down_squish = down > 0.01
+    self._down_squish_normal_x = down_nx
+    self._down_squish_normal_y = down_ny
+    self._down_squish_origin_x = down_ox
+    self._down_squish_origin_y = down_oy
+    self._down_squish_motion:set(down)
+
+    -- left
+    self._left_squish = left > 0.01
+    self._left_squish_normal_x = left_nx
+    self._left_squish_normal_y = left_ny
+    self._left_squish_origin_x = left_ox
+    self._left_squish_origin_y = left_oy
+    self._left_squish_motion:set(left)
 end
 
 --- @brief

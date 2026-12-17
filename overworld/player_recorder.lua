@@ -1,238 +1,489 @@
----@diagnostic disable: duplicate-type
 require "common.player"
+require "common.player_body"
 require "common.input_manager"
 require "common.path"
 require "common.version"
 require "common.byte_data"
-require "overworld.player_recorder_body"
 
 rt.settings.overworld.player_recorder = {
-    delta_time_step_factor = 0.5,
-    correction_threshold = 1 / 3 * rt.settings.player.radius, -- pixels
-
-    path_directory = "assets/paths",
-    path_directory_alias = "paths",
-    fps = 120
+    path_directory = "paths",
+    color = rt.Palette.AQUAMARINE_1
 }
 
 --- @class ow.PlayerRecorder
 ow.PlayerRecorder = meta.class("PlayerRecorder")
 
 ow.PlayerRecorderState = {
-    INACTIVE = "idle",
+    INACTIVE = "inactive",
     RECORDING = "recording",
     PLAYBACK = "playback"
 }
 ow.PlayerRecorderState = meta.enum("PlayerRecorderState", ow.PlayerRecorderState)
 
+local TRUE = 1
+local FALSE = 0
+
+local _x_offset = 0
+local _y_offset = 1
+local _is_bubble_offset = 2
+local _elapsed_offset = 3
+
+local _up_squish = 4
+local _up_squish_nx = 5
+local _up_squish_ny = 6
+local _up_squish_origin_x = 7
+local _up_squish_origin_y = 8
+
+local _right_squish = 9
+local _right_squish_nx = 10
+local _right_squish_ny = 11
+local _right_squish_origin_x = 12
+local _right_squish_origin_y = 13
+
+local _down_squish = 14
+local _down_squish_nx = 15
+local _down_squish_ny = 16
+local _down_squish_origin_x = 17
+local _down_squish_origin_y = 18
+
+local _left_squish = 19
+local _left_squish_nx = 20
+local _left_squish_ny = 21
+local _left_squish_origin_x = 22
+local _left_squish_origin_y = 23
+
+local _stride = _left_squish_origin_y + 1
+
 --- @brief
-function ow.PlayerRecorder:instantiate(stage, scene, x, y, is_collidable)
-    if is_collidable == nil then is_collidable = false end
-    meta.typecheck(stage, ow.Stage, scene, ow.OverworldScene, x, mt.Number, y, mt.Number, is_collidable, mt.Boolean)
+function ow.PlayerRecorder:instantiate(scene, x, y)
+    meta.typecheck(scene, ow.OverworldScene, x, mt.Number, y, mt.Number)
 
-    self._stage = stage
     self._scene = scene
-    self._player = scene:get_player()
-
-    -- recording
-    self._last_x, self._last_y = nil, nil
-    self._nodes = {} -- recorded player path
-    self._path_duration = 0
-    self._path_time_step = 1 / rt.settings.overworld.player_recorder.fps
-
-    -- playback
-    self._path_elapsed = 0
+    self._body = rt.PlayerBody(x, y)
 
     self._state = ow.PlayerRecorderState.INACTIVE
 
-    self._body = ow.PlayerRecorderBody(self._scene, self._stage)
-    self._body:initialize(
-        x, y,
-        b2.BodyType.KINEMATIC,
-        is_collidable
-    )
-    self._body:get_physics_body():set_is_enabled(false)
-end
-
---- @brief
-function ow.PlayerRecorder:_snapshot(step)
-    local px, py = self._player:get_physics_body():get_position()
-
-    if self._player:get_is_disabled() then
-        px, py = self._last_x or px, self._last_y or py
-    end
-
-    table.insert(self._nodes, {
-        x = px,
-        y = py,
-        is_bubble = self._player:get_is_bubble()
-    })
-    self._path_duration = self._path_duration + step
-
-    self._last_x = px
-    self._last_y = py
-end
-
---- @brief
-function ow.PlayerRecorder:record()
-    if self._state == ow.PlayerRecorderState.RECORDING then return end
-    self._state = ow.PlayerRecorderState.RECORDING
-
-    self._last_x, self._last_y = self._player:get_physics_body():get_position()
-
-    self._path_duration = 0
-    self._nodes = {}
-    self._recording_elapsed = 0
-    self._path = nil
-    self._body:get_physics_body():set_is_enabled(false)
-end
-
-local generate_signature = function()
-    local out = string.reverse(
-        string.sha256(rt.settings.overworld.player_recorder.signature)
-    )
-
-    local hex_chars = "0123456789abcdef"
-    out = out:gsub(".", function(c, i) end)
-
-    local chars = {}
-    for i = 1, #out do
-        local c = out:sub(i, i)
-        local pos = hex_chars:find(c, 1, true)
-        local new_pos = ((pos - 1 + i) % 16) + 1
-        chars[i] = hex_chars:sub(new_pos, new_pos)
-    end
-
-    return table.concat(chars)
-end
-
---- @brief
-function ow.PlayerRecorder:play()
-    self._state = ow.PlayerRecorderState.PLAYBACK
-
-    local data = {}
-    for _, node in ipairs(self._nodes) do
-        table.insert(data, node.x)
-        table.insert(data, node.y)
-    end
-
-    if self._path == nil then
-        self._path = rt.Path(data)
-    else
-        self._path:create_from(data)
-    end
-
+    self._data = {}
     self._path_elapsed = 0
-    self._body:initialize(self._path:at(0))
-    self._body:get_physics_body():set_is_enabled(true)
+    self._path_duration = 0
+    self._should_loop = true
+
+    self._position_path = nil -- rt.Path2D
+    self._bubble_path = nil -- { is_bubble, is_bubble, ... }
+    self._up_squish_path = nil -- { t, nx, ny, origin_x, origin_y, t, ... }
+    self._right_squish_path = nil -- "
+    self._down_squish_path = nil
+    self._left_squish_path = nil
+
+    self._color = nil -- rt.RGBA
+    self:set_color(rt.settings.overworld.player_recorder.color)
+end
+
+local _at = function(data, base, property_offset)
+    local n_nodes = math.floor(#data / _stride)
+    if n_nodes == 0 then return nil end
+
+    local node = math.clamp(math.floor(base + 0.5), 1, n_nodes)
+    return data[(node - 1) * _stride + 1 + property_offset]
+end
+
+--- @brief
+function ow.PlayerRecorder:set_state(state)
+    meta.typecheck(state, ow.PlayerRecorderState)
+
+    local before = self._state
+    if before == state then return end
+
+    if before == ow.PlayerRecorderState.RECORDING then
+        self._path_duration = self._path_elapsed
+    end
+
+    if state == ow.PlayerRecorderState.PLAYBACK then
+        local data = self._data
+        local n_nodes = math.floor(#data / _stride)
+        if n_nodes == 0 then
+            self._state = ow.PlayerRecorderState.INACTIVE
+            self._position_path = nil
+            return
+        end
+
+        local positions = {}
+        local is_bubble = {}
+
+        local up_squish = {}
+        local right_squish = {}
+        local down_squish = {}
+        local left_squish = {}
+
+        local push = function(t, data, offset)
+            local x = data[offset]
+            rt.assert(x ~= nil, offset, #data) -- here
+            table.insert(t, x)
+        end
+
+        for i = 1, #data, _stride do
+            push(positions, data, i + _x_offset)
+            push(positions, data, i + _y_offset)
+
+            push(is_bubble, data, i + _is_bubble_offset)
+
+            push(up_squish, data, i + _up_squish)
+            push(up_squish, data, i + _up_squish_nx)
+            push(up_squish, data, i + _up_squish_ny)
+            push(up_squish, data, i + _up_squish_origin_x)
+            push(up_squish, data, i + _up_squish_origin_y)
+
+            push(right_squish, data, i + _right_squish)
+            push(right_squish, data, i + _right_squish_nx)
+            push(right_squish, data, i + _right_squish_ny)
+            push(right_squish, data, i + _right_squish_origin_x)
+            push(right_squish, data, i + _right_squish_origin_y)
+
+            push(down_squish, data, i + _down_squish)
+            push(down_squish, data, i + _down_squish_nx)
+            push(down_squish, data, i + _down_squish_ny)
+            push(down_squish, data, i + _down_squish_origin_x)
+            push(down_squish, data, i + _down_squish_origin_y)
+
+            push(left_squish, data, i + _left_squish)
+            push(left_squish, data, i + _left_squish_nx)
+            push(left_squish, data, i + _left_squish_ny)
+            push(left_squish, data, i + _left_squish_origin_x)
+            push(left_squish, data, i + _left_squish_origin_y)
+        end
+
+        self._position_path = nil
+        self._dbg = positions
+        if n_nodes >= 2 then
+            self._position_path = rt.Path2D(positions)
+        end
+
+        self._bubble_path = is_bubble
+        self._up_squish_path = up_squish
+        self._right_squish_path = right_squish
+        self._down_squish_path = down_squish
+        self._left_squish_path = left_squish
+
+        self._path_elapsed = 0
+
+    elseif state == ow.PlayerRecorderState.RECORDING then
+        table.clear(self._data)
+
+        self._path_elapsed = 0
+        self._path_duration = 0
+
+        self._position_path = nil
+        self._bubble_path = nil
+        self._up_squish_path = nil
+        self._right_squish_path = nil
+        self._down_squish_path = nil
+        self._left_squish_path = nil
+
+    elseif state == ow.PlayerRecorderState.INACTIVE then
+        -- noop
+    end
+
+    self._state = state
+end
+
+--- @brief
+function ow.PlayerRecorder:reset()
+    self._path_elapsed = 0
+    self._body:relax()
+end
+
+--- @brief
+function ow.PlayerRecorder:get_state()
+    return self._state
+end
+
+--- @brief
+function ow.PlayerRecorder:get_position()
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.PlayerRecorder:get_body()
+    return self._body
+end
+
+--- @brief
+function ow.PlayerRecorder:get_color()
+    return self._color
+end
+
+--- @brief
+function ow.PlayerRecorder:set_color(color)
+    meta.typecheck(color, rt.RGBA)
+    self._color = color
+    self._body:set_color(color)
+end
+
+--- @brief
+function ow.PlayerRecorder:set_should_loop(b)
+    self._should_loop = b
+end
+
+--- @brief
+function ow.PlayerRecorder:get_should_loop()
+    return self._should_loop
 end
 
 --- @brief
 function ow.PlayerRecorder:update(delta)
-    local step = self._path_time_step * rt.settings.overworld.player_recorder.delta_time_step_factor
+    if self._state == ow.PlayerRecorderState.INACTIVE then
+        -- noop
 
-    if self._state == ow.PlayerRecorderState.INACTIVE then return end
-    -- noop
-    if self._state == ow.PlayerRecorderState.RECORDING then
-        local n_steps = 0
-
-        self._recording_elapsed = self._recording_elapsed + delta
-        while self._recording_elapsed > step do
-            self:_snapshot(step)
-            self._recording_elapsed = self._recording_elapsed - step
-
-            n_steps = n_steps + 1
-            if n_steps > 16 then break end -- for safety
-        end
     elseif self._state == ow.PlayerRecorderState.PLAYBACK then
-        local t = self._path_elapsed / self._path_duration
-        if t == 0 or t >= 1 then
-            self._path_elapsed = 0
-            self._body:set_position(self._path:at(0))
-        end
+        local data = self._data
+        local path_duration = self._path_duration
 
-        local t_next = math.clamp((self._path_elapsed + delta) / self._path_duration, 0, 1)
-        local x1, y1 = self._path:at(t)
-        local x2, y2 = self._path:at(t_next)
-        self._body:set_velocity(
-            (x2 - x1) / delta,
-            (y2 - y1) / delta
-        )
-
-        -- find closest two bubble samples, interpolate based on elapsed time
-        local n = #self._nodes
-        if n > 0 then
-                        local sample_f = self._path_elapsed / step
-            local i0 = math.floor(sample_f) + 1
-            local i1 = i0 + 1
-
-            i0 = math.clamp(i0, 1, n)
-            i1 = math.clamp(i1, 1, n)
-
-                        local alpha = sample_f - (i0 - 1)
-            alpha = math.clamp(alpha, 0, 1)
-
-            local b0 = self._nodes[i0].is_bubble
-            local b1 = self._nodes[i1].is_bubble
-
-            local is_bubble
-            if b0 == b1 then
-                is_bubble = b0
-            else
-                is_bubble = ternary(alpha >= 0.5, b1, b0)
-            end
-
-            self._body:set_is_bubble(is_bubble)
-        end
-
-        self._body:update(delta)
         self._path_elapsed = self._path_elapsed + delta
 
-        -- manually set position to prevent numerical drift from velocity
-        if math.distance(x1, y1, self._body:get_physics_body():get_position()) > rt.settings.overworld.player_recorder.correction_threshold then
-            self._body:set_position(x1, y1)
-        end 
+        if self._should_loop then
+            self._path_elapsed = math.fmod(self._path_elapsed, path_duration)
+        else
+            math.min(self._path_elapsed, path_duration)
+        end
+
+        local bounds = self._scene:get_camera():get_world_bounds()
+        local padding = 4 * self._body:get_radius()
+        bounds.x = bounds.x - padding
+        bounds.y = bounds.y - padding
+        bounds.width = bounds.width + 2 * padding
+        bounds.height = bounds.height + 2 * padding
+
+        local x, y = self._body:get_position()
+        local r = self._body:get_radius()
+        local is_visible = bounds:overlaps_circle(x, y, r)
+
+        local t = 1
+        if path_duration > 0 then
+            t = math.clamp(self._path_elapsed / path_duration, 0, 1)
+        end
+
+        local x, y
+        local i
+        if self._position_path ~= nil then
+            x, y = self._position_path:at(t)
+            i = self._position_path:get_index(t)
+        else
+            x = _at(data, 1, _x_offset)
+            y = _at(data, 1, _y_offset)
+            i = 1
+        end
+
+        local is_bubble = _at(data, i, _is_bubble_offset)
+
+        local up = _at(data, i, _up_squish)
+        local up_nx = _at(data, i, _up_squish_nx)
+        local up_ny = _at(data, i, _up_squish_ny)
+        local up_ox = _at(data, i, _up_squish_origin_x)
+        local up_oy = _at(data, i, _up_squish_origin_y)
+
+        local right = _at(data, i, _right_squish)
+        local right_nx = _at(data, i, _right_squish_nx)
+        local right_ny = _at(data, i, _right_squish_ny)
+        local right_ox = _at(data, i, _right_squish_origin_x)
+        local right_oy = _at(data, i, _right_squish_origin_y)
+
+        local down = _at(data, i, _down_squish)
+        local down_nx = _at(data, i, _down_squish_nx)
+        local down_ny = _at(data, i, _down_squish_ny)
+        local down_ox = _at(data, i, _down_squish_origin_x)
+        local down_oy = _at(data, i, _down_squish_origin_y)
+
+        local left = _at(data, i, _left_squish)
+        local left_nx = _at(data, i, _left_squish_nx)
+        local left_ny = _at(data, i, _left_squish_ny)
+        local left_ox = _at(data, i, _left_squish_origin_x)
+        local left_oy = _at(data, i, _left_squish_origin_y)
+
+        local body = self._body
+
+        body:set_position(x, y)
+        body:set_state(ternary(
+            is_bubble == TRUE,
+            rt.PlayerBodyState.BUBBLE,
+            rt.PlayerBodyState.NON_BUBBLE
+        ))
+
+        body:set_squish_state(
+            up, up_nx, up_ny, up_ox, up_oy,
+            right, right_nx, right_ny, right_ox, right_oy,
+            down, down_nx, down_ny, down_ox, down_oy,
+            left, left_nx, left_ny, left_ox, left_oy
+        )
+
+        if is_visible then
+            self._body:update(delta)
+        end
+
+    elseif self._state == ow.PlayerRecorderState.RECORDING then
+        local player = self._scene:get_player()
+        local x, y = player:get_position()
+        local is_bubble = player:get_is_bubble()
+
+        local up, up_nx, up_ny, up_ox, up_oy,
+        right, right_nx, right_ny, right_ox, right_oy,
+        down, down_nx, down_ny, down_ox, down_oy,
+        left, left_nx, left_ny, left_ox, left_oy
+        = player:get_squish_state()
+
+        local data = self._data
+        local i = #data + 1
+
+        local set = function(data, i, offset, value)
+            if value == nil then rt.error(i, offset) end
+            data[i + offset] = value
+        end
+
+        set(data, i, _x_offset, x)
+        set(data, i, _y_offset, y)
+        set(data, i, _is_bubble_offset, ternary(is_bubble, TRUE, FALSE))
+        set(data, i, _elapsed_offset, self._path_elapsed)
+
+        set(data, i, _up_squish, up)
+        set(data, i, _up_squish_nx, up_nx)
+        set(data, i, _up_squish_ny, up_ny)
+        set(data, i, _up_squish_origin_x, up_ox)
+        set(data, i, _up_squish_origin_y, up_oy)
+
+        set(data, i, _right_squish, right)
+        set(data, i, _right_squish_nx, right_nx)
+        set(data, i, _right_squish_ny, right_ny)
+        set(data, i, _right_squish_origin_x, right_ox)
+        set(data, i, _right_squish_origin_y, right_oy)
+
+        set(data, i, _down_squish, down)
+        set(data, i, _down_squish_nx, down_nx)
+        set(data, i, _down_squish_ny, down_ny)
+        set(data, i, _down_squish_origin_x, down_ox)
+        set(data, i, _down_squish_origin_y, down_oy)
+
+        set(data, i, _left_squish, left)
+        set(data, i, _left_squish_nx, left_nx)
+        set(data, i, _left_squish_ny, left_ny)
+        set(data, i, _left_squish_origin_x, left_ox)
+        set(data, i, _left_squish_origin_y, left_oy)
+
+        self._path_elapsed = self._path_elapsed + delta
     end
 end
 
 --- @brief
-function ow.PlayerRecorder:draw()
-    if self._state == ow.PlayerRecorderState.PLAYBACK then
-        love.graphics.setColor(1, 1, 1, 1)
-        self._body:draw()
-    end
-
-    if self._path ~= nil then
-        love.graphics.line(self._path:get_points())
+function ow.PlayerRecorder:draw_body()
+    if self._state == ow.PlayerRecorderState.PLAYBACK
+        or self._state == ow.PlayerRecorderState.INACTIVE
+    then
+        self._body:draw_body()
     end
 end
 
 --- @brief
-function ow.PlayerRecorder:get_physics_body()
-    return self._body:get_physics_body()
+function ow.PlayerRecorder:draw_core()
+    if self._state == ow.PlayerRecorderState.PLAYBACK
+        or self._state == ow.PlayerRecorderState.INACTIVE
+    then
+        self._body:draw_core()
+    end
+
+    if self._dbg ~= nil and #self._dbg >= 4 then
+        love.graphics.line(self._dbg)
+    end
 end
 
-do -- mount paths folder
-    require "common.filesystem"
-    local source_prefix = bd.normalize_path(love.filesystem.getSource())
-    bd.mount_path(
-        bd.join_path(source_prefix, rt.settings.overworld.player_recorder.path_directory),
-        rt.settings.overworld.player_recorder.path_directory_alias
+--- @brief
+function ow.PlayerRecorder:draw_bloom()
+    if self._state == ow.PlayerRecorderState.PLAYBACK
+        or self._state == ow.PlayerRecorderState.INACTIVE
+    then
+        self._body:draw_bloom()
+    end
+end
+
+--- @brief
+function ow.PlayerRecorder:set_contour_query(query)
+    meta.typecheck(query, ow.ContourQuery)
+    self._body:set_contour_query(query)
+end
+
+--- @brief
+function ow.PlayerRecorder:export(id)
+    if #self._data == 0 then return end
+
+    local path = rt.settings.overworld.player_recorder.path_directory
+
+    if not bd.exists(path) then
+        bd.create_directory(path)
+    end
+
+    if not bd.is_directory(path) then
+        rt.error("In ow.PlayerRecorder.export: unable to create directory `", path, "`")
+        return
+    end
+
+    path = bd.join_path(path, id)
+    bd.write_file(path, self:encode())
+
+    rt.log("In ow.PlayerRecorder.export: wrote recording to `", path, "`")
+end
+
+--- @brief
+function ow.PlayerRecorder:import(id)
+    local path = bd.join_path(
+        rt.settings.overworld.player_recorder.path_directory,
+        id
     )
+
+    if not bd.exists(path) then
+        rt.error("In ow.PlayerRecorder.import: recording at `", path, "` does not exist")
+        return
+    end
+
+    if not bd.is_file(path) then
+        rt.error("In ow.PlayerRecorder.import: recording at `", path, "` is not a file")
+        return
+    end
+
+    local encoded = bd.read_file(path)
+    if encoded == nil then
+        rt.error("In ow.PlayerRecorder.import: unable to read recording at `", path, "`")
+        return
+    end
+
+    local imported, duration = self:decode(encoded)
+    if imported == nil then
+        rt.error("In ow.PlayerRecorder.import: failed to import recording at `", path, "`")
+        return
+    end
+
+    self._data = imported
+    self._path_duration = duration
+    self._path_elapsed = 0
 end
 
 do
-    local n_digits_after_decimal = 2
-    local float_to_int32 = function(t)
-        local result = math.floor(t * 10 ^ n_digits_after_decimal)
-        if result < -1 * (2 ^ 32) or result > 2 ^ 31 -1 then
-            rt.error("In PlayerRecorder: unable to represent coordinate `", t, "` as an int32")
-        end
-        return result
-    end
+    local generate_signature = function()
+        local secret = rt.settings.overworld.player_recorder.signature
 
-    local int32_to_float = function(t)
-        return t / 10 ^ n_digits_after_decimal
+        if type(secret) ~= "string" or secret == "" then
+            rt.error("In ow.PlayerRecorder: missing player recorder signature setting")
+            return nil
+        end
+
+        local out = string.reverse(string.sha256(secret))
+        local hex_chars = "0123456789abcdef"
+        local chars = {}
+
+        for i = 1, #out do
+            local c = string.sub(out, i, i)
+            local pos = string.find(hex_chars, c, 1, true)
+            local new_pos = ((pos - 1 + i) % 16) + 1
+            chars[i] = string.sub(hex_chars, new_pos, new_pos)
+        end
+
+        return table.concat(chars)
     end
 
     -- data formats
@@ -276,14 +527,18 @@ do
     }
 
     local add = function(format, id, type, n_bytes)
-        if format.size == nil then format.size = 0 end
+        if format.size == nil then
+            format.size = 0
+        end
+
         format[id] = {
             offset = format.size,
             id = id,
             type = type,
             setter = type_to_setter[type],
             getter = type_to_getter[type],
-            length = n_bytes or 0         }
+            length = n_bytes or 0
+        }
 
         n_bytes = n_bytes or rt.ByteData.format_to_n_bytes(type)
         format.size = format.size + n_bytes
@@ -301,40 +556,107 @@ do
 
     local X_POSITION = "X_POSITION"
     local Y_POSITION = "Y_POSITION"
-    local IS_BUBBLE  = "IS_BUBBLE"
+    local IS_BUBBLE = "IS_BUBBLE"
+    local ELAPSED = "ELAPSED"
+
+    local UP_SQUISH = "UP_SQUISH"
+    local UP_SQUISH_NX = "UP_SQUISH_NX"
+    local UP_SQUISH_NY = "UP_SQUISH_NY"
+    local UP_SQUISH_ORIGIN_X = "UP_SQUISH_ORIGIN_X"
+    local UP_SQUISH_ORIGIN_Y = "UP_SQUISH_ORIGIN_Y"
+
+    local RIGHT_SQUISH = "RIGHT_SQUISH"
+    local RIGHT_SQUISH_NX = "RIGHT_SQUISH_NX"
+    local RIGHT_SQUISH_NY = "RIGHT_SQUISH_NY"
+    local RIGHT_SQUISH_ORIGIN_X = "RIGHT_SQUISH_ORIGIN_X"
+    local RIGHT_SQUISH_ORIGIN_Y = "RIGHT_SQUISH_ORIGIN_Y"
+
+    local DOWN_SQUISH = "DOWN_SQUISH"
+    local DOWN_SQUISH_NX = "DOWN_SQUISH_NX"
+    local DOWN_SQUISH_NY = "DOWN_SQUISH_NY"
+    local DOWN_SQUISH_ORIGIN_X = "DOWN_SQUISH_ORIGIN_X"
+    local DOWN_SQUISH_ORIGIN_Y = "DOWN_SQUISH_ORIGIN_Y"
+
+    local LEFT_SQUISH = "LEFT_SQUISH"
+    local LEFT_SQUISH_NX = "LEFT_SQUISH_NX"
+    local LEFT_SQUISH_NY = "LEFT_SQUISH_NY"
+    local LEFT_SQUISH_ORIGIN_X = "LEFT_SQUISH_ORIGIN_X"
+    local LEFT_SQUISH_ORIGIN_Y = "LEFT_SQUISH_ORIGIN_Y"
 
     -- header format
     add(header_format, GAME_VERSION_MAJOR, UINT16)
     add(header_format, GAME_VERSION_MINOR, UINT16)
     add(header_format, DURATION, FLOAT64)
-    add(header_format, FPS, UINT32) -- path sampled at 1 / FPS
-    add(header_format, TIME, UINT32) -- os.time stamp
+    add(header_format, FPS, UINT32)
+    add(header_format, TIME, UINT32)
     add(header_format, N_NODES, UINT32)
-    add(header_format, LEVEL_ID, STRING, 64) -- padded level id
-    add(header_format, LEVEL_SHA256, STRING, 64) -- sha256 hash
+    add(header_format, LEVEL_ID, STRING, 64)
+    add(header_format, LEVEL_SHA256, STRING, 64)
     add(header_format, SIGNATURE, STRING, 64)
 
     -- node format
-    add(node_format, X_POSITION, INT32) -- (int32_t) floor(t * 10e2)
-    add(node_format, Y_POSITION, INT32)
+    -- every recorded field is stored; only the bubble flag is not a float
+    local node_fields = {
+        { id = X_POSITION, offset = _x_offset, type = FLOAT64 },
+        { id = Y_POSITION, offset = _y_offset, type = FLOAT64 },
+        { id = IS_BUBBLE, offset = _is_bubble_offset, type = UINT8 },
+        { id = ELAPSED, offset = _elapsed_offset, type = FLOAT64 },
 
-    add(node_format, IS_BUBBLE, UINT8) -- 0x0 or 0x1
+        { id = UP_SQUISH, offset = _up_squish, type = FLOAT64 },
+        { id = UP_SQUISH_NX, offset = _up_squish_nx, type = FLOAT64 },
+        { id = UP_SQUISH_NY, offset = _up_squish_ny, type = FLOAT64 },
+        { id = UP_SQUISH_ORIGIN_X, offset = _up_squish_origin_x, type = FLOAT64 },
+        { id = UP_SQUISH_ORIGIN_Y, offset = _up_squish_origin_y, type = FLOAT64 },
+
+        { id = RIGHT_SQUISH, offset = _right_squish, type = FLOAT64 },
+        { id = RIGHT_SQUISH_NX, offset = _right_squish_nx, type = FLOAT64 },
+        { id = RIGHT_SQUISH_NY, offset = _right_squish_ny, type = FLOAT64 },
+        { id = RIGHT_SQUISH_ORIGIN_X, offset = _right_squish_origin_x, type = FLOAT64 },
+        { id = RIGHT_SQUISH_ORIGIN_Y, offset = _right_squish_origin_y, type = FLOAT64 },
+
+        { id = DOWN_SQUISH, offset = _down_squish, type = FLOAT64 },
+        { id = DOWN_SQUISH_NX, offset = _down_squish_nx, type = FLOAT64 },
+        { id = DOWN_SQUISH_NY, offset = _down_squish_ny, type = FLOAT64 },
+        { id = DOWN_SQUISH_ORIGIN_X, offset = _down_squish_origin_x, type = FLOAT64 },
+        { id = DOWN_SQUISH_ORIGIN_Y, offset = _down_squish_origin_y, type = FLOAT64 },
+
+        { id = LEFT_SQUISH, offset = _left_squish, type = FLOAT64 },
+        { id = LEFT_SQUISH_NX, offset = _left_squish_nx, type = FLOAT64 },
+        { id = LEFT_SQUISH_NY, offset = _left_squish_ny, type = FLOAT64 },
+        { id = LEFT_SQUISH_ORIGIN_X, offset = _left_squish_origin_x, type = FLOAT64 },
+        { id = LEFT_SQUISH_ORIGIN_Y, offset = _left_squish_origin_y, type = FLOAT64 }
+    }
+
+    for _, field in ipairs(node_fields) do
+        add(node_format, field.id, field.type)
+    end
 
     --- @brief
     function ow.PlayerRecorder:encode()
-        local size = header_format.size + #self._nodes * node_format.size -- number of bytes
-        local data = love.data.newByteData(size)
+        if #self._data % _stride ~= 0 then
+            rt.error("In ow.PlayerRecorder.encode: recording contains an incomplete node")
+            return nil
+        end
+
+        local n_nodes = math.floor(#self._data / _stride)
+        local stage = self._scene:get_stage()
+
+        local size = header_format.size + n_nodes * node_format.size
+        local byte_data = love.data.newByteData(size)
 
         local set = function(format, id, value, offset)
             local entry = format[id]
             assert(entry ~= nil)
+
             if entry.type == STRING then
-                data[entry.setter](data,
+                byte_data[entry.setter](
+                    byte_data,
                     value,
                     entry.offset + (offset or 0)
                 )
             else
-                data[entry.setter](data,
+                byte_data[entry.setter](
+                    byte_data,
                     entry.offset + (offset or 0),
                     value
                 )
@@ -343,132 +665,165 @@ do
 
         -- write header
         local major, minor = rt.get_version()
-        set(header_format, GAME_VERSION_MAJOR, major)
-        set(header_format, GAME_VERSION_MINOR, minor)
-        set(header_format, DURATION, self._path_duration or 0)         set(header_format, FPS, math.floor(1 / rt.SceneManager:get_timestep()))
-        set(header_format, TIME, os.time())
-        set(header_format, N_NODES, #self._nodes)
 
-        local hash = self._stage:get_config_hash()
-        assert(#hash == 64, #hash, hash)
-        set(header_format, LEVEL_SHA256, hash)
-        set(header_format, LEVEL_ID, string.sha256(self._stage:get_id()))
-
-        local signed = generate_signature()
-        set(header_format, SIGNATURE, signed)
-
-        -- encode nodes
-
-        local node_offset = header_format.size
-        for _, node in ipairs(self._nodes) do
-            set(node_format, X_POSITION, float_to_int32(node.x), node_offset)
-            set(node_format, Y_POSITION, float_to_int32(node.y), node_offset)
-            set(node_format, IS_BUBBLE, ternary(node.is_bubble, 0x1, 0x0), node_offset)
-
-            node_offset = node_offset + node_format.size
+        local duration = self._path_duration or 0
+        if self._state == ow.PlayerRecorderState.RECORDING then
+            duration = self._path_elapsed
         end
 
-        return data:getString()
+        local timestep = rt.SceneManager:get_timestep()
+
+        set(header_format, GAME_VERSION_MAJOR, major)
+        set(header_format, GAME_VERSION_MINOR, minor)
+        set(header_format, DURATION, duration)
+        set(header_format, FPS, math.floor(1 / timestep))
+        set(header_format, TIME, os.time())
+        set(header_format, N_NODES, n_nodes)
+
+        local hash = stage:get_config_hash()
+
+        set(header_format, LEVEL_SHA256, hash)
+        set(header_format, LEVEL_ID, string.sha256(stage:get_id()))
+
+        local signed = generate_signature()
+        if signed == nil then return nil end
+        set(header_format, SIGNATURE, signed)
+
+        for node_index = 0, n_nodes - 1 do
+            local byte_offset = header_format.size + node_index * node_format.size
+            local data_offset = node_index * _stride
+
+            for _, field in ipairs(node_fields) do
+                local value = self._data[data_offset + field.offset + 1]
+
+                if value == nil then
+                    rt.error(
+                        "In ow.PlayerRecorder.encode: missing value for field `",
+                        field.id,
+                        "` in node `",
+                        node_index + 1,
+                        "`"
+                    )
+                    return nil
+                end
+
+                if field.id == IS_BUBBLE then
+                    value = (value == TRUE or value == true) and TRUE or FALSE
+                elseif not meta.is_number(value) then
+                    rt.error(
+                        "In ow.PlayerRecorder.encode: expected numeric value for field `",
+                        field.id,
+                        "` in node `",
+                        node_index + 1,
+                        "`"
+                    )
+                    return nil
+                end
+
+                set(node_format, field.id, value, byte_offset)
+            end
+        end
+
+        return byte_data:getString()
     end
 
     --- @brief
     function ow.PlayerRecorder:decode(encoded)
-        local data = love.data.newByteData(encoded)
+        if type(encoded) ~= "string" then
+            rt.error("In ow.PlayerRecorder.decode: expected encoded data as a string")
+            return nil, 0
+        end
+
+        if #encoded < header_format.size then
+            rt.error("In ow.PlayerRecorder.decode: encoded recording has an incomplete header")
+            return nil, 0
+        end
+
+        local byte_data = love.data.newByteData(encoded)
 
         local get = function(format, id, offset)
             local entry = format[id]
             assert(entry ~= nil)
 
             if entry.type == STRING then
-                return data[entry.getter](data,
+                return byte_data[entry.getter](
+                    byte_data,
                     entry.offset + (offset or 0),
                     entry.length
                 )
             else
-                return data[entry.getter](data,
+                return byte_data[entry.getter](
+                    byte_data,
                     entry.offset + (offset or 0)
                 )
             end
         end
 
+        -- read and validate header
         local major, minor = rt.get_version()
+
         local encoded_major = get(header_format, GAME_VERSION_MAJOR)
         local encoded_minor = get(header_format, GAME_VERSION_MINOR)
+
         if encoded_major ~= major or encoded_minor ~= minor then
-            rt.warning("In ow.PlayereRecorder.decode: encoded path has version `", encoded_major, ".", encoded_minor, "`, but game is version `", major, ".", minor, "`")
+            rt.warning(
+                "In ow.PlayerRecorder.decode: encoded path has version `", encoded_major, ".", encoded_minor, "`, but game is version `", major, ".", minor, "`"
+            )
         end
 
         self._path_duration = get(header_format, DURATION)
-        self._path_time_step = 1 / get(header_format, FPS)
+
+        local fps = get(header_format, FPS)
+        if fps == 0 then
+            rt.error("In ow.PlayerRecorder.decode: encoded recording has an invalid FPS value")
+            return nil, 0
+        end
 
         local encoded_signature = get(header_format, SIGNATURE)
         if encoded_signature ~= generate_signature() then
-            rt.fatal("In ow.PlayerRecorded.decode: encoded path has invalid signature")
+            rt.fatal("In ow.PlayerRecorder.decode: encoded path has invalid signature")
+            return nil, 0
         end
 
         local encoded_level_id = get(header_format, LEVEL_ID)
-        if string.sha256(self._stage:get_id()) ~= encoded_level_id then
-            rt.fatal("In ow.PlayerRecorded.decode: encoded path has a level id that is different from the current id")
+        if string.sha256(stage:get_id()) ~= encoded_level_id then
+            rt.fatal("In ow.PlayerRecorder.decode: encoded path has a level ID that is different from the current ID")
+            return nil, 0
         end
-        
+
         local encoded_level_hash = get(header_format, LEVEL_SHA256)
-        if self._stage:get_config_hash() ~= encoded_level_hash then
+        if stage:get_config_hash() ~= encoded_level_hash then
             rt.critical("In ow.PlayerRecorder.decode: encoded path uses a different version of the level than is currently active")
         end
 
-        self._nodes = {}
-
         local n_nodes = get(header_format, N_NODES)
-        if n_nodes <= 0 then
-            return
+
+        local expected_size = header_format.size + n_nodes * node_format.size
+        if #encoded < expected_size then
+            rt.error("In ow.PlayerRecorder.decode: encoded recording is truncated")
+            return nil, 0
         end
 
-        local node_offset = header_format.size
+        if n_nodes <= 0 then
+            self._path_elapsed = 0
+            return {}, 0
+        end
 
+        local result = {}
+        for node_index = 0, n_nodes - 1 do
+            local byte_offset = header_format.size + node_index * node_format.size
+            local data_offset = node_index * _stride
 
-        for i = 1, n_nodes do
-            self._nodes[i] = {
-                x = int32_to_float(get(node_format, X_POSITION)),
-                y = int32_to_float(get(node_format, Y_POSITION)),
-                is_bubble = get(node_format, IS_BUBBLE) == 0x1
-            }
-            node_offset = node_offset + node_format.size
+            for _, field in ipairs(node_fields) do
+                result[data_offset + field.offset + 1] = get(
+                    node_format,
+                    field.id,
+                    byte_offset
+                )
+            end
         end
 
         self._path_elapsed = 0
+        return result, self._path_duration
     end
-end
-
---- @brief
-function ow.PlayerRecorder:export(file_name)
-    if self._path == nil then
-        rt.warning("In ow.PlayerRecorder.export: trying to export to file `", file_name, "`, but no recording is active")
-        return
-    end
-
-    bd.create_file(
-        bd.join_path(rt.settings.overworld.player_recorder.path_directory_alias, file_name),
-        self:export_to_string()
-    )
-end
-
---- @brief
-function ow.PlayerRecorder:import(file_name, origin_x, origin_y)
-    local path = bd.join_path(rt.settings.overworld.player_recorder.path_directory_alias, file_name)
-    local file = bd.read_file(path)
-    if file ~= nil then
-        self:import_from_string(file, origin_x, origin_y)
-    else
-        rt.error("In ow.PlayerRecorder.import: unable to read file at `", path, "`")
-    end
-end
-
---- @brief
-function ow.PlayerRecorder:get_state()
-    return self._state
-end
-
---- @brief
-function ow.PlayerRecorder:get_color()
-    return rt.RGBA(1, 1, 1, 1) -- TODO
 end

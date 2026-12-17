@@ -43,6 +43,7 @@ DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
             rt.SceneManager:stop_screen_recording()
         end
     elseif which == "p" then
+        rerequire("common.player_body")
         rerequire("common.soft_body")
     end
 end)

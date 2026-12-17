@@ -5,7 +5,7 @@ require "common.polyline"
 rt.Path = meta.class("Path")
 
 --- @alias rt.Path2D rt.Path
-rt.Path2D = rt.Path -- alias to be consistent with `Path3D`
+rt.Path2D = rt.Path -- alias to be consistent with `Path1D`
 
 --- @brief
 function rt.Path:instantiate(points, ...)
@@ -33,6 +33,7 @@ function rt.Path:instantiate(points, ...)
     out:create_from(points, ...)
     return out
 end
+
 local _from_x = 1
 local _from_y = 2
 local _to_x = 3
@@ -45,6 +46,7 @@ local _distance = 9
 local _cumulative_distance = 10
 local _fraction = 11
 local _fraction_length = 12
+local _segment_index = 13
 
 --- @brief
 function rt.Path:_update()
@@ -72,14 +74,15 @@ function rt.Path:_update()
             [_from_y] = y1,
             [_to_x] = x2,
             [_to_y] = y2,
-            [_dx] = dx,  -- normalized direction vector
+            [_dx] = dx,
             [_dy] = dy,
-            [_nx] = nx,  -- precomputed normal vector
+            [_nx] = nx,
             [_ny] = ny,
             [_distance] = distance,
             [_cumulative_distance] = total_length,
-            [_fraction] = 0, -- set below
-            [_fraction_length] = 0
+            [_fraction] = 0,
+            [_fraction_length] = 0,
+            [_segment_index] = n_entries + 1 -- start node i
         }
 
         table.insert(entries, entry)
@@ -212,6 +215,27 @@ end
 --- @brief
 function rt.Path:get_n_points()
     return #self._points / 2
+end
+
+--- @brief
+function rt.Path:get_index(t)
+    t = math.clamp(t, 0, 1)
+
+    local segment = self:_find_segment(t)
+    if segment == nil then return nil end
+
+    local index = segment[_segment_index]
+
+    if segment[_fraction_length] < math.eps then
+        return index
+    end
+
+    local local_t = (t - segment[_fraction]) / segment[_fraction_length]
+    if local_t < 0.5 then
+        return index
+    else
+        return index + 1
+    end
 end
 
 --- @brief

@@ -1,4 +1,4 @@
-require "common.path1d"
+require "common.path_1d"
 require "overworld.firefly_particle"
 
 rt.settings.overworld.fireflies = {

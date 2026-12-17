@@ -616,7 +616,8 @@ end
 
 --- @brief
 function ow.OneWayPlatform:get_contour_tags()
-    return ow.ContourTag.PLAYER_COLLISION, ow.ContourTag.CAST_SHADOW
+    return ow.ContourTag.PLAYER_COLLISION --, ow.ContourTag.CAST_SHADOW
+    -- no shadow, passing across one-way-platform caused flickering flash otherwise
 end
 
 --- @brief

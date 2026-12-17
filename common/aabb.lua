@@ -65,6 +65,23 @@ function rt.AABB:overlaps(x_or_aabb, y, width, height)
     return true
 end
 
+rt.AABB.overlaps_aabb = rt.AABB.overlaps
+
+--- @brief check if a circle overlaps this aabb
+function rt.AABB:overlaps_circle(cx, cy, radius)
+    meta.typecheck(cx, mt.Number, cy, mt.Number, radius, mt.Number)
+
+    if radius < 0 then return false end
+
+    local closest_x = math.max(self.x, math.min(cx, self.x + self.width))
+    local closest_y = math.max(self.y, math.min(cy, self.y + self.height))
+
+    local dx = cx - closest_x
+    local dy = cy - closest_y
+
+    return dx * dx + dy * dy <= radius * radius
+end
+
 --- @brief
 function rt.AABB:equals(x_or_aabb, y, width, height)
     local x
