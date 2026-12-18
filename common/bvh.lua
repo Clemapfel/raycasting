@@ -16,10 +16,6 @@ function rt.BVH:instantiate()
     self._next_hash = 0
     self._leaf_count = 0
     self._node_slot_count = 0
-
-    self._updates_paused = false
-    self._pending_operations = {}
-    self._pending_operation_order = {}
 end
 
 local Hash_t = mt.Number
@@ -59,8 +55,6 @@ local _stride = _next_free_index_offset
 local math_min = math.min
 local math_abs = math.abs
 local math_max = math.max
-local math_floor = math.floor
-local math_huge = math.huge
 
 function rt.BVH:add_rectangle(x, y, width, height)
     meta.typecheck(x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number)
@@ -156,21 +150,6 @@ function rt.BVH:clear()
     self._free_head = 0
     self._leaf_count = 0
     self._node_slot_count = 0
-    self._pending_operations = {}
-    self._pending_operation_order = {}
-end
-
---- @brief Defers add, update, and remove operations until unpause_updates is called.
-function rt.BVH:pause_updates()
-    self._updates_paused = true
-end
-
---- @brief Applies all deferred add, update, and remove operations.
---- @return Number Number of deferred object operations applied.
-function rt.BVH:unpause_updates()
-    if not self._updates_paused then return 0 end
-    self._updates_paused = false
-    return self:_apply_pending_updates()
 end
 
 --- @brief
@@ -199,9 +178,6 @@ end
 --- @brief
 function rt.BVH:has_object(object_hash)
     meta.typecheck(object_hash, Hash_t)
-
-    local pending = self._pending_operations[object_hash]
-    if pending ~= nil then return pending[1] ~= 3 end
 
     local node = self._hash_to_node[object_hash]
     return node ~= nil and node ~= 0
@@ -629,308 +605,6 @@ do
     end
 
 
-    local function _select_nth(nodes, leaf_nodes, first, last, nth, axis_min_offset, axis_max_offset)
-        while first < last do
-            local pivot_index = math_floor((first + last) * 0.5)
-            local pivot_node = leaf_nodes[pivot_index]
-            local pivot_base = (pivot_node - 1) * _stride
-            local pivot = (nodes[pivot_base + axis_min_offset] + nodes[pivot_base + axis_max_offset]) * 0.5
-            local i, j = first, last
-
-            while i <= j do
-                while i <= last do
-                    local base = (leaf_nodes[i] - 1) * _stride
-                    local center = (nodes[base + axis_min_offset] + nodes[base + axis_max_offset]) * 0.5
-                    if center < pivot then
-                        i = i + 1
-                    else
-                        break
-                    end
-                end
-
-                while j >= first do
-                    local base = (leaf_nodes[j] - 1) * _stride
-                    local center = (nodes[base + axis_min_offset] + nodes[base + axis_max_offset]) * 0.5
-                    if center > pivot then
-                        j = j - 1
-                    else
-                        break
-                    end
-                end
-
-                if i <= j then
-                    leaf_nodes[i], leaf_nodes[j] = leaf_nodes[j], leaf_nodes[i]
-                    i = i + 1
-                    j = j - 1
-                end
-            end
-
-            if nth <= j then
-                last = j
-            elseif nth >= i then
-                first = i
-            else
-                return
-            end
-        end
-    end
-
-    local function _build_subtree(self, leaf_nodes, first, last)
-        if first == last then return leaf_nodes[first] end
-
-        local nodes = self._nodes
-        local min_center_x, min_center_y = math_huge, math_huge
-        local max_center_x, max_center_y = -math_huge, -math_huge
-
-        for i = first, last do
-            local base = (leaf_nodes[i] - 1) * _stride
-            local center_x = (nodes[base + _min_x_offset] + nodes[base + _max_x_offset]) * 0.5
-            local center_y = (nodes[base + _min_y_offset] + nodes[base + _max_y_offset]) * 0.5
-            if center_x < min_center_x then min_center_x = center_x end
-            if center_x > max_center_x then max_center_x = center_x end
-            if center_y < min_center_y then min_center_y = center_y end
-            if center_y > max_center_y then max_center_y = center_y end
-        end
-
-        local axis_min_offset, axis_max_offset
-        if max_center_x - min_center_x >= max_center_y - min_center_y then
-            axis_min_offset, axis_max_offset = _min_x_offset, _max_x_offset
-        else
-            axis_min_offset, axis_max_offset = _min_y_offset, _max_y_offset
-        end
-
-        local middle = math_floor((first + last) * 0.5)
-        _select_nth(nodes, leaf_nodes, first, last, middle, axis_min_offset, axis_max_offset)
-
-        local left = _build_subtree(self, leaf_nodes, first, middle)
-        local right = _build_subtree(self, leaf_nodes, middle + 1, last)
-        local parent = _allocate_node(self)
-        local parent_base = (parent - 1) * _stride
-        local left_base = (left - 1) * _stride
-        local right_base = (right - 1) * _stride
-
-        nodes[parent_base + _left_index_offset] = left
-        nodes[parent_base + _right_index_offset] = right
-        nodes[parent_base + _hash_offset] = 0
-        nodes[parent_base + _is_active_offset] = 0
-        nodes[parent_base + _data_type_offset] = _type_unknown
-        nodes[parent_base + _parent_index_offset] = 0
-        nodes[left_base + _parent_index_offset] = parent
-        nodes[right_base + _parent_index_offset] = parent
-        _combine_into(nodes, parent, left, right)
-
-        local left_height = nodes[left_base + _height_offset]
-        local right_height = nodes[right_base + _height_offset]
-        if left_height > right_height then
-            nodes[parent_base + _height_offset] = left_height + 1
-        else
-            nodes[parent_base + _height_offset] = right_height + 1
-        end
-
-        return parent
-    end
-
-    --- @brief Applies queued leaf changes and rebuilds the internal tree at most once.
-    --- @return Number Number of deferred object operations applied.
-    function rt.BVH:_apply_pending_updates()
-        local pending_operations = self._pending_operations
-        local pending_order = self._pending_operation_order
-        local operation_count = #pending_order
-        self._pending_operations = {}
-        self._pending_operation_order = {}
-        if operation_count == 0 then return 0 end
-
-        local nodes = self._nodes
-        local hash_to_node = self._hash_to_node
-        local spatial_change_count = 0
-
-        -- count operations that actually change the spatial tree before selecting a strategy
-        for i = 1, operation_count do
-            local object_hash = pending_order[i]
-            local operation = pending_operations[object_hash]
-            if operation ~= nil then
-                local kind = operation[1]
-                local leaf = hash_to_node[object_hash]
-
-                if kind == 1 then
-                    spatial_change_count = spatial_change_count + 1
-                elseif kind == 2 and leaf ~= nil and leaf ~= 0 then
-                    local min_x, min_y, max_x, max_y = _normalize_aabb(
-                        operation[2], operation[3], operation[4], operation[5]
-                    )
-                    local base = (leaf - 1) * _stride
-                    if nodes[base + _min_x_offset] ~= min_x
-                        or nodes[base + _min_y_offset] ~= min_y
-                        or nodes[base + _max_x_offset] ~= max_x
-                        or nodes[base + _max_y_offset] ~= max_y
-                    then
-                        spatial_change_count = spatial_change_count + 1
-                    end
-                elseif kind == 3 and leaf ~= nil and leaf ~= 0 then
-                    spatial_change_count = spatial_change_count + 1
-                end
-            end
-        end
-
-        -- incremental changes are cheaper for small batches; large batches use one rebuild
-        local incremental_limit = math_max(8, math_floor(self._leaf_count * 0.1))
-        if spatial_change_count > 0 and spatial_change_count <= incremental_limit then
-            local applied_count = 0
-            for i = 1, operation_count do
-                local object_hash = pending_order[i]
-                local operation = pending_operations[object_hash]
-                if operation ~= nil then
-                    local kind = operation[1]
-                    if kind == 1 then
-                        local next_hash = self._next_hash
-                        self._next_hash = object_hash - 1
-                        self:add_object(
-                            operation[2], operation[3], operation[4], operation[5],
-                            operation[6], operation[7], operation[8], operation[9],
-                            operation[10]
-                        )
-                        self._next_hash = next_hash
-                        applied_count = applied_count + 1
-                    elseif kind == 2 then
-                        local leaf = hash_to_node[object_hash]
-                        if leaf ~= nil and leaf ~= 0 then
-                            local min_x, min_y, max_x, max_y = _normalize_aabb(
-                                operation[2], operation[3], operation[4], operation[5]
-                            )
-                            local base = (leaf - 1) * _stride
-                            local bounds_changed = nodes[base + _min_x_offset] ~= min_x
-                                or nodes[base + _min_y_offset] ~= min_y
-                                or nodes[base + _max_x_offset] ~= max_x
-                                or nodes[base + _max_y_offset] ~= max_y
-
-                            if bounds_changed then
-                                self:update_object(
-                                    object_hash,
-                                    operation[2], operation[3], operation[4], operation[5],
-                                    operation[6], operation[7], operation[8], operation[9],
-                                    operation[10]
-                                )
-                            elseif operation[6] ~= nil then
-                                nodes[base + _data_type_offset] = operation[6]
-                                nodes[base + _data_a_offset] = operation[7]
-                                nodes[base + _data_b_offset] = operation[8]
-                                nodes[base + _data_c_offset] = operation[9]
-                                nodes[base + _data_d_offset] = operation[10]
-                            end
-                            applied_count = applied_count + 1
-                        end
-                    elseif kind == 3 and self:remove_object(object_hash) then
-                        applied_count = applied_count + 1
-                    end
-                end
-            end
-            return applied_count
-        end
-
-        local applied_count = 0
-        local rebuild_needed = false
-
-        -- apply only final object states; tree links are rebuilt after all leaves are updated
-        for i = 1, operation_count do
-            local object_hash = pending_order[i]
-            local operation = pending_operations[object_hash]
-            if operation ~= nil then
-                local kind = operation[1]
-
-                if kind == 1 then
-                    local leaf = _allocate_node(self)
-                    local base = (leaf - 1) * _stride
-                    local min_x, min_y, max_x, max_y = _normalize_aabb(
-                        operation[2], operation[3], operation[4], operation[5]
-                    )
-
-                    nodes[base + _min_x_offset] = min_x
-                    nodes[base + _min_y_offset] = min_y
-                    nodes[base + _max_x_offset] = max_x
-                    nodes[base + _max_y_offset] = max_y
-                    nodes[base + _hash_offset] = object_hash
-                    nodes[base + _is_active_offset] = 1
-                    nodes[base + _height_offset] = 0
-                    nodes[base + _data_type_offset] = operation[6]
-                    nodes[base + _data_a_offset] = operation[7]
-                    nodes[base + _data_b_offset] = operation[8]
-                    nodes[base + _data_c_offset] = operation[9]
-                    nodes[base + _data_d_offset] = operation[10]
-
-                    hash_to_node[object_hash] = leaf
-                    self._leaf_count = self._leaf_count + 1
-                    rebuild_needed = true
-                    applied_count = applied_count + 1
-                elseif kind == 2 then
-                    local leaf = hash_to_node[object_hash]
-                    if leaf ~= nil and leaf ~= 0 then
-                        local min_x, min_y, max_x, max_y = _normalize_aabb(
-                            operation[2], operation[3], operation[4], operation[5]
-                        )
-                        local base = (leaf - 1) * _stride
-
-                        if nodes[base + _min_x_offset] ~= min_x
-                            or nodes[base + _min_y_offset] ~= min_y
-                            or nodes[base + _max_x_offset] ~= max_x
-                            or nodes[base + _max_y_offset] ~= max_y
-                        then
-                            nodes[base + _min_x_offset] = min_x
-                            nodes[base + _min_y_offset] = min_y
-                            nodes[base + _max_x_offset] = max_x
-                            nodes[base + _max_y_offset] = max_y
-                            rebuild_needed = true
-                        end
-
-                        if operation[6] ~= nil then
-                            nodes[base + _data_type_offset] = operation[6]
-                            nodes[base + _data_a_offset] = operation[7]
-                            nodes[base + _data_b_offset] = operation[8]
-                            nodes[base + _data_c_offset] = operation[9]
-                            nodes[base + _data_d_offset] = operation[10]
-                        end
-                        applied_count = applied_count + 1
-                    end
-                elseif kind == 3 then
-                    local leaf = hash_to_node[object_hash]
-                    if leaf ~= nil and leaf ~= 0 then
-                        hash_to_node[object_hash] = 0
-                        self._leaf_count = self._leaf_count - 1
-                        _free_node(self, leaf)
-                        rebuild_needed = true
-                        applied_count = applied_count + 1
-                    end
-                end
-            end
-        end
-
-        if rebuild_needed then
-            local leaf_nodes = {}
-            local leaf_count = 0
-
-            -- keep active leaves and put all old internal nodes back on the free list
-            for node = 1, self._node_slot_count do
-                local base = (node - 1) * _stride
-                if nodes[base + _hash_offset] ~= 0 then
-                    leaf_count = leaf_count + 1
-                    leaf_nodes[leaf_count] = node
-                    nodes[base + _parent_index_offset] = 0
-                elseif nodes[base + _height_offset] > 0 then
-                    _free_node(self, node)
-                end
-            end
-
-            self._leaf_count = leaf_count
-            if leaf_count == 0 then
-                self._root = 0
-            else
-                self._root = _build_subtree(self, leaf_nodes, 1, leaf_count)
-                nodes[(self._root - 1) * _stride + _parent_index_offset] = 0
-            end
-        end
-
-        return applied_count
-    end
-
     function rt.BVH:add_object(x, y, width, height, object_type, data_a, data_b, data_c, data_d)
         if object_type == nil then object_type = _type_unknown end
         if data_a == nil then data_a = 0 end
@@ -946,17 +620,6 @@ do
         local min_x, min_y, max_x, max_y = _normalize_aabb(x, y, width, height)
         local object_hash = self._next_hash + 1
         self._next_hash = object_hash
-
-        if self._updates_paused then
-            local pending_operations = self._pending_operations
-            local pending_order = self._pending_operation_order
-            pending_operations[object_hash] = {
-                1, x, y, width, height,
-                object_type, data_a, data_b, data_c, data_d
-            }
-            pending_order[#pending_order + 1] = object_hash
-            return object_hash
-        end
 
         local leaf = _allocate_node(self)
         local base = (leaf - 1) * _stride
@@ -994,41 +657,6 @@ do
                 object_type, rt.BVHObjectType,
                 data_a, mt.Number, data_b, mt.Number, data_c, mt.Number, data_d, mt.Number
             )
-        end
-
-        if self._updates_paused then
-            local pending_operations = self._pending_operations
-            local pending = pending_operations[object_hash]
-            local leaf = self._hash_to_node[object_hash]
-
-            if (pending == nil and (leaf == nil or leaf == 0))
-                or (pending ~= nil and pending[1] == 3)
-            then
-                return false
-            end
-
-            local is_pending_add = pending ~= nil and pending[1] == 1
-            if pending ~= nil and object_type == nil
-                and (pending[1] == 1 or pending[1] == 2)
-                and pending[6] ~= nil
-            then
-                object_type = pending[6]
-                data_a = pending[7]
-                data_b = pending[8]
-                data_c = pending[9]
-                data_d = pending[10]
-            end
-
-            if pending == nil then
-                self._pending_operation_order[#self._pending_operation_order + 1] = object_hash
-            end
-
-            pending_operations[object_hash] = {
-                is_pending_add and 1 or 2,
-                x, y, width, height,
-                object_type, data_a, data_b, data_c, data_d
-            }
-            return true
         end
 
         local leaf = self._hash_to_node[object_hash]
@@ -1097,26 +725,6 @@ do
 
         local hash_to_node = self._hash_to_node
         local leaf = hash_to_node[object_hash]
-
-        if self._updates_paused then
-            local pending_operations = self._pending_operations
-            local pending = pending_operations[object_hash]
-
-            if pending ~= nil and pending[1] == 1 then
-                pending_operations[object_hash] = nil
-                return true
-            end
-
-            if pending ~= nil and pending[1] == 3 then return false end
-            if leaf == nil or leaf == 0 then return false end
-
-            if pending == nil then
-                self._pending_operation_order[#self._pending_operation_order + 1] = object_hash
-            end
-            pending_operations[object_hash] = { 3 }
-            return true
-        end
-
         if leaf == nil or leaf == 0 then return false end
 
         hash_to_node[object_hash] = 0

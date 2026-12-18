@@ -293,7 +293,6 @@ end
 
 function ow.ContourQuery:update(stage)
     local bvh = self._bvh
-    bvh:pause_updates()
 
     local n = 0
     for entry in values(self._update_entries) do
@@ -417,12 +416,11 @@ function ow.ContourQuery:update(stage)
             entry.is_active = new_active
         end
     end
-
-    bvh:unpause_updates()
 end
 
 --- @brief
 function ow.ContourQuery:debug_draw(scene)
+    do return end
 
     if self._dbg ~= nil then
         love.graphics.circle("fill", self._dbg[1], self._dbg[2], 2)
@@ -433,13 +431,10 @@ function ow.ContourQuery:debug_draw(scene)
         end
     end
 
-    do return end
-
     meta.typecheck(scene, ow.OverworldScene)
     local hashes = self._bvh:get_object_hashes_in_aabb(scene:get_camera():get_world_bounds():unpack())
 
     --love.graphics.clear(0, 0, 0, 1)
-
 
     love.graphics.setLineWidth(1)
     for _, hash in ipairs(hashes) do
