@@ -1,8 +1,8 @@
 require "common.transform"
 
-rt.settings.render_texture_3d = {
-    near_plane = 10e-3,
-    far_plane = 10e5
+rt.settings.projection_3d = {
+    near_plane = 0.1,
+    far_plane = 300
 }
 
 --- @class rt.Projection3D
@@ -27,7 +27,7 @@ end
 
 --- @brief
 function rt.Projection3D:_update_projections()
-    local near, far = rt.settings.render_texture_3d.near_plane, rt.settings.render_texture_3d.far_plane
+    local near, far = rt.settings.projection_3d.near_plane, rt.settings.projection_3d.far_plane
     local width, height = rt.SceneManager:get_size()
 
     self._projection_perspective = rt.Transform():as_perspective_projection(

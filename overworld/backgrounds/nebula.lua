@@ -87,7 +87,7 @@ function ow.NebulaBackground:realize()
     self._view_transform:look_at(
         0, 0, 0, -- eye xyz
         0, 0, 1, -- target xyz
-        0, -1, 0  -- up xyz
+        0, 1, 0  -- up xyz
     )
 
     self._offset_transform = rt.Transform() -- xyz offset
@@ -459,9 +459,8 @@ function ow.NebulaBackground:notify_camera_changed(camera)
     local half_h_near = tan_half * near_z
     local half_w_near = half_h_near * aspect
 
-    -- Convert screen offset to world offset (no division by scale needed)
-    local world_offset_x = (offset_x / self._bounds.width) * (2 * half_w_near)
-    local world_offset_y = (offset_y / self._bounds.height) * (2 * half_h_near) * -1 -- y points down
+    local world_offset_x = -(offset_x / self._bounds.width) * (2 * half_w_near)
+    local world_offset_y = -(offset_y / self._bounds.height) * (2 * half_h_near)
 
     self._offset_transform:reset()
     self._offset_transform:translate(world_offset_x, world_offset_y, 0)
