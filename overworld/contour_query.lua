@@ -158,17 +158,6 @@ local function _rebuild_bvh(self, changed_entry, new_contours)
     end
 end
 
--- paint record field offsets.
-local _t_min_offset = 1
-local _t_max_offset = 2
-local _ax_offset = 3
-local _ay_offset = 4
-local _bx_offset = 5
-local _by_offset = 6
-local _r_offset = 7
-local _g_offset = 8
-local _b_offset = 9
-local _a_offset = 10
 
 --- @brief
 function ow.ContourQuery:initialize(objects)
@@ -331,26 +320,13 @@ function ow.ContourQuery:update(stage)
         if mode == ow.ContourType.KINEMATIC
             and (offset_delta_x ~= 0 or offset_delta_y ~= 0)
         then
-            local paint_entries = self._hash_to_paint_entries
             local paint_frames = self._hash_to_paint_frame
 
             for i = 1, #entry.hashes do
-                local hash = entry.hashes[i]
-                local frame = paint_frames[hash]
+                local frame = paint_frames[entry.hashes[i]]
                 if frame ~= nil then
-                    frame.ox = frame.ox + offset_delta_x
-                    frame.oy = frame.oy + offset_delta_y
-                end
-
-                local paint_entry = paint_entries[hash]
-                if paint_entry ~= nil then
-                    for node in paint_entry:iterate_nodes() do
-                        local record = node.value
-                        record[_ax_offset] = record[_ax_offset] + offset_delta_x
-                        record[_ay_offset] = record[_ay_offset] + offset_delta_y
-                        record[_bx_offset] = record[_bx_offset] + offset_delta_x
-                        record[_by_offset] = record[_by_offset] + offset_delta_y
-                    end
+                    frame[1] = frame[1] + offset_delta_x
+                    frame[2] = frame[2] + offset_delta_y
                 end
             end
         end
@@ -393,26 +369,13 @@ function ow.ContourQuery:update(stage)
                     paint_frames[hash] = nil
                 end
             elseif offset_delta_x ~= 0 or offset_delta_y ~= 0 then
-                local paint_entries = self._hash_to_paint_entries
                 local paint_frames = self._hash_to_paint_frame
 
                 for i = 1, #entry.hashes do
-                    local hash = entry.hashes[i]
-                    local frame = paint_frames[hash]
+                    local frame = paint_frames[entry.hashes[i]]
                     if frame ~= nil then
-                        frame.ox = frame.ox + offset_delta_x
-                        frame.oy = frame.oy + offset_delta_y
-                    end
-
-                    local paint_entry = paint_entries[hash]
-                    if paint_entry ~= nil then
-                        for node in paint_entry:iterate_nodes() do
-                            local record = node.value
-                            record[_ax_offset] = record[_ax_offset] + offset_delta_x
-                            record[_ay_offset] = record[_ay_offset] + offset_delta_y
-                            record[_bx_offset] = record[_bx_offset] + offset_delta_x
-                            record[_by_offset] = record[_by_offset] + offset_delta_y
-                        end
+                        frame[1] = frame[1] + offset_delta_x
+                        frame[2] = frame[2] + offset_delta_y
                     end
                 end
             end
@@ -505,10 +468,28 @@ function ow.ContourQuery:debug_draw(scene)
         love.graphics.circle("fill", cursor_x, cursor_y, player_r)
     end
 
-    local paint_segments, paint_colors, n_segments = self:get_paint(bounds)
-    for i = 1, #paint_segments do
-        paint_colors[i]:bind()
-        love.graphics.line(paint_segments[i])
+    local paint_segments = self._paint_segments_buffer or {}
+    local paint_colors = self._paint_colors_buffer or {}
+    self._paint_segments_buffer = paint_segments
+    self._paint_colors_buffer = paint_colors
+
+    local _, _, n_segments = self:get_paint(bounds, paint_segments, paint_colors)
+    for i = 0, n_segments - 1 do
+        local segment_base = i * 4
+        local color_base = i * 4
+
+        love.graphics.setColor(
+            paint_colors[color_base + 1],
+            paint_colors[color_base + 2],
+            paint_colors[color_base + 3],
+            paint_colors[color_base + 4]
+        )
+        love.graphics.line(
+            paint_segments[segment_base + 1],
+            paint_segments[segment_base + 2],
+            paint_segments[segment_base + 3],
+            paint_segments[segment_base + 4]
+        )
     end
 
     local shadow_segments, shadow_tris = self:get_shadow_cast(
@@ -1701,138 +1682,86 @@ function ow.ContourQuery:get_colliding_segments(px, py, aabb)
 end
 
 do -- paint
-    local function _clip_segment_in_circle(x1, y1, x2, y2, cx, cy, radius)
-        local px1, py1 = x1 - cx, y1 - cy
-        local px2, py2 = x2 - cx, y2 - cy
+    -- flat paint record layout: t_min, t_max, r, g, b, a
+    local _t_min_offset = 1
+    local _t_max_offset = 2
+    local _r_offset = 3
+    local _g_offset = 4
+    local _b_offset = 5
+    local _a_offset = 6
+    local _paint_record_stride = 6
 
-        local dx, dy = px2 - px1, py2 - py1
-        local segment_length = math.magnitude(dx, dy)
-
-        local radius_sq = radius * radius
-
-        local p1_dist_sq = px1 * px1 + py1 * py1
-        local p2_dist_sq = px2 * px2 + py2 * py2
-
-        local p1_inside = p1_dist_sq <= radius_sq
-        local p2_inside = p2_dist_sq <= radius_sq
-
-        if segment_length == 0 then
-            if p1_inside then
-                return 0, 0, x1, y1, x2, y2
-            else
-                return nil
-            end
-        end
-
-        if p1_inside and p2_inside then
-            return 0, segment_length, x1, y1, x2, y2
-        end
-
-        if not p1_inside and not p2_inside then
-            local ndx, ndy = dx / segment_length, dy / segment_length
-
-            local t = math.clamp(
-                -math.dot(px1, py1, ndx, ndy),
-                0,
-                segment_length
-            )
-
-            local closest_x = px1 + t * ndx
-            local closest_y = py1 + t * ndy
-
-            if math.dot(closest_x, closest_y, closest_x, closest_y) > radius_sq then
-                return nil
-            end
-        end
-
-        local ndx, ndy = dx / segment_length, dy / segment_length
-
-        local a = 1.0
-        local b = 2 * (px1 * ndx + py1 * ndy)
-        local c = px1 * px1 + py1 * py1 - radius_sq
-
-        local discriminant = b * b - 4 * a * c
-
-        if discriminant < 0 then
-            return nil
-        end
-
-        local t1 = (-b - math.sqrt(discriminant)) / (2 * a)
-        local t2 = (-b + math.sqrt(discriminant)) / (2 * a)
-
-        local t_min = math.max(0, t1)
-        local t_max = math.min(segment_length, t2)
-
-        if t_min > t_max then
-            return nil
-        end
-
-        local ix1 = px1 + t_min * ndx
-        local iy1 = py1 + t_min * ndy
-
-        local ix2 = px1 + t_max * ndx
-        local iy2 = py1 + t_max * ndy
-
-        return
-        t_min,
-        t_max,
-        ix1 + cx,
-        iy1 + cy,
-        ix2 + cx,
-        iy2 + cy
-    end
-
-    local function _point_on_segment(t, t_min, t_max, ax, ay, bx, by)
-        local u = (t - t_min) / (t_max - t_min)
-
-        return
-        ax + (bx - ax) * u,
-        ay + (by - ay) * u
-    end
-
-    --- @brief
     local paint_eps = 1e-6
     local paint_color_eps = 0.01
+    local _abs = math.abs
+    local _min = math.min
+    local _max = math.max
+    local _floor = math.floor
+    local _magnitude = math.magnitude
 
     local function _project_to_frame(x, y, frame)
         return
-        (x - frame.ox) * frame.dx +
-            (y - frame.oy) * frame.dy
+        (x - frame[1]) * frame[3] +
+            (y - frame[2]) * frame[4]
     end
 
-    local function _paint_colors_match(a, b)
-        return
-        math.abs(a[_r_offset] - b[_r_offset]) <= paint_color_eps and
-            math.abs(a[_g_offset] - b[_g_offset]) <= paint_color_eps and
-            math.abs(a[_b_offset] - b[_b_offset]) <= paint_color_eps and
-            math.abs(a[_a_offset] - b[_a_offset]) <= paint_color_eps
-    end
-
-    local function _merge_paint_records(records)
-        table.sort(records, function(a, b)
-            if a[_t_min_offset] == b[_t_min_offset] then
-                return a[_t_max_offset] < b[_t_max_offset]
-            end
-
-            return a[_t_min_offset] < b[_t_min_offset]
-        end)
-
-        local merged = {}
-        for _, record in ipairs(records) do
-            local previous = merged[#merged]
-            if previous ~= nil
-                and math.abs(record[_t_min_offset] - previous[_t_max_offset]) <= paint_eps
-                and _paint_colors_match(previous, record)
+    local function _append_paint_record(
+        records, record_count,
+        t_min, t_max, r, g, b, a
+    )
+        if record_count > 0 then
+            local previous_base = (record_count - 1) * _paint_record_stride
+            if _abs(t_min - records[previous_base + _t_max_offset]) <= paint_eps
+                and _abs(r - records[previous_base + _r_offset]) <= paint_color_eps
+                and _abs(g - records[previous_base + _g_offset]) <= paint_color_eps
+                and _abs(b - records[previous_base + _b_offset]) <= paint_color_eps
+                and _abs(a - records[previous_base + _a_offset]) <= paint_color_eps
             then
-                previous[_t_max_offset] = record[_t_max_offset]
-                previous[_bx_offset] = record[_bx_offset]
-                previous[_by_offset] = record[_by_offset]
-            else
-                merged[#merged + 1] = record
+                records[previous_base + _t_max_offset] = t_max
+                return record_count
             end
         end
 
-        return merged
+        local base = record_count * _paint_record_stride
+        records[base + _t_min_offset] = t_min
+        records[base + _t_max_offset] = t_max
+        records[base + _r_offset] = r
+        records[base + _g_offset] = g
+        records[base + _b_offset] = b
+        records[base + _a_offset] = a
+        return record_count + 1
+    end
+
+    local function _get_frame_interval_in_aabb(
+        frame,
+        min_x, min_y, max_x, max_y
+    )
+        local ox, oy = frame[1], frame[2]
+        local dx, dy = frame[3], frame[4]
+        local t_min, t_max = -math.huge, math.huge
+
+        if dx == 0 then
+            if ox < min_x or ox > max_x then return nil end
+        else
+            local t1 = (min_x - ox) / dx
+            local t2 = (max_x - ox) / dx
+            if t1 > t2 then t1, t2 = t2, t1 end
+            t_min = _max(t_min, t1)
+            t_max = _min(t_max, t2)
+        end
+
+        if dy == 0 then
+            if oy < min_y or oy > max_y then return nil end
+        else
+            local t1 = (min_y - oy) / dy
+            local t2 = (max_y - oy) / dy
+            if t1 > t2 then t1, t2 = t2, t1 end
+            t_min = _max(t_min, t1)
+            t_max = _min(t_max, t2)
+        end
+
+        if t_min > t_max then return nil end
+        return t_min, t_max
     end
 
     local function _clip_segment_to_aabb(
@@ -1900,7 +1829,7 @@ do -- paint
         end
 
         if t_min > t_max then return nil end
-        if (t_max - t_min) * math.magnitude(dx, dy) <= paint_eps then return nil end
+        if (t_max - t_min) * _magnitude(dx, dy) <= paint_eps then return nil end
 
         return
         ax + dx * t_min,
@@ -1919,171 +1848,135 @@ do -- paint
         local frames = self._hash_to_paint_frame
         local entries = self._hash_to_paint_entries
         local is_paint = self._hash_to_is_paint
+        local scratch = self._paint_record_scratch
+        local r, g, b, a = color:unpack()
 
+        -- keep the visibility query; it already clips returned subsegments to the brush circle.
         for result in values(self:_query_visible_subsegments(
             x, y, -- origin
             x, y, -- circle center
             x - radius, y - radius, -- bounds min
             x + radius, y + radius, -- bounds max
-            true, radius,  -- circle clipping
+            true, radius, -- circle clipping
             false, -- compute polygon
             is_paint -- hash filter set
         )) do
-            local clip_t_min, clip_t_max, ax, ay, bx, by =
-            _clip_segment_in_circle(
-                result.ax, result.ay,
-                result.bx, result.by,
-                x, y, radius
-            )
+            local ax, ay = result.ax, result.ay
+            local bx, by = result.bx, result.by
+            local dx, dy = bx - ax, by - ay
+            local length_squared = dx * dx + dy * dy
 
-            if clip_t_min ~= nil and clip_t_max - clip_t_min > paint_eps
-            then
+            -- the subsegment query has already performed the circle clipping.
+            if length_squared > paint_eps * paint_eps then
                 local hash = result.hash
                 local frame = frames[hash]
 
                 if frame == nil then
-                    local dx = result.bx - result.ax
-                    local dy = result.by - result.ay
-
-                    local length = math.magnitude(dx, dy)
-
-                    if length > paint_eps then
-                        frame = {
-                            ox = result.ax,
-                            oy = result.ay,
-                            dx = dx / length,
-                            dy = dy / length
-                        }
-
-                        frames[hash] = frame
-                    end
+                    local length = math.sqrt(length_squared)
+                    frame = {
+                        ax,
+                        ay,
+                        dx / length,
+                        dy / length
+                    }
+                    frames[hash] = frame
                 end
 
-                if frame ~= nil then
-                    local ta = _project_to_frame(ax, ay, frame)
-                    local tb = _project_to_frame(bx, by, frame)
+                local ta = _project_to_frame(ax, ay, frame)
+                local tb = _project_to_frame(bx, by, frame)
+                local t_min, t_max
 
-                    local t_min, t_max
+                if ta <= tb then
+                    t_min, t_max = ta, tb
+                else
+                    t_min, t_max = tb, ta
+                end
 
-                    if ta <= tb then
-                        t_min = ta
-                        t_max = tb
-                    else
-                        t_min = tb
-                        t_max = ta
+                if t_max - t_min > paint_eps then
+                    local old_records = entries[hash]
+                    local old_count = old_records ~= nil and (#old_records / _paint_record_stride) or 0
 
-                        ax, ay, bx, by = bx, by, ax, ay
+                    if scratch == nil then
+                        scratch = {}
                     end
+                    table.clear(scratch)
 
-                    if t_max - t_min > paint_eps then
-                        local entry = entries[hash]
-                        local records = {}
+                    local record_count = 0
+                    local inserted = false
 
-                        if entry ~= nil then
-                            for node in entry:iterate_nodes() do
-                                local other = node.value
+                    for record_i = 1, old_count do
+                        local old_base = (record_i - 1) * _paint_record_stride
+                        local old_t_min = old_records[old_base + _t_min_offset]
+                        local old_t_max = old_records[old_base + _t_max_offset]
 
-                                local old_t_min = other[_t_min_offset]
-                                local old_t_max = other[_t_max_offset]
+                        if old_t_max > old_t_min then
+                            local old_r = old_records[old_base + _r_offset]
+                            local old_g = old_records[old_base + _g_offset]
+                            local old_b = old_records[old_base + _b_offset]
+                            local old_a = old_records[old_base + _a_offset]
 
-                                local old_ax = other[_ax_offset]
-                                local old_ay = other[_ay_offset]
-                                local old_bx = other[_bx_offset]
-                                local old_by = other[_by_offset]
+                            if old_t_max <= t_min then
+                                record_count = _append_paint_record(
+                                    scratch, record_count,
+                                    old_t_min, old_t_max,
+                                    old_r, old_g, old_b, old_a
+                                )
+                            elseif old_t_min >= t_max then
+                                if not inserted then
+                                    record_count = _append_paint_record(
+                                        scratch, record_count,
+                                        t_min, t_max, r, g, b, a
+                                    )
+                                    inserted = true
+                                end
 
-                                if old_t_max > old_t_min then
+                                record_count = _append_paint_record(
+                                    scratch, record_count,
+                                    old_t_min, old_t_max,
+                                    old_r, old_g, old_b, old_a
+                                )
+                            else
+                                if old_t_min < t_min then
+                                    record_count = _append_paint_record(
+                                        scratch, record_count,
+                                        old_t_min, t_min,
+                                        old_r, old_g, old_b, old_a
+                                    )
+                                end
 
-                                    local overlap_min =
-                                    math.max(old_t_min, t_min)
-
-                                    local overlap_max =
-                                    math.min(old_t_max, t_max)
-                                    if overlap_min >= overlap_max then
-                                        records[#records + 1] = other
-                                    else
-                                        if overlap_min > old_t_min then
-                                            local cut_x, cut_y =
-                                            _point_on_segment(
-                                                overlap_min,
-                                                old_t_min,
-                                                old_t_max,
-                                                old_ax, old_ay,
-                                                old_bx, old_by
-                                            )
-
-                                            records[#records + 1] = {
-                                                old_t_min,
-                                                overlap_min,
-
-                                                old_ax,
-                                                old_ay,
-                                                cut_x,
-                                                cut_y,
-
-                                                other[_r_offset],
-                                                other[_g_offset],
-                                                other[_b_offset],
-                                                other[_a_offset]
-                                            }
-                                        end
-
-                                        if overlap_max < old_t_max then
-
-                                            local cut_x, cut_y =
-                                            _point_on_segment(
-                                                overlap_max,
-                                                old_t_min,
-                                                old_t_max,
-                                                old_ax, old_ay,
-                                                old_bx, old_by
-                                            )
-
-                                            records[#records + 1] = {
-                                                overlap_max,
-                                                old_t_max,
-
-                                                cut_x,
-                                                cut_y,
-                                                old_bx,
-                                                old_by,
-
-                                                other[_r_offset],
-                                                other[_g_offset],
-                                                other[_b_offset],
-                                                other[_a_offset]
-                                            }
-                                        end
+                                if old_t_max > t_max then
+                                    if not inserted then
+                                        record_count = _append_paint_record(
+                                            scratch, record_count,
+                                            t_min, t_max, r, g, b, a
+                                        )
+                                        inserted = true
                                     end
+
+                                    record_count = _append_paint_record(
+                                        scratch, record_count,
+                                        t_max, old_t_max,
+                                        old_r, old_g, old_b, old_a
+                                    )
                                 end
                             end
                         end
-
-                        records[#records + 1] = {
-                            t_min,
-                            t_max,
-                            ax,
-                            ay,
-                            bx,
-                            by,
-                            color:unpack()
-                        }
-
-                        records = _merge_paint_records(records)
-
-                        local updated = rt.LinkedList()
-                        for _, record in ipairs(records) do
-                            updated:push_back(table.unpack(record))
-                        end
-
-                        if #records > 0 then
-                            entries[hash] = updated
-                        else
-                            entries[hash] = nil
-                        end
                     end
+
+                    if not inserted then
+                        record_count = _append_paint_record(
+                            scratch, record_count,
+                            t_min, t_max, r, g, b, a
+                        )
+                    end
+
+                    entries[hash] = scratch
+                    scratch = old_records
                 end
             end
         end
+
+        self._paint_record_scratch = scratch
     end
 
     --- @brief
@@ -2093,7 +1986,8 @@ do -- paint
     end
 
     --- @brief
-    function ow.ContourQuery:get_paint(bounds)
+    -- returns flat segment and color arrays, both with a stride of four numbers.
+    function ow.ContourQuery:get_paint(bounds, segments, colors)
         meta.typecheck(bounds, rt.AABB)
 
         local bounds_min_x, bounds_min_y, bounds_width, bounds_height = bounds:unpack()
@@ -2101,38 +1995,80 @@ do -- paint
         local bounds_max_y = bounds_min_y + bounds_height
         local hashes = self._bvh:get_object_hashes_in_aabb(bounds:unpack())
 
+        segments = segments or {}
+        colors = colors or {}
+        table.clear(segments)
+        table.clear(colors)
+
         local is_paint = self._hash_to_is_paint
         local entries = self._hash_to_paint_entries or {}
+        local frames = self._hash_to_paint_frame or {}
         local hash_to_entry = self._hash_to_entry
+        local n_segments = 0
 
-        local segments, colors = {}, {}
         for hash in values(hashes) do
             if is_paint[hash] == true then
                 local contour_entry = hash_to_entry[hash]
                 if contour_entry == nil or contour_entry.is_active ~= false then
                     local paint_entry = entries[hash]
-                    if paint_entry ~= nil then
-                        for node in paint_entry:iterate_nodes() do
-                            local record = node.value
-                            local ax, ay, bx, by = _clip_segment_to_aabb(
-                                record[_ax_offset],
-                                record[_ay_offset],
-                                record[_bx_offset],
-                                record[_by_offset],
-                                bounds_min_x,
-                                bounds_min_y,
-                                bounds_max_x,
-                                bounds_max_y
-                            )
+                    local frame = frames[hash]
 
-                            if ax ~= nil then
-                                segments[#segments + 1] = { ax, ay, bx, by }
-                                colors[#colors + 1] = rt.RGBA(
-                                    record[_r_offset],
-                                    record[_g_offset],
-                                    record[_b_offset],
-                                    record[_a_offset]
+                    if paint_entry ~= nil and frame ~= nil then
+                        local view_t_min, view_t_max = _get_frame_interval_in_aabb(
+                            frame,
+                            bounds_min_x, bounds_min_y,
+                            bounds_max_x, bounds_max_y
+                        )
+
+                        if view_t_min ~= nil then
+                            local record_count = #paint_entry / _paint_record_stride
+                            local low, high = 1, record_count
+
+                            -- find the first interval whose end reaches the viewport.
+                            while low <= high do
+                                local middle = _floor((low + high) * 0.5)
+                                local base = (middle - 1) * _paint_record_stride
+                                if paint_entry[base + _t_max_offset] < view_t_min then
+                                    low = middle + 1
+                                else
+                                    high = middle - 1
+                                end
+                            end
+
+                            local record_i = low
+                            while record_i <= record_count do
+                                local base = (record_i - 1) * _paint_record_stride
+                                local t_min = paint_entry[base + _t_min_offset]
+                                if t_min > view_t_max then break end
+
+                                local t_max = paint_entry[base + _t_max_offset]
+                                local ax = frame[1] + frame[3] * t_min
+                                local ay = frame[2] + frame[4] * t_min
+                                local bx = frame[1] + frame[3] * t_max
+                                local by = frame[2] + frame[4] * t_max
+
+                                local clipped_ax, clipped_ay, clipped_bx, clipped_by =
+                                _clip_segment_to_aabb(
+                                    ax, ay, bx, by,
+                                    bounds_min_x, bounds_min_y,
+                                    bounds_max_x, bounds_max_y
                                 )
+
+                                if clipped_ax ~= nil then
+                                    local segment_base = n_segments * 4
+                                    segments[segment_base + 1] = clipped_ax
+                                    segments[segment_base + 2] = clipped_ay
+                                    segments[segment_base + 3] = clipped_bx
+                                    segments[segment_base + 4] = clipped_by
+
+                                    colors[segment_base + 1] = paint_entry[base + _r_offset]
+                                    colors[segment_base + 2] = paint_entry[base + _g_offset]
+                                    colors[segment_base + 3] = paint_entry[base + _b_offset]
+                                    colors[segment_base + 4] = paint_entry[base + _a_offset]
+                                    n_segments = n_segments + 1
+                                end
+
+                                record_i = record_i + 1
                             end
                         end
                     end
@@ -2140,6 +2076,6 @@ do -- paint
             end
         end
 
-        return segments, colors, #segments
+        return segments, colors, n_segments
     end
 end

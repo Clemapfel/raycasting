@@ -1,9 +1,7 @@
-rt.settings.version = {
-    major = 0,
-    minor = 1
-}
+if _G.VERSION == nil then _G.VERSION = "0.1.0d" end
 
 --- @brief
 rt.get_version = function()
-    return rt.settings.version.major, rt.settings.version.minor
+    local major, minor = string.match(_G.VERSION, "^(%d+)%.(%d+)")
+    return tonumber(major), tonumber(minor)
 end

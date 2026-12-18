@@ -144,9 +144,9 @@ function ow.TetherParticleEffect:_init_batch(
 
         local t = (particle_i - 1) / n_particles
         local position_x, position_y = path:at(t)
-        local dx, dy = path:get_tangent_at(t)
-        local up_x, up_y = math.normalize(math.turn_left(dx, dy))
-        local down_x, down_y = math.normalize(math.turn_right(dx, dy))
+        local dx, dy = path:get_unit_tangent_at(t)
+        local up_x, up_y = math.turn_left(dx, dy)
+        local down_x, down_y = math.turn_right(dx, dy)
 
         local mass_t = rt.random.number(0, 1)
         local mass = math.mix(min_mass, max_mass, mass_t)

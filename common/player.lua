@@ -2348,11 +2348,6 @@ function rt.Player:draw_core()
     end
 
     self._graphics_body:draw_core()
-
-    if self._dbg ~= nil then
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.line(self._dbg)
-    end
 end
 
 --- @brief
@@ -2813,7 +2808,7 @@ function rt.Player:get_past_position(distance)
     end
 
     local position_x, position_y = self._position_history_path:at(t)
-    local velocity_x, velocity_y = self._position_history_path:get_tangent_at(t)
+    local velocity_x, velocity_y = self._position_history_path:get_derivative_at(t)
     return position_x, position_y, velocity_x, velocity_y, t
 end
 

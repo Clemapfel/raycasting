@@ -579,6 +579,7 @@ function ow.OverworldScene:_set_state(next_state)
         self._stage:reset()
         self._stage:set_active_checkpoint(nil)
         self._player:move_to_stage(self._stage)
+        self._player_recorder:reset()
     end
 
     local clear = function()

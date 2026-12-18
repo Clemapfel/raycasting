@@ -322,7 +322,6 @@ function rt.PlayerBody:draw_body()
     end
 
     rt.graphics.set_stencil_mode(nil)
-
     love.graphics.pop()
 end
 
@@ -422,6 +421,11 @@ function rt.PlayerBody:set_state(state)
         self._body_contraction_motion:set_target_value(rt.settings.player_body.non_bubble_stretch)
         self._body_offset_motion:set_target_value(rt.settings.player_body.non_bubble_body_offset)
     end
+end
+
+--- @brief
+function rt.PlayerBody:get_state()
+    return self._state
 end
 
 --- @brief

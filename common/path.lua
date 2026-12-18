@@ -47,6 +47,8 @@ local _cumulative_distance = 10
 local _fraction = 11
 local _fraction_length = 12
 local _segment_index = 13
+local _derivative_x = 14
+local _derivative_y = 15
 
 --- @brief
 function rt.Path:_update()
@@ -129,6 +131,23 @@ function rt.Path:_update()
     self._length = total_length
     self._first_distance = n_entries > 0 and entries[1][_fraction] or 0
     self._last_distance = n_entries > 0 and entries[n_entries][_fraction] or 0
+
+    self:_update_derivatives()
+end
+
+function rt.Path:_update_derivatives()
+    for i = 1, self._n_entries do
+        local entry = self._entries[i]
+        local fraction_length = entry[_fraction_length]
+
+        if fraction_length < math.eps then
+            entry[_derivative_x] = 0
+            entry[_derivative_y] = 0
+        else
+            entry[_derivative_x] = (entry[_to_x] - entry[_from_x]) / fraction_length
+            entry[_derivative_y] = (entry[_to_y] - entry[_from_y]) / fraction_length
+        end
+    end
 end
 
 --- @brief
@@ -201,9 +220,16 @@ function rt.Path:get_segment(t)
 end
 
 --- @brief
-function rt.Path:get_tangent_at(t)
+function rt.Path:get_unit_tangent_at(t)
     local segment = self:_find_segment(math.clamp(t, 0, 1))
     return segment[_dx], segment[_dy]
+end
+
+--- @brief
+function rt.Path:get_derivative_at(t)
+    local segment = self:_find_segment(math.clamp(t, 0, 1))
+    if segment == nil then return 0, 0 end
+    return segment[_derivative_x], segment[_derivative_y]
 end
 
 --- @brief return normal at parameter t [0, 1]; normal is precomputed per segment and depends on path winding
@@ -395,6 +421,8 @@ function rt.Path:override_parameterization(...)
         entry[_fraction_length] = args[i]
         fraction = fraction + args[i]
     end
+
+    self:_update_derivatives()
 end
 
 --- @brief Get the number of segments in the path

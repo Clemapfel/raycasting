@@ -828,8 +828,8 @@ end
 
 --- @brief
 function ow.Stage:collect_point_lights(callback)
-    local player = self._scene:get_player()
-    player:collect_point_lights(callback)
+    self._scene:get_player():collect_point_lights(callback)
+    self._scene:get_player_recorder():collect_point_lights(callback)
 
     local instances = {}
     for body in keys(self._visible_bodies) do
@@ -860,6 +860,7 @@ end
 --- @brief
 function ow.Stage:collect_segment_lights(callback)
     self._scene:get_player():collect_segment_lights(callback)
+    self._scene:get_player_recorder():collect_segment_lights(callback)
 
     local instances = {}
     for body in keys(self._visible_bodies) do

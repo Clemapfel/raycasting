@@ -8,6 +8,7 @@ local _delta = 3
 local _direction = 4
 local _fraction = 5
 local _fraction_length = 6
+local _derivative = 7
 
 --- @brief
 function rt.Path1D:instantiate(points, ...)
@@ -105,6 +106,23 @@ function rt.Path1D:_update()
     self._entries = entries
     self._n_entries = n_entries
     self._length = total_length
+
+    self:_update_derivatives()
+end
+
+--- @brief
+function rt.Path1D:_update_derivatives()
+    for i = 1, self._n_entries do
+        local entry = self._entries[i]
+        local fraction_length = entry[_fraction_length]
+
+        if fraction_length < math.eps then
+            -- degenerate segment: no parameter range, derivative is undefined
+            entry[_derivative] = 0
+        else
+            entry[_derivative] = entry[_delta] / fraction_length
+        end
+    end
 end
 
 --- @brief binary search segment by global parameter t in [0, 1]
@@ -166,9 +184,17 @@ function rt.Path1D:get_segment(t)
     return segment[_from], segment[_to]
 end
 
---- @brief get 1D tangent (direction) at parameter t; returns -1, 0, or 1
-function rt.Path1D:get_tangent_at(t)
+--- @brief
+function rt.Path1D:get_derivative_at(t)
     local segment = self:_find_segment(math.clamp(t, 0, 1))
+    if segment == nil then return 0 end
+    return segment[_derivative]
+end
+
+--- @brief
+function rt.Path1D:get_unit_tangent_at(t)
+    local segment = self:_find_segment(math.clamp(t, 0, 1))
+    if segment == nil then return 0 end
     return segment[_direction]
 end
 
@@ -311,6 +337,8 @@ function rt.Path1D:override_parameterization(...)
         entry[_fraction_length] = args[i]
         fraction = fraction + args[i]
     end
+
+    self:_update_derivatives()
 end
 
 --- @brief get the number of segments in the path

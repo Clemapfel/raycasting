@@ -44,7 +44,11 @@ end
 
 --- @brief
 function ow.ShadowCast:draw_bloom()
-    if rt.GameState:get_are_dynamic_shadows_enabled() == false then return end
+    if rt.GameState:get_are_dynamic_shadows_enabled() == false
+        or self._intensity < 0.01
+    then
+        return
+    end
 
     local r, g, b, a = self._scene:get_player():get_color():unpack()
 

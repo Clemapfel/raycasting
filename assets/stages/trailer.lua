@@ -1338,7 +1338,7 @@ return {
         {
           id = 1540,
           name = "",
-          type = "SlipperyHitbox",
+          type = "Hitbox",
           shape = "polygon",
           x = 5024,
           y = -176,

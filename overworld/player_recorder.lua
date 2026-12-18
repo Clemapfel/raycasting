@@ -1,5 +1,6 @@
 require "common.player"
 require "common.player_body"
+require "common.player_trail"
 require "common.input_manager"
 require "common.path"
 require "common.version"
@@ -60,6 +61,7 @@ function ow.PlayerRecorder:instantiate(scene, x, y)
 
     self._scene = scene
     self._body = rt.PlayerBody(x, y)
+    self._trail = nil -- rt.PlayerTrail
 
     self._state = ow.PlayerRecorderState.INACTIVE
 
@@ -77,6 +79,8 @@ function ow.PlayerRecorder:instantiate(scene, x, y)
 
     self._color = nil -- rt.RGBA
     self:set_color(rt.settings.overworld.player_recorder.color)
+
+    self._trail = rt.PlayerTrail(self)
 end
 
 local _at = function(data, base, property_offset)
@@ -187,49 +191,6 @@ function ow.PlayerRecorder:set_state(state)
 end
 
 --- @brief
-function ow.PlayerRecorder:reset()
-    self._path_elapsed = 0
-    self._body:relax()
-end
-
---- @brief
-function ow.PlayerRecorder:get_state()
-    return self._state
-end
-
---- @brief
-function ow.PlayerRecorder:get_position()
-    return self._body:get_position()
-end
-
---- @brief
-function ow.PlayerRecorder:get_body()
-    return self._body
-end
-
---- @brief
-function ow.PlayerRecorder:get_color()
-    return self._color
-end
-
---- @brief
-function ow.PlayerRecorder:set_color(color)
-    meta.typecheck(color, rt.RGBA)
-    self._color = color
-    self._body:set_color(color)
-end
-
---- @brief
-function ow.PlayerRecorder:set_should_loop(b)
-    self._should_loop = b
-end
-
---- @brief
-function ow.PlayerRecorder:get_should_loop()
-    return self._should_loop
-end
-
---- @brief
 function ow.PlayerRecorder:update(delta)
     if self._state == ow.PlayerRecorderState.INACTIVE then
         -- noop
@@ -240,14 +201,17 @@ function ow.PlayerRecorder:update(delta)
 
         self._path_elapsed = self._path_elapsed + delta
 
-        if self._should_loop then
-            self._path_elapsed = math.fmod(self._path_elapsed, path_duration)
-        else
-            math.min(self._path_elapsed, path_duration)
+        if self._path_elapsed > path_duration then
+            if self._should_loop then
+                self._path_elapsed = math.fmod(self._path_elapsed, path_duration)
+                self._queue_trail_reset = true -- next frame
+            else
+                math.min(self._path_elapsed, path_duration)
+            end
         end
 
         local bounds = self._scene:get_camera():get_world_bounds()
-        local padding = 4 * self._body:get_radius()
+        local padding = bounds.height -- high padding in case trail is visible
         bounds.x = bounds.x - padding
         bounds.y = bounds.y - padding
         bounds.width = bounds.width + 2 * padding
@@ -317,6 +281,7 @@ function ow.PlayerRecorder:update(delta)
 
         if is_visible then
             self._body:update(delta)
+            self._trail:update(delta)
         end
 
     elseif self._state == ow.PlayerRecorderState.RECORDING then
@@ -369,22 +334,25 @@ function ow.PlayerRecorder:update(delta)
 
         self._path_elapsed = self._path_elapsed + delta
     end
+
+    if self._queue_trail_reset == true and self._trail ~= nil then
+        self._trail:clear()
+        self._queue_trail_reset = nil
+    end
 end
 
 --- @brief
 function ow.PlayerRecorder:draw_body()
-    if self._state == ow.PlayerRecorderState.PLAYBACK
-        or self._state == ow.PlayerRecorderState.INACTIVE
-    then
+    if self._state == ow.PlayerRecorderState.PLAYBACK then
+        self._trail:draw_below()
         self._body:draw_body()
+        self._trail:draw_above()
     end
 end
 
 --- @brief
 function ow.PlayerRecorder:draw_core()
-    if self._state == ow.PlayerRecorderState.PLAYBACK
-        or self._state == ow.PlayerRecorderState.INACTIVE
-    then
+    if self._state == ow.PlayerRecorderState.PLAYBACK then
         self._body:draw_core()
     end
 
@@ -400,12 +368,6 @@ function ow.PlayerRecorder:draw_bloom()
     then
         self._body:draw_bloom()
     end
-end
-
---- @brief
-function ow.PlayerRecorder:set_contour_query(query)
-    meta.typecheck(query, ow.ContourQuery)
-    self._body:set_contour_query(query)
 end
 
 --- @brief
@@ -826,4 +788,119 @@ do
         self._path_elapsed = 0
         return result, self._path_duration
     end
+end
+
+
+--- @brief
+function ow.PlayerRecorder:reset()
+    self._path_elapsed = 0
+    self._body:relax()
+    self._trail:clear()
+end
+
+--- @brief
+function ow.PlayerRecorder:get_state()
+    return self._state
+end
+
+--- @brief
+function ow.PlayerRecorder:set_contour_query(query)
+    meta.typecheck(query, ow.ContourQuery)
+    self._body:set_contour_query(query)
+end
+
+
+--- @brief
+function ow.PlayerRecorder:get_position()
+    return self._body:get_position()
+end
+
+--- @brief
+function ow.PlayerRecorder:get_radius()
+    return rt.settings.player.radius -- core
+end
+
+--- @brief
+function ow.PlayerRecorder:get_velocity()
+    if self._state == ow.PlayerRecorderState.PLAYBACK then
+        return self._position_path:get_derivative_at(self._path_elapsed / self._path_duration)
+    else
+        return 0, 0
+    end
+end
+
+--- @brief
+function ow.PlayerRecorder:get_body()
+    return self._body
+end
+
+--- @brief
+function ow.PlayerRecorder:get_color()
+    return self._color
+end
+
+--- @brief
+function ow.PlayerRecorder:get_state()
+    return self._state
+end
+
+--- @brief
+function ow.PlayerRecorder:get_flow()
+    return 1
+end
+
+--- @brief
+function ow.PlayerRecorder:get_is_bubble()
+    return self._body:get_state() == rt.PlayerBodyState.BUBBLE
+end
+
+--- @brief
+function ow.PlayerRecorder:get_is_ghost()
+    return false
+end
+
+--- @brief
+function ow.PlayerRecorder:get_is_disabled()
+    return false
+end
+
+--- @brief
+function ow.PlayerRecorder:get_is_trail_enabled()
+    return self._state == ow.PlayerRecorderState.PLAYBACK
+end
+
+--- @brief
+function ow.PlayerRecorder:set_color(color)
+    meta.typecheck(color, rt.RGBA)
+    self._color = color
+    self._body:set_color(color)
+end
+
+--- @brief
+function ow.PlayerRecorder:set_should_loop(b)
+    self._should_loop = b
+end
+
+--- @brief
+function ow.PlayerRecorder:get_should_loop()
+    return self._should_loop
+end
+
+--- @brief
+function ow.PlayerRecorder:collect_segment_lights(callback)
+    self._trail:collect_segment_lights(callback)
+end
+
+--- @brief
+function ow.PlayerRecorder:collect_point_lights(callback)
+    local x, y = self:get_position()
+    local radius = self:get_radius()
+    local r, g, b, a = self:get_color():unpack()
+    callback(x, y, radius, r, g, b, a)
+end
+
+--- @brief
+function ow.PlayerRecorder:reset()
+    table.clear(self._data)
+    self._state = ow.PlayerRecorderState.INACTIVE
 end

@@ -6,7 +6,8 @@ rt.settings.player_trail = {
     history_n_samples = 100,
 
     glow_intensity = 0.0,
-    boom_intensity = 0.75
+    boom_intensity = 0.75,
+    min_velocity = 100,
 }
 
 --- @class rt.PlayerTrail
@@ -15,45 +16,43 @@ rt.PlayerTrail = meta.class("PlayerTrail")
 local _glow_shader = rt.Shader("common/player_trail_glow.glsl")
 
 --- @brief
-function rt.PlayerTrail:instantiate(player)
-    meta.typecheck(player, rt.Player)
+function rt.PlayerTrail:instantiate(host)
+    self._player = host
+    self._radius = host:get_radius()
 
-    self._player = player
-    self._radius = rt.settings.player.radius
-
-    self._glow_intensity = 0
     self._glow_intensity_motion = rt.SmoothedMotion1D(0)
-    self._boom_intensity = 0
     self._boom_intensity_motion = rt.SmoothedMotion1D(0)
     self._trail_intensity = 0
 
-    self._trail = {}
     self._trail_mesh = nil
     self._trail_mesh_visible = false
     self._trail_mesh_data = {}
 
-    -- Pre-allocate reusable structures to avoid GC thrashing every frame
     self._vertex_buffer = {}
-    self._vertex_colors = {}
     self._strip_bounds = {}
-    self._strip_lens = {}
     self._trail_segment_lights = {}
 
     self._position_history = {}
+    self._velocity_history = {}
     self._color_history = {}
     self._is_enabled_history = {}
+
 
     self._cache_normal_x = {}
     self._cache_normal_y = {}
     self._cache_limit = {}
+    self._cache_weights = {}
 
     -- init history
     do
         local px, py = self._player:get_position()
-        local hue = self._player:get_hue()
+        local vx, vy = self._player:get_velocity()
         for _ = 1, rt.settings.player_trail.history_n_samples do
             table.insert(self._position_history, px)
             table.insert(self._position_history, py)
+
+            table.insert(self._velocity_history, vx)
+            table.insert(self._velocity_history, vy)
 
             table.insert(self._color_history, 1)
             table.insert(self._color_history, 1)
@@ -128,13 +127,13 @@ function rt.PlayerTrail:instantiate(player)
         love.graphics.pop()
     end
 end
+
 --- @brief
 function rt.PlayerTrail:update(delta)
     local player = self._player
     do
         local value = math.clamp(player:get_flow(), 0, 1)
 
-        self._glow_intensity = value
         self._glow_intensity_motion:set_target(value)
 
         self._trail_intensity = value
@@ -147,7 +146,6 @@ function rt.PlayerTrail:update(delta)
             boom_value = rt.InterpolationFunctions.SQUARE_ACCELERATION(boom)
         end
 
-        self._boom_intensity = boom_value
         self._boom_intensity_motion:set_target(boom_value)
     end
 
@@ -155,15 +153,20 @@ function rt.PlayerTrail:update(delta)
     self._boom_intensity_motion:update(delta)
 
     local px, py = player:get_position()
-    local vx, vy = player:get_velocity()
 
     table.remove(self._position_history, 1)
     table.remove(self._position_history, 1)
     table.insert(self._position_history, px)
     table.insert(self._position_history, py)
 
+    local vx, vy = player:get_velocity()
+    table.remove(self._velocity_history, 1)
+    table.remove(self._velocity_history, 1)
+    table.insert(self._velocity_history, vx)
+    table.insert(self._velocity_history, vy)
+
     do
-        local r, g, b, _ = rt.lcha_to_rgba(0.8, 1, player:get_hue(), 1)
+        local r, g, b = player:get_color():unpack()
         for x in range(r, g, b) do
             table.remove(self._color_history, 1)
             table.insert(self._color_history, x)
@@ -187,8 +190,11 @@ function rt.PlayerTrail:update(delta)
         return history[i * 2 - 1], history[i * 2]
     end
 
-    -- points stay at the same position once recorded, so computing the
-    -- miter joints and normals is only necessary for the second newest point (n_samples - 1)
+    local function get_velocity(history, i)
+        return history[i * 2 - 1], history[i * 2]
+    end
+
+    -- mitered trail
     local i = n_samples - 1
     local px_previous, py_previous = get_position(self._position_history, i - 1)
     local px_current, py_current = get_position(self._position_history, i)
@@ -196,15 +202,32 @@ function rt.PlayerTrail:update(delta)
 
     local dx1, dy1 = math.subtract(px_current, py_current, px_previous, py_previous)
     local d1 = math.magnitude(dx1, dy1)
+
     local dx2, dy2 = math.subtract(px_next, py_next, px_current, py_current)
     local d2 = math.magnitude(dx2, dy2)
+
+    local pvx, pvy = get_velocity(self._velocity_history, i - 1)
+    local cvx, cvy = get_velocity(self._velocity_history, i)
+    local nvx, nvy = get_velocity(self._velocity_history, i + 1)
+
+    local v1x, v1y = math.add(pvx, pvy, cvx, cvy)
+    local v2x, v2y = math.add(cvx, cvy, nvx, nvy)
+
+    if math.magnitude(v1x, v1y) <= math.eps then
+        v1x, v1y = dx1, dy1
+    end
+
+    if math.magnitude(v2x, v2y) <= math.eps then
+        v2x, v2y = dx2, dy2
+    end
 
     local nx, ny = 0, 0
     local limit = math.huge
 
     if d1 > 0 and d2 > 0 then
-        local v1x, v1y = math.normalize(dx1, dy1)
-        local v2x, v2y = math.normalize(dx2, dy2)
+        v1x, v1y = math.normalize(v1x, v1y)
+        v2x, v2y = math.normalize(v2x, v2y)
+
         local n1x, n1y = math.turn_right(v1x, v1y)
         local n2x, n2y = math.turn_right(v2x, v2y)
         local dot = math.dot(n1x, n1y, n2x, n2y)
@@ -218,15 +241,16 @@ function rt.PlayerTrail:update(delta)
 
             local sin_theta = math.dot(n2x, n2y, v1x, v1y)
             local denom = math.abs(sin_theta * factor)
+
             if denom > math.eps then
                 limit = math.min(d1, d2) / denom
             end
         end
     elseif d1 > 0 then
-        local v1x, v1y = math.normalize(dx1, dy1)
+        v1x, v1y = math.normalize(v1x, v1y)
         nx, ny = math.turn_right(v1x, v1y)
     elseif d2 > 0 then
-        local v2x, v2y = math.normalize(dx2, dy2)
+        v2x, v2y = math.normalize(v2x, v2y)
         nx, ny = math.turn_right(v2x, v2y)
     end
 
@@ -234,7 +258,7 @@ function rt.PlayerTrail:update(delta)
     self._cache_normal_y[i] = ny
     self._cache_limit[i] = limit
 
-    self:_reformat_trail(delta)
+    self:_reformat_trail()
 end
 
 --- @brief
@@ -293,10 +317,13 @@ end
 function rt.PlayerTrail:clear()
     local px, py = self._player:get_position()
     local vx, vy = self._player:get_velocity()
-    local hue = self._player:get_hue()
+
     for i = 1, rt.settings.player_trail.history_n_samples do
         self._position_history[i * 2 - 1] = px
         self._position_history[i * 2 - 0] = py
+
+        self._velocity_history[i * 2 - 1] = vx
+        self._velocity_history[i * 2] = vy
 
         self._color_history[i * 3 - 2] = 0
         self._color_history[i * 3 - 1] = 0
@@ -318,7 +345,7 @@ function rt.PlayerTrail:collect_point_lights(callback)
 end
 
 --- @brief
-function rt.PlayerTrail:_reformat_trail(delta)
+function rt.PlayerTrail:_reformat_trail()
     local position_history = self._position_history
     local color_history = self._color_history
     local enabled_history = self._is_enabled_history
@@ -370,12 +397,20 @@ function rt.PlayerTrail:_reformat_trail(delta)
     local vertex_data_i = 1
     local vb_i = 1
 
-    local player_a = self._player:get_opacity()
+    local player_a = self._player:get_color().a
     local half_width = self._radius * 0.75
 
     local width_easing = function(t)
         return rt.InterpolationFunctions.FRACTIONAL_ROOT_ACCELERATION(t, 0.5)
     end
+
+    -- smooth segment width weight
+    if rt.PlayerTrail._reformat_trail_easing_motion == nil then
+        rt.PlayerTrail._reformat_trail_easing_motion = rt.SmoothedMotion1D(1)
+    end
+
+    local weight_easing_motion = rt.PlayerTrail._reformat_trail_easing_motion
+    local weight_easing_step = 1 / 60
 
     local function add_vertex(x, y, hue_i, opacity)
         local a = player_a * opacity
@@ -432,6 +467,13 @@ function rt.PlayerTrail:_reformat_trail(delta)
                     end
                 end
 
+                -- weight line width by velocity to prevent degenerate segments when player is close to stationary
+                local vx = self._velocity_history[original_i * 2 - 1]
+                local vy = self._velocity_history[original_i * 2]
+                weight_easing_motion:set_target(math.min(1, math.magnitude(vx, vy) / rt.settings.player_trail.min_velocity))
+                weight_easing_motion:update(weight_easing_step)
+                width = width * weight_easing_motion:get()
+
                 local ex, ey = math.multiply(nx, ny, width)
                 add_vertex(px + ex, py + ey, hue_i, opacity)
                 add_vertex(px - ex, py - ey, hue_i, opacity)
@@ -458,7 +500,6 @@ function rt.PlayerTrail:_reformat_trail(delta)
 
     for i = vb_i, #vertex_buffer do vertex_buffer[i] = nil end
 
-
     if #vertex_buffer > 0 then
         if self._trail_mesh == nil then
             local max_vertices = n_points_history * 2
@@ -478,75 +519,6 @@ function rt.PlayerTrail:_reformat_trail(delta)
     elseif self._trail_mesh ~= nil then
         self._trail_mesh_visible = false
     end
-
-    --[[
-    local lights = self._trail_segment_lights
-    local sl_i = 1
-    local strip_lens = self._strip_lens
-
-    for bound_idx = 1, strip_bounds_i - 1 do
-        local bounds = strip_bounds[bound_idx]
-        local start_i, end_i = bounds[1], bounds[2]
-        local strip_n = end_i - start_i + 1
-
-        if strip_n >= 2 then
-            local n_segments = 6
-            local intensity = 0.5
-            local total_len = 0
-
-            for offset = 0, strip_n - 2 do
-                local orig_i = start_i + offset
-                local p1x, p1y = position_history[orig_i * 2 - 1], position_history[orig_i * 2]
-                local p2x, p2y = position_history[(orig_i + 1) * 2 - 1], position_history[(orig_i + 1) * 2]
-                local d = math.magnitude(p2x - p1x, p2y - p1y)
-                strip_lens[offset + 1] = d
-                total_len = total_len + d
-            end
-
-            if total_len > 0 then
-                for i = 1, n_segments - 1 do
-                    local t1 = (i - 1) / n_segments
-                    local t2 = (i - 0) / n_segments
-
-                    local function get_pt(t)
-                        local target_d = t * total_len
-                        local cur_d = 0
-                        for offset = 0, strip_n - 2 do
-                            local d = strip_lens[offset + 1]
-                            if cur_d + d >= target_d - 1e-5 then
-                                local frac = (d == 0) and 0 or (target_d - cur_d) / d
-                                local orig_i = start_i + offset
-                                local px = position_history[orig_i * 2 - 1]
-                                local py = position_history[orig_i * 2]
-                                local nx_pt = position_history[(orig_i + 1) * 2 - 1]
-                                local ny_pt = position_history[(orig_i + 1) * 2]
-                                return px + (nx_pt - px) * frac, py + (ny_pt - py) * frac
-                            end
-                            cur_d = cur_d + d
-                        end
-                        return position_history[end_i * 2 - 1], position_history[end_i * 2]
-                    end
-
-                    local x1, y1 = get_pt(t1)
-                    local x2, y2 = get_pt(t2)
-
-                    local hue_idx_local = math.ceil(math.mix(1, strip_n, (t1 + t2) / 2))
-                    local hue = hue_history[start_i + hue_idx_local - 1]
-                    local r, g, b, a = rt.lcha_to_rgba(0.8, 1, hue, 1)
-
-                    local light = lights[sl_i]
-                    if not light then light = {}; lights[sl_i] = light end
-
-                    light[1], light[2], light[3], light[4] = x1, y1, x2, y2
-                    light[5], light[6], light[7], light[8] = r, g, b, a * intensity * (1 - t1)
-                    sl_i = sl_i + 1
-                end
-            end
-        end
-    end
-
-    for i = sl_i, #lights do lights[i] = nil end
-    ]]
 end
 
 --- @brief

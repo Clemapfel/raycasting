@@ -15,8 +15,9 @@ function ow.PaintSpatter:instantiate(stage)
         _stage = stage,
         _scene = stage:get_scene(),
 
-        _segments = {}, -- Table<Table<Number, Number, Number, Number>>
-        _segment_colors = {}, -- Table<rt.RGBA>
+        -- flat arrays with four numbers per segment/color
+        _segments = {},
+        _segment_colors = {},
         _n_segments = 0,
 
         _impulse = rt.ImpulseSubscriber()
@@ -30,19 +31,23 @@ function ow.PaintSpatter:update(_)
     local player = self._scene:get_player()
     if player:get_is_trail_enabled() and not (player:get_is_disabled() or player:get_is_ghost()) then
         local x, y = player:get_position()
-        local radius = player:get_body():get_radius() -- use graphical radius
+        local radius = player:get_radius()
         query:add_paint(x, y, radius, player:get_color())
     end
 
     local recorder = self._scene:get_player_recorder()
     if recorder ~= nil and recorder:get_state() == ow.PlayerRecorderState.PLAYBACK then
         local x, y = recorder:get_position()
-        local radius = recorder:get_body():get_radius()
+        local radius = recorder:get_radius()
         query:add_paint(x, y, radius, recorder:get_color())
     end
 
     self._bounds = self._scene:get_camera():get_world_bounds()
-    self._segments, self._segment_colors, self._n_segments = query:get_paint(self._bounds)
+    self._segments, self._segment_colors, self._n_segments = query:get_paint(
+        self._bounds,
+        self._segments,
+        self._segment_colors
+    )
 end
 
 local _t = 0.1 -- experimentally determined to compensate best
@@ -51,21 +56,37 @@ local _t = 0.1 -- experimentally determined to compensate best
 function ow.PaintSpatter:draw()
     love.graphics.push("all")
 
-    local line_width = rt.settings.overworld.paint_spatter.line_width
-    love.graphics.setLineWidth(line_width)
+    love.graphics.setLineWidth(rt.settings.overworld.paint_spatter.line_width)
     love.graphics.setLineStyle("rough")
     love.graphics.setLineJoin("bevel")
 
-    local brightness_offset = math.mix(1, rt.settings.impulse_manager.max_brightness_factor, self._impulse:get_pulse())
-    for i = 1, self._n_segments do
-        local r, g, b, a = self._segment_colors[i]:unpack()
+    local brightness_offset = math.mix(
+        1,
+        rt.settings.impulse_manager.max_brightness_factor,
+        self._impulse:get_pulse()
+    )
+
+    local segments = self._segments
+    local colors = self._segment_colors
+    for i = 0, self._n_segments - 1 do
+        local base = i * 4
+        local r = colors[base + 1]
+        local g = colors[base + 2]
+        local b = colors[base + 3]
+        local a = colors[base + 4]
+
         love.graphics.setColor(
             (r - _t) * brightness_offset,
             (g - _t) * brightness_offset,
             (b - _t) * brightness_offset,
             a
         )
-        love.graphics.line(self._segments[i])
+        love.graphics.line(
+            segments[base + 1],
+            segments[base + 2],
+            segments[base + 3],
+            segments[base + 4]
+        )
     end
 
     love.graphics.pop()
@@ -75,22 +96,31 @@ end
 function ow.PaintSpatter:draw_bloom()
     love.graphics.push("all")
 
-    local brightness_offset = math.mix(1, rt.settings.impulse_manager.max_brightness_factor, self._impulse:get_pulse())
-    local line_width = rt.settings.overworld.paint_spatter.line_width
-    love.graphics.setLineWidth(line_width)
+    local brightness_offset = math.mix(
+        1,
+        rt.settings.impulse_manager.max_brightness_factor,
+        self._impulse:get_pulse()
+    )
+    love.graphics.setLineWidth(rt.settings.overworld.paint_spatter.line_width)
     love.graphics.setLineStyle("rough")
     love.graphics.setLineJoin("bevel")
 
-    for i = 1, self._n_segments do
-        local r, g, b, a = self._segment_colors[i]:unpack()
-        love.graphics.setColor(
-            r * brightness_offset,
-            r * brightness_offset,
-            r * brightness_offset,
-            a
-        )
+    local segments = self._segments
+    local colors = self._segment_colors
+    for i = 0, self._n_segments - 1 do
+        local base = i * 4
+        local r = colors[base + 1]
+        local a = colors[base + 4]
 
-        love.graphics.line(self._segments[i])
+        -- bloom uses luminance from the red channel, matching the previous renderer
+        local brightness = r * brightness_offset
+        love.graphics.setColor(brightness, brightness, brightness, a)
+        love.graphics.line(
+            segments[base + 1],
+            segments[base + 2],
+            segments[base + 3],
+            segments[base + 4]
+        )
     end
 
     love.graphics.pop()
@@ -99,16 +129,27 @@ end
 --- @brief
 function ow.PaintSpatter:collect_segment_lights(callback)
     local intensity = rt.settings.overworld.paint_spatter.segment_light_intensity
-    for i = 1, self._n_segments do
-        local segment = self._segments[i]
-        local color = self._segment_colors[i]
+    local segments = self._segments
+    local colors = self._segment_colors
 
-        local r, g, b, a = color:unpack()
-        callback(segment[1], segment[2], segment[3], segment[4], r, g, b, a * intensity)
+    for i = 0, self._n_segments - 1 do
+        local base = i * 4
+        callback(
+            segments[base + 1],
+            segments[base + 2],
+            segments[base + 3],
+            segments[base + 4],
+            colors[base + 1],
+            colors[base + 2],
+            colors[base + 3],
+            colors[base + 4] * intensity
+        )
     end
 end
 
 --- @brief
 function ow.PaintSpatter:reset()
-    self._segments, self._segment_colors, self._n_segments = {}, {}, 0
+    table.clear(self._segments)
+    table.clear(self._segment_colors)
+    self._n_segments = 0
 end

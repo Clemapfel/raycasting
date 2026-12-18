@@ -934,9 +934,11 @@ function ow.ObjectWrapper:validate_schema(schema, ...)
 
     for k, v in pairs(_default_schema) do schema[k] = v end
 
-    local success, error = schema:try_validate(self.properties)
-    if not success then
-        rt.error("In ow.ObjectWrapper: in stage `", self.stage_id, "`: object `", self.id, "` of type `", self.class, "`: schema validation failed: ", error)
+    if DEBUG then
+        local success, error = schema:try_validate(self.properties)
+        if not success then
+            rt.error("In ow.ObjectWrapper: in stage `", self.stage_id, "`: object `", self.id, "` of type `", self.class, "`: schema validation failed: ", error)
+        end
     end
 
     local is_valid_shape = false

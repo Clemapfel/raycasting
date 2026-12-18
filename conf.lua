@@ -1,5 +1,5 @@
 _G.VERSION = "0.0.1d"
-DEBUG = true
+_G.DEBUG = false
 _G.PROFILE = false
 _G.CONFIG = nil -- assigned below
 
