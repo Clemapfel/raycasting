@@ -483,22 +483,27 @@ function meta.isa(x, type)
     return false
 end
 
-function meta.typecheck_arg_i(x, type, index)
-    if not meta.isa(x, type) then
-        rt.error("In meta.typecheck_arg_i: wrong type for argument #", index, ": expected `", type, "`, got `", meta.typeof(x), "`")
-    end
-end
-
-function meta.typecheck(...)
-    local argument_i = 1
-    for i = 1, select("#", ...), 2 do
-        local x = select(i + 0, ...)
-        local type = select(i + 1, ...)
+if DEBUG then
+    function meta.typecheck_arg_i(x, type, index)
         if not meta.isa(x, type) then
-            rt.error("In meta.typecheck: wrong type for argument #", argument_i, ": expected `", type, "`, got `", meta.typeof(x), "`")
+            rt.error("In meta.typecheck_arg_i: wrong type for argument #", index, ": expected `", type, "`, got `", meta.typeof(x), "`")
         end
-        argument_i = argument_i + 1
     end
+
+    function meta.typecheck(...)
+        local argument_i = 1
+        for i = 1, select("#", ...), 2 do
+            local x = select(i + 0, ...)
+            local type = select(i + 1, ...)
+            if not meta.isa(x, type) then
+                rt.error("In meta.typecheck: wrong type for argument #", argument_i, ": expected `", type, "`, got `", meta.typeof(x), "`")
+            end
+            argument_i = argument_i + 1
+        end
+    end
+else
+    meta.typecheck_arg_i = _noop
+    meta.typecheck = _noop
 end
 
 meta.DISCONNECT_SIGNAL = true
@@ -1594,6 +1599,7 @@ do
 
     --- @brief
     function meta.schema:try_validate(x)
+        if not DEBUG then return true, "" end
         meta.typecheck(x, meta.Table)
 
         if _schema_to_is_validated[self] ~= true then
@@ -1611,6 +1617,7 @@ do
 
     --- @brief
     function meta.schema:validate(x)
+        if not DEBUG then return true end
         meta.typecheck(x, meta.Table)
 
         local success, error = self:try_validate(x)
