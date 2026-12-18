@@ -416,6 +416,7 @@ end
 
 --- @brief
 function ow.NebulaBackground:draw()
+    love.graphics.clear(0, 0, 0, 0)
     self._projection:bind()
     self:_draw()
     self._projection:unbind()
