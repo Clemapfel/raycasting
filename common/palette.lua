@@ -98,10 +98,7 @@ do -- load from image
     rt.Palette.STICKY = rt.Palette.GRAY_7
     rt.Palette.STICKY_OUTLINE = rt.Palette.GRAY_4
 
-    rt.Palette.SLIPPERY = rt.Palette.GRAY_6
-    for which in range("r", "g", "b") do
-        rt.Palette.SLIPPERY[which] = rt.Palette.SLIPPERY[which] * 1
-    end
+    rt.Palette.SLIPPERY = rt.Palette.GRAY_6:lighten(0.05)
     rt.Palette.SLIPPERY.a = 0.8
     rt.Palette.SLIPPERY_OUTLINE = rt.Palette.GRAY_5
 

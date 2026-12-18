@@ -1,3 +1,4 @@
+
 require "common.filesystem"
 
 rt.settings.profiler = {
@@ -14,7 +15,8 @@ rt.settings.profiler = {
         "ContourQuery:(.*)",
         "BVH:(.*)",
         "SoftBody:(.*)",
-        "Spline:(.*)"
+        "Spline:(.*)",
+        "BoostField:(.*)"
     },
 
     blacklist = {
@@ -25,9 +27,8 @@ rt.Profiler = meta.class("Profile")
 
 local _stack_start_offset = 1
 local _stack_child_time_offset = 2
-local _stack_frame_i_offset = 3
-local _stack_entry_offset = 4
-local _stack_stride = 4
+local _stack_entry_offset = 3
+local _stack_stride = 3
 
 function rt.Profiler:instantiate()
     local settings = rt.settings.profiler
@@ -45,7 +46,14 @@ function rt.Profiler:instantiate()
     end
     self._stack_size = 0
 
-    self._frame_i = 1
+    self._frame_start_time = nil
+    self._lag_frames_only = false
+    self._frame_stats = {
+        measurements = table.new(self._measurement_capacity, 0),
+        n = 0,
+        sum = 0,
+        next_measurement = 1
+    }
     self._is_recording = false
 end
 
@@ -92,17 +100,9 @@ local function _push_frame(entry, duration, capacity)
     entry.frame_next = index
 end
 
-local function _notify_frame_entry(self, entry, frame_i, duration)
-    if entry.frame_i == nil then
-        entry.frame_i = frame_i
-    elseif entry.frame_i ~= frame_i then
-        _push_frame(entry, entry.frame_sum, self._measurement_capacity)
-        entry.frame_i = frame_i
-        entry.frame_sum = 0
-    end
-
+local function _queue_measurement(entry, duration)
+    table.insert(entry.pending_measurements, duration)
     entry.frame_sum = entry.frame_sum + duration
-    self._frame_i = self._frame_i + 1
 end
 
 function rt.Profiler:register_region(region)
@@ -113,9 +113,8 @@ function rt.Profiler:register_region(region)
     end
 
     local capacity = self._measurement_capacity
-    local entry = table.new(0, 12)
+    local entry = table.new(0, 14)
 
-    entry.region = region
     entry.measurements = table.new(capacity, 0)
     entry.n = 0
     entry.sum = 0
@@ -125,8 +124,15 @@ function rt.Profiler:register_region(region)
     entry.frame_n = 0
     entry.frame_sum_total = 0
     entry.frame_next = 1
-    entry.frame_i = nil
     entry.frame_sum = 0
+    entry.pending_measurements = table.new(16, 0)
+
+    entry.lag = {
+        measurements = table.new(capacity, 0),
+        n = 0,
+        sum = 0,
+        next_measurement = 1
+    }
 
     self._data[region] = entry
     self._n_regions = self._n_regions + 1
@@ -136,6 +142,8 @@ end
 
 function rt.Profiler:start_region(region)
     meta.typecheck(region, mt.String)
+
+    if _G.PROFILE ~= true then rt.error("In rt.Profiler: `_G.PROFILE` is disabled, modify conf.lua to enable profiling") end
 
     if self._is_recording == false then
         return
@@ -164,7 +172,6 @@ function rt.Profiler:start_region(region)
 
     stack[i + _stack_start_offset] = love.timer.getTime()
     stack[i + _stack_child_time_offset] = 0
-    stack[i + _stack_frame_i_offset] = self._frame_i
     stack[i + _stack_entry_offset] = entry
 
     self._stack_size = depth
@@ -189,7 +196,6 @@ function rt.Profiler:end_region(region)
 
     local start_time = stack[i + _stack_start_offset]
     local child_time = stack[i + _stack_child_time_offset]
-    local frame_i = stack[i + _stack_frame_i_offset]
     local entry = stack[i + _stack_entry_offset]
 
     local total = end_time - start_time
@@ -206,12 +212,12 @@ function rt.Profiler:end_region(region)
 
     stack[i + _stack_start_offset] = 0
     stack[i + _stack_child_time_offset] = 0
-    stack[i + _stack_frame_i_offset] = 0
     stack[i + _stack_entry_offset] = 0
     self._stack_size = depth - 1
 
-    _push(entry, duration, self._measurement_capacity)
-    _notify_frame_entry(self, entry, frame_i, duration)
+    if self._frame_start_time ~= nil then
+        _queue_measurement(entry, duration)
+    end
 end
 
 function rt.Profiler:notify(region, duration)
@@ -230,20 +236,66 @@ function rt.Profiler:notify(region, duration)
         return
     end
 
-    _push(entry, duration, self._measurement_capacity)
+    if self._frame_start_time ~= nil then
+        _queue_measurement(entry, duration)
+    end
 end
 
-function rt.Profiler:_notify_frame(region, frame_i, duration)
-    local entry = self._data[region]
-    if entry == nil then
-        rt.error(
-            "In rt.Profiler: region `", region,
-            "` was not registered before recording"
-        )
+function rt.Profiler:notify_start_frame()
+    if self._is_recording == false then
         return
     end
 
-    _notify_frame_entry(self, entry, frame_i, duration)
+    self._frame_start_time = love.timer.getTime()
+end
+
+function rt.Profiler:notify_end_frame()
+    if self._is_recording == false then
+        return
+    end
+
+    local start_time = self._frame_start_time
+    if start_time == nil then
+        return
+    end
+
+    local duration = love.timer.getTime() - start_time
+    self._frame_start_time = nil
+
+    if duration <= 0 then
+        for _, entry in pairs(self._data) do
+            entry.pending_measurements = table.new(16, 0)
+            entry.frame_sum = 0
+        end
+        return
+    end
+
+    local capacity = self._measurement_capacity
+    local is_lag_frame = duration > rt.settings.profiler.reference_duration
+    local should_record_frame = self._lag_frames_only == false or is_lag_frame
+
+    if should_record_frame then
+        _push(self._frame_stats, duration, capacity)
+    end
+
+    for _, entry in pairs(self._data) do
+        if should_record_frame then
+            for _, measurement in ipairs(entry.pending_measurements) do
+                local normalized = measurement / duration
+
+                _push(entry, normalized, capacity)
+
+                if is_lag_frame then
+                    _push(entry.lag, normalized, capacity)
+                end
+            end
+
+            _push_frame(entry, entry.frame_sum / duration, capacity)
+        end
+
+        entry.pending_measurements = table.new(16, 0)
+        entry.frame_sum = 0
+    end
 end
 
 local function _copy_ring(values, n, next_index, capacity)
@@ -268,15 +320,20 @@ local function _copy_ring(values, n, next_index, capacity)
     return result
 end
 
-local function _median(t)
+local function _percentiles(t)
     table.sort(t)
 
     local n = #t
-    if n % 2 == 1 then
-        return t[(n + 1) / 2]
-    else
-        return (t[n / 2] + t[n / 2 + 1]) / 2
+    local function interpolate(p)
+        local index = 1 + (n - 1) * p
+        local lower = math.floor(index)
+        local upper = math.ceil(index)
+        local fraction = index - lower
+
+        return t[lower] + (t[upper] - t[lower]) * fraction
     end
+
+    return interpolate(0.50), interpolate(0.95), interpolate(0.99)
 end
 
 local function _stddev(t, mean)
@@ -292,9 +349,40 @@ local function _stddev(t, mean)
 end
 
 function rt.Profiler:report()
+    local _width = function(str)
+        return utf8.len(str) or string.len(str)
+    end
+
     local rows = table.new(self._n_regions, 0)
-    local dur = rt.settings.profiler.reference_duration
     local capacity = self._measurement_capacity
+    local frame_summary = "frame duration: no measurements"
+
+    if self._frame_stats.n > 0 then
+        local frame_data = _copy_ring(
+            self._frame_stats.measurements,
+            self._frame_stats.n,
+            self._frame_stats.next_measurement,
+            capacity
+        )
+
+        local frame_mean = self._frame_stats.sum / self._frame_stats.n
+        local frame_p50, frame_p95, frame_p99 = _percentiles(frame_data)
+        local frame_min, frame_max = frame_data[1], frame_data[#frame_data]
+        local frame_stddev = _stddev(frame_data, frame_mean)
+
+        local reference_duration = rt.settings.profiler.reference_duration
+        frame_summary = string.format(
+            "frame data: count = %i | mean = %.2f | p50 = %.2f | p95 = %.2f | p99 = %.2f | max = %.2f | min = %.2f | stddev = %.2f",
+            self._frame_stats.n,
+            frame_mean / reference_duration * 100,
+            frame_p50 / reference_duration * 100,
+            frame_p95 / reference_duration * 100,
+            frame_p99 / reference_duration * 100,
+            frame_max / reference_duration * 100,
+            frame_min / reference_duration * 100,
+            frame_stddev / reference_duration * 100
+        )
+    end
 
     for region, entry in pairs(self._data) do
         if entry.n > 0 then
@@ -306,55 +394,52 @@ function rt.Profiler:report()
             )
 
             local mean = entry.sum / entry.n
-            local median = _median(data)
+            local p50, p95, p99 = _percentiles(data)
             local min, max = data[1], data[#data]
             local stddev = _stddev(data, mean)
 
-            local row = table.new(0, 10)
+            local row = table.new(17, 0)
             row.region = region
             row.n_samples = entry.n
-            row.mean = mean / dur
-            row.median = median / dur
-            row.stddev = stddev / dur
-            row.min = min / dur
-            row.max = max / dur
+            row.mean = mean
+            row.p50 = p50
+            row.p95 = p95
+            row.p99 = p99
+            row.stddev = stddev
+            row.min = min
+            row.max = max
 
             row.frame_mean = 0
+            row.frame_p50 = 0
+            row.frame_p95 = 0
+            row.frame_p99 = 0
+            row.frame_stddev = 0
+            row.frame_min = 0
             row.frame_max = 0
 
             if entry.frame_n > 0 then
-                local frame_max = 0
-                local frame_measurements = entry.frame_measurements
+                local frame_data = _copy_ring(
+                    entry.frame_measurements,
+                    entry.frame_n,
+                    entry.frame_next,
+                    capacity
+                )
 
-                local index
-                if entry.frame_n == capacity then
-                    index = entry.frame_next
-                else
-                    index = 1
-                end
-
-                for i = 1, entry.frame_n do
-                    frame_max = math.max(
-                        frame_max,
-                        frame_measurements[index]
-                    )
-
-                    index = index + 1
-                    if index > capacity then
-                        index = 1
-                    end
-                end
-
-                row.frame_mean =
-                (entry.frame_sum_total / entry.frame_n) / dur
-
-                row.frame_max = frame_max / dur
+                local frame_mean = entry.frame_sum_total / entry.frame_n
+                local frame_p50, frame_p95, frame_p99 = _percentiles(frame_data)
+                row.frame_mean = frame_mean
+                row.frame_p50 = frame_p50
+                row.frame_p95 = frame_p95
+                row.frame_p99 = frame_p99
+                row.frame_min = frame_data[1]
+                row.frame_max = frame_data[#frame_data]
+                row.frame_stddev = _stddev(frame_data, frame_mean)
             end
 
             local threshold = 0.0001
             if row.max > threshold
                 or row.mean > threshold
-                or row.median > threshold
+                or row.p50 > threshold
                 or row.frame_max > threshold
             then
                 table.insert(rows, row)
@@ -367,67 +452,84 @@ function rt.Profiler:report()
     end)
 
     local format = function(x)
-        return string.format("%.4f", x)
+        return string.format("%.1f", 100 * x)
     end
 
-    local max_ws = {
-        region = 0,
-        n_samples = 0,
-        mean = 0,
-        median = 0,
-        stddev = 0,
-        min = 0,
-        max = 0,
-        frame_mean = 0,
-        frame_max = 0
+    local region = "region"
+    if rt.Profiler._lag_frames_only == true then
+        region = region .. " (lag frames only)"
+    end
+
+    local column_headers = {
+        region = region,
+        frame_max = "fmax",
+        frame_p50 = "fp50",
+        frame_p95 = "fp95",
+        frame_p99 = "fp99",
+        frame_mean = "fmean",
+        frame_stddev = "fσ",
+        frame_min = "fmin",
+        max = "max",
+        p50 = "p50",
+        p95 = "p95",
+        p99 = "p99",
+        mean = "mean",
+        stddev = "σ",
+        min = "min",
+        n_samples = "# samples"
     }
+
+    local column_order = {
+        "region",
+
+        "frame_max",
+        "frame_mean",
+        "frame_p50",
+        "frame_p95",
+        "frame_p99",
+        --"frame_min",
+        "frame_stddev",
+        "n_samples",
+        "max",
+        "mean",
+        "p50",
+        "p95",
+        "p99",
+        "stddev",
+        --"min",
+    }
+
+    local max_ws = {}
+    for _, property in ipairs(column_order) do
+        max_ws[property] = _width(column_headers[property])
+    end
 
     for _, row in ipairs(rows) do
         row.region = tostring(row.region)
         row.n_samples = tostring(row.n_samples)
-        row.mean = format(row.mean)
-        row.median = format(row.median)
-        row.stddev = format(row.stddev)
-        row.min = format(row.min)
-        row.max = format(row.max)
-        row.frame_mean = format(row.frame_mean)
-        row.frame_max = format(row.frame_max)
 
-        max_ws.region = math.max(max_ws.region, string.len(row.region))
-        max_ws.n_samples = math.max(max_ws.n_samples, string.len(row.n_samples))
-        max_ws.mean = math.max(max_ws.mean, string.len(row.mean))
-        max_ws.median = math.max(max_ws.median, string.len(row.median))
-        max_ws.stddev = math.max(max_ws.stddev, string.len(row.stddev))
-        max_ws.min = math.max(max_ws.min, string.len(row.min))
-        max_ws.max = math.max(max_ws.max, string.len(row.max))
-        max_ws.frame_mean = math.max(max_ws.frame_mean, string.len(row.frame_mean))
-        max_ws.frame_max = math.max(max_ws.frame_max, string.len(row.frame_max))
-    end
+        for _, property in ipairs(column_order) do
+            if property ~= "region"
+                and property ~= "n_samples"
+            then
+                row[property] = format(row[property])
+            end
 
-    local header = {
-        "region",
-        "frame_max",
-        "max",
-        "median",
-        "mean",
-        "stddev",
-        "min",
-        "frame_mean",
-        "n_samples"
-    }
-
-    for _, label in ipairs(header) do
-        max_ws[label] = math.max(max_ws[label], string.len(label))
+            max_ws[property] = math.max(
+                max_ws[property],
+                _width(row[property])
+            )
+        end
     end
 
     local h = "|"
     local v = "-"
     local hv = "+"
 
-    local res = table.new(#rows + 3, 0)
+    local res = table.new(#rows + 5, 0)
 
     local pad = function(str, width, left)
-        local fill = string.rep(" ", width - string.len(str))
+        local fill = string.rep(" ", width - _width(str))
         if left then
             return str .. fill
         end
@@ -435,15 +537,17 @@ function rt.Profiler:report()
     end
 
     local separator = hv
-    for _, label in ipairs(header) do
-        separator = separator .. string.rep(v, max_ws[label] + 2) .. hv
+    for _, property in ipairs(column_order) do
+        separator = separator .. string.rep(v, max_ws[property] + 2) .. hv
     end
 
     local line = h
-    for _, label in ipairs(header) do
-        line = line .. " " .. pad(label, max_ws[label], true) .. " " .. h
+    for _, property in ipairs(column_order) do
+        local label = column_headers[property]
+        line = line .. " " .. pad(label, max_ws[property], true) .. " " .. h
     end
 
+    table.insert(res, frame_summary)
     table.insert(res, separator)
     table.insert(res, line)
     table.insert(res, separator)
@@ -451,11 +555,11 @@ function rt.Profiler:report()
     for _, row in ipairs(rows) do
         line = h
 
-        for _, label in ipairs(header) do
+        for _, property in ipairs(column_order) do
             line = line .. " " .. pad(
-                row[label],
-                max_ws[label],
-                label == "region"
+                row[property],
+                max_ws[property],
+                property == "region"
             ) .. " " .. h
         end
 
@@ -464,7 +568,7 @@ function rt.Profiler:report()
 
     table.insert(res, separator)
 
-    local out = table.concat(res, "**\n**")
+    local out = table.concat(res, "\n")
 
     local out_dir = rt.settings.profiler.out_folder
     if bd.is_file(out_dir) then
@@ -511,11 +615,15 @@ function rt.Profiler:set_is_recording(b)
 
         stack[i + _stack_start_offset] = 0
         stack[i + _stack_child_time_offset] = 0
-        stack[i + _stack_frame_i_offset] = 0
         stack[i + _stack_entry_offset] = 0
     end
 
     self._stack_size = 0
+    self._frame_start_time = nil
+    for _, entry in pairs(self._data) do
+        entry.pending_measurements = table.new(16, 0)
+        entry.frame_sum = 0
+    end
     self._is_recording = b
 
     if b == true then
@@ -527,6 +635,10 @@ end
 
 function rt.Profiler:get_is_recording()
     return self._is_recording
+end
+
+function rt.Profiler:set_lag_frames_only(b)
+    self._lag_frames_only = b
 end
 
 rt.Profiler = meta.as_singleton(rt.Profiler)

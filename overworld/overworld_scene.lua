@@ -791,6 +791,10 @@ function ow.OverworldScene:draw()
         end
 
         self._camera:unbind()
+
+        local m = 2 * rt.SceneManager:get_margin_unit()
+        local r = rt.settings.player_input_smoothing.radius
+        self._player:get_input_smoothing():draw(r + m, love.graphics.getHeight() - (r + m), r)
     end
 
     local draw_indicators = function()
@@ -932,12 +936,6 @@ function ow.OverworldScene:get_debug_information()
         flow,
         time
     }, " | ")
-
-    --[[
-    local m = 2 * rt.SceneManager:get_margin_unit()
-    local r = rt.settings.player_input_smoothing.radius
-    self._player:get_input_smoothing():draw(r + m, love.graphics.getHeight() - (r + m), r)
-    ]]
 end
 
 --- @brief

@@ -416,7 +416,6 @@ end
 
 --- @brief
 function ow.NebulaBackground:draw()
-    love.graphics.clear(0, 0, 0, 0)
     self._projection:bind()
     self:_draw()
     self._projection:unbind()
@@ -425,7 +424,6 @@ end
 --- @brief
 function ow.NebulaBackground:draw_bloom()
     self._projection:bind()
-    love.graphics.clear(0, 0, 0, 0)
     love.graphics.setColor(1, 1, 1, 1)
 
     local particle_transform = self._view_transform:clone()

@@ -302,7 +302,7 @@ function rt.PlayerBody:draw_body()
         body:draw(true) -- mask only
     end
 
-    rt.graphics.set_stencil_mode(nil) --stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
+    rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
 
     self:_apply_transform()
 
@@ -430,6 +430,15 @@ end
 
 --- @brief
 function rt.PlayerBody:draw_bloom()
+
+    local stencil_value = rt.graphics.get_stencil_value()
+    rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.DRAW)
+    for body in values(self._body_stencil_bodies) do
+        body:draw(true) -- mask only
+    end
+
+    rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
+
     love.graphics.setLineStyle("smooth")
     love.graphics.setLineWidth(rt.settings.player_body.outline_width)
     love.graphics.setLineJoin("bevel")
@@ -438,6 +447,8 @@ function rt.PlayerBody:draw_bloom()
     for body in range(self._core_body, self._body_body) do
         body:draw_outline()
     end
+
+    rt.graphics.set_stencil_mode(nil)
 end
 
 --- @brief

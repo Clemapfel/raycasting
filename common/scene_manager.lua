@@ -323,14 +323,16 @@ function rt.SceneManager:draw(...)
     local use_upscaler = rt.GameState:get_is_hdr_enabled()
         or rt.GameState:get_internal_resolution_scaling() ~= rt.InternalResolutionScaling.NONE
 
+    love.graphics.clear(true, true, true)
+
     if use_upscaler then
         if self._hdr == nil then
             rt.error("In rt.SceneManager.draw: trying to draw before `resize` was called at least once")
         end
         self._hdr:bind()
+        love.graphics.clear(0, 0, 0, 1)
     end
 
-    love.graphics.clear(true, true, true)
 
     local current_scene = self:get_current_scene()
     if current_scene ~= nil then
@@ -850,8 +852,6 @@ love.run = function()
 
     local was_active = love.graphics.isActive() and love.window.hasFocus()
     return function()
-        if PROFILE then profiler.push("love.run") end
-
         -- performance metrics
         local state = rt.SceneManager
 
@@ -874,9 +874,7 @@ love.run = function()
 
         -- ### UPDATE ###
 
-        if PROFILE then
-            profiler.push("love.update")
-        end
+        if _G.PROFILE then rt.Profiler:notify_start_frame() end
 
         local skip_update = false
         if was_active == false and is_active == true then
@@ -896,7 +894,6 @@ love.run = function()
                 while state._update_accumulator >= step do
 
                     if love.update then
-                        if PROFILE then rt.Profiler:start_frame() end
                         love.update(step)
                         _should_draw = true
                     end
@@ -923,8 +920,6 @@ love.run = function()
             state._last_update_timestamp = love.timer.getTime()
         end
 
-        if PROFILE then profiler.pop("love.update") end
-
         -- ### SOUND ###
 
         rt.SoundManager:update(delta)
@@ -941,11 +936,7 @@ love.run = function()
 
         local draw = function()
             local before = love.timer.getTime()
-
-            if PROFILE then profiler.push("love.draw") end
             if love.draw ~= nil then love.draw() end
-            if PROFILE then profiler.pop("love.draw") end
-
             state:_notify_draw_duration(love.timer.getTime() - before)
         end
 
@@ -979,7 +970,10 @@ love.run = function()
 
         state._screen_recorder:notify_end_of_frame(nil, false)
 
+        if PROFILE then rt.Profiler:notify_end_frame() end
+
         rt.SceneManager:draw_debug_information() -- automatically checks for draw_debug_information flag
+
 
         if drawn then
             love.graphics.present()
@@ -990,8 +984,6 @@ love.run = function()
 
         -- safeguard when vsync is off to avoid burning 100% CPU
         love.timer.sleep(1 / rt.settings.scene_manager.fps_limit)
-
-        if PROFILE then profiler.pop("love.run") end
     end
 end
 

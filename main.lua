@@ -26,6 +26,16 @@ end
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
     if which == rt.KeyboardKey.K then
         local pf = rt.Profiler
+        pf:set_lag_frames_only(false)
+        if pf:get_is_recording() == false then
+            pf:set_is_recording(true)
+        else
+            println(pf:report())
+            pf:set_is_recording(false)
+        end
+    elseif which == rt.KeyboardKey.J then
+        local pf = rt.Profiler
+        pf:set_lag_frames_only(true)
         if pf:get_is_recording() == false then
             pf:set_is_recording(true)
         else

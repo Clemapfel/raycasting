@@ -1,6 +1,6 @@
 _G.VERSION = "0.0.1d"
-_G.DEBUG = false
-_G.PROFILE = false
+_G.DEBUG = true
+_G.PROFILE = true
 _G.CONFIG = nil -- assigned below
 
 function love.conf(settings)
@@ -8,9 +8,6 @@ function love.conf(settings)
     require "common.error_handler"
     require "build.config"
     local config = bd.get_config()
-
-    _G.DEBUG = config.enable_debug_mode
-    _G.PROFILE = config.enable_profiling_mode
 
     local to_exclude = {}
     if config.allow_opengl == false then
