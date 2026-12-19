@@ -1,23 +1,63 @@
 ---
 import { getCollection } from "astro:content";
 import { Locale } from "../../../i18n/translation.ts";
-import ContentLayout from "../../../layouts/content_layout.astro"
-import MarkdownRenderer from "../../../components/markdown.astro"
+import ContentLayout from "../../../layouts/content_layout.astro";
+import MarkdownRenderer from "../../../components/markdown.astro";
 import NoisyFrame from "../../../components/noisy_frame.astro";
 
 export async function getStaticPaths() {
     const posts = await getCollection("posts");
+    const pages = await getCollection("pages");
 
-    return Object.values(Locale).flatMap((lang) =>
-        posts.map((post) => ({
-            params: { lang, slug: post.data.slug },
-            props: { post },
-        }))
+    const postsByLocale = new Map(
+        posts.map((post) => [
+            `${post.data.locale}/${post.data.slug}`,
+            post
+        ])
     );
+
+    // index pages by their IDs (e.g. "en/posts", "de/posts")
+    const pagesById = new Map(
+        pages.map((page) => [
+            page.id.replace(/\.mdx?$/i, ""),
+            page
+        ])
+    );
+
+    // English posts define the canonical list of routes
+    const englishPosts = posts.filter(
+        (post) => post.data.locale === Locale.ENGLISH
+    );
+
+    return Object.values(Locale).flatMap((lang) => {
+        // use the localized posts page when available, otherwise fall back to English
+        const postsPage =
+            pagesById.get(`${lang}/posts`) ??
+            pagesById.get(`${Locale.ENGLISH}/posts`);
+
+        if (!postsPage) {
+            throw new Error("English posts page not found");
+        }
+
+        return englishPosts.map((englishPost) => {
+            const slug = englishPost.data.slug;
+
+            // use the translated post when available, otherwise fall back to English
+            const post =
+                postsByLocale.get(`${lang}/${slug}`) ?? englishPost;
+
+            return {
+                params: { lang, slug },
+                props: {
+                    post,
+                    postsPageId: postsPage.id
+                }
+            };
+        });
+    });
 }
 
-const { lang } = Astro.params;
-const { post } = Astro.props;
+const { post, postsPageId } = Astro.props;
 ---
 
 <style>
@@ -34,7 +74,7 @@ const { post } = Astro.props;
 <ContentLayout title={post.data.title} shader="guts">
     <NoisyFrame>
         <div class="frame-content-wrapper">
-            <MarkdownRenderer collection="posts" id={post.id} />
+            <MarkdownRenderer collection="pages" id={postsPageId} />
         </div>
     </NoisyFrame>
 </ContentLayout>

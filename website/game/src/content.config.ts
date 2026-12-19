@@ -18,7 +18,10 @@ export const collections = {
     }),
 
     pages: defineCollection({
-        loader: glob({ pattern: "*.{md,mdx}", base: "./src/content/pages/en" }),
+        loader: glob({
+            pattern: "**/*.{md,mdx}",
+            base: "./src/content/pages"
+        }),
         schema: z.object({
             language: z.string(),
             title: z.string(),

@@ -14,36 +14,57 @@ import BoxLayout from "../../components/box_layout.astro";
 import Tooltip from "../../components/tooltip.astro";
 
 import { Locale, Translation } from "../../i18n/translation.ts";
-
-const defaultLanguage = 'en';
-
-const id = Astro.url.pathname.replace(
-    new RegExp(`^/(${Object.values(Locale).join('|')})?/?`),
-    ''
-);
-
 import { getCollection, getEntry } from "astro:content";
 
+const defaultLanguage = Locale.ENGLISH;
+
 export async function getStaticPaths() {
+    const defaultLanguage = Locale.ENGLISH;
+
+    const normalizeId = (id: string) => id.replace(/\.mdx?$/i, "");
     const entries = await getCollection("pages");
-    const slugs = entries.map((entry) =>
-        entry.id.replace(/^en\//, "").replace(/\.mdx?$/, "")
+    const entriesById = new Map(
+        entries.map((entry) => [normalizeId(entry.id), entry])
     );
 
-    return Object.values(Locale).flatMap((lang) =>
-        slugs.map((slug) => ({
-            params: { lang, slug },
-            props: { lang, page: slug },
-        }))
+    const englishEntries = entries.filter((entry) =>
+        normalizeId(entry.id).startsWith(`${defaultLanguage}/`)
+    );
+
+    return Object.values(Locale).flatMap((language) =>
+        englishEntries.map((englishEntry) => {
+            const englishId = normalizeId(englishEntry.id);
+            const slug = englishId.slice(`${defaultLanguage}/`.length);
+
+            // use the translation when available, otherwise fall back to English
+            const localizedEntry =
+                entriesById.get(`${language}/${slug}`) ?? englishEntry;
+
+            return {
+                params: {
+                    lang: language,
+                    slug
+                },
+
+                props: {
+                    language,
+                    pageId: localizedEntry.id
+                }
+            };
+        })
     );
 }
 
-const entry = await getEntry("pages", id);
+const language = Astro.props.language as Locale;
+const id = Astro.props.pageId as string;
+const entry = (await getEntry("pages", id))!;
 
-const locale = Astro.currentLocale ?? Locale.ENGLISH;
+const locale = (Astro.currentLocale ?? language) as Locale;
+
 const animation_state_text = Translation.animation_state_button[locale];
-const back_to_top_text = Translation.back_to_top_button[locale]
+const back_to_top_text = Translation.back_to_top_button[locale];
 ---
+
 
 <style>
     :root {
@@ -98,7 +119,7 @@ const back_to_top_text = Translation.back_to_top_button[locale]
 
     .frame-content-wrapper {
         width: 100%;
-        height: 2000px;
+        height: 100%;
         max-width: var(--text-width);
         margin: 0 auto;
         box-sizing: border-box;

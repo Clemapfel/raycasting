@@ -14,13 +14,13 @@ export async function getStaticPaths() {
     }));
 }
 
-const page_local = Astro.currentLocale ?? Locale.ENGLISH;
+const page_local = (Astro.params.lang ?? Astro.currentLocale ?? Locale.ENGLISH) as Locale;
 
 const labels = {
     prefix: Translation.posts.sort_by[page_local],
     newest: Translation.posts.newest[page_local],
     oldest: Translation.posts.oldest[page_local],
-    alphabetical: Translation.posts.alphabetical[page_local],
+    alphabetical: Translation.posts.alphabetical[page_local]
 };
 
 enum SortMode {
@@ -40,6 +40,13 @@ const posts = (
     )
 ).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 
+const postsPage =
+    (await getEntry("pages", `${page_local}/posts`)) ??
+    (await getEntry("pages", `${Locale.ENGLISH}/posts`));
+
+if (!postsPage) {
+    throw new Error("English posts page not found");
+}
 
 const shader = (await getEntry("pages", "posts"))?.data.shader;
 ---
@@ -181,7 +188,7 @@ const shader = (await getEntry("pages", "posts"))?.data.shader;
         <div class="intro-tile">
             <NoisyFrame>
                 <div class="intro-content">
-                    <MarkdownRenderer collection="pages" id="posts" />
+                    <MarkdownRenderer collection="pages" id={postsPage.id} />
                 </div>
             </NoisyFrame>
         </div>

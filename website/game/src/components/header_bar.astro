@@ -5,7 +5,7 @@ import type { ImageMetadata } from "astro";
 import LabelSDF from "./label_sdf.astro";
 import { Locale, Translation } from "../i18n/translation.ts";
 
-const NAV_ITEMS = ["home", "about", "faq", "contact", "posts"] as const;
+const NAV_ITEMS = ["home", "faq", "contact", "posts"] as const;
 type NavItem = (typeof NAV_ITEMS)[number];
 
 interface Props {

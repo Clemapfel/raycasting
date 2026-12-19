@@ -1,0 +1,130 @@
+---
+title: Über das Spiel
+language: de
+shader: hue_spiral
+---
+
+import Name from "../../../components/name.astro";
+import Link from "../../../components/link.astro";
+import Image from "../../../components/figure.astro";
+import Video from "../../../components/video.astro";
+
+import video_flow_meter from "../../videos/flow_meter.webm"; // lerp flow meter from 0 to 1 to 0
+import video_title_screen from "../../videos/title_screen.webm"; // animated logo name
+import video_ghost_chase from "../../videos/ghost_chase.webm"; // chasing ghost, beating it by skipping a platform
+import video_shadow_cast from "../../videos/shadow_cast.webm"; // fireflies in front of wall follow player navigating through area with lots of shadows
+import video_bubble_squish_bounce_pad from "../../videos/bubble_squish_bounce_pad.webm"; // bubble section going through series of bounce pad and squish
+import video_softbody_bubble from "../../videos/softbody_bubble.webm"; // closeup of player after entering bubble field, colliding with deforming polygon
+import video_nebula from "../../videos/nebula.webm"; // fall through nebula
+import video_platform_skip from "../../videos/autoscroller_platform_skip.webm";
+import video_double_jump_chain from "../../videos/double_jump_chain.webm"; // combining bubble field, double jump tether, air dash node
+import video_deceleration_surface from "../../videos/deceleration_surface.webm"; // bounce pad through bubble field with kill plane into to caught in deceleration surface, trying to escape
+
+import image_no_spikes from "../../images/no_spikes.png"; // no spike spam
+import image_goal_break from "../../images/goal_break.png"; // procedural show off
+
+# Überblick
+
+<Video video={video_title_screen} />
+
+Fließe durch handgefertigte Level wie eine realistisch simulierte Flüssigkeit in <Name />, einem kommenden Physik-Platformer mit Fokus auf Präzision. Erreiche unglaubliche Geschwindigkeiten und Bestnoten – mit Spielmechaniken, die nur einem Zweck dienen: dem Flow.
+
+<Link text="TODO: link to steam / itch" />
+
+## Flow
+
+Was ist Flow? Es ist das Gefühl, mühelos zwischen Bäumen hindurch einen Mountainbike-Trail hinunterzuschlängeln, um drei Uhr morgens auf der Autobahn weit über dem Tempolimit zu fahren, beim Malen festzustellen, dass sich der Pinsel wie von selbst bewegt, beim Schreiben alles um dich herum zu vergessen oder auf der Bühne beim Spielen eines Instruments das Publikum kaum noch wahrzunehmen. <Name /> wurde entwickelt, um genau diesen **Flow-Zustand** hervorzurufen.
+
+Ein Algorithmus vergleicht deinen aktuellen Run mit deinem bisherigen Bestlauf und **misst so deinen Flow**: wie fehlerfrei du dich bewegst und wie schnell du ein Level abschließt. Die Spielwelt reagiert dynamisch auf deinen aktuellen Flow-Wert. Dadurch wird es besonders belohnend, die Bewegungsmechaniken so gut zu meistern, dass du den maximalen Flow über ein ganzes Level hinweg aufrechterhältst.
+
+<Video video={video_flow_meter}>
+    Wenn dein unsichtbarer Flow-Anzeiger steigt, beginnt deine Spielfigur stärker zu leuchten. Viele Elemente, etwa die Farbspur, wechseln schneller ihre Farbe und hinterlassen dadurch einen Regenbogen statt einer einfarbigen Spur. Nahezu jede Objektart reagiert auf irgendeine Weise auf deinen Flow.
+</Video>
+
+Die Bewegung fühlt sich flüssig an und vermittelt ein realistisches Gefühl für Momentum und Geschwindigkeit. Gameplay-Objekte bremsen dich niemals aus, und Hindernisse bewegen sich vorhersehbar und sind sofort zu erkennen. Dadurch musst du dir weniger Abläufe einprägen. Du kannst das Level als einen kontinuierlichen Informationsfluss verstehen – und nicht als eine Reihe von Anweisungen, die du fehlerfrei auswendig aufsagen musst.
+
+<Name /> bricht mit den Konventionen des Platformer-Genres und verzichtet ganz bewusst auf jedes Spieldesign-Muster, das **den Bewegungsfluss unterbrechen könnte**: <Link text="keine Autoscroller" href="posts/autoscrollers" />, kein Warten darauf, dass Plattformen an die richtige Stelle fahren, und keine Gegner, die dich zum Warten zwingen. Du kannst jederzeit genau so schnell unterwegs sein, wie es dein Können zulässt.
+
+<Video video={video_platform_skip}>
+    Statt auf Plattformen zu warten, kannst du sie mit geschickter Bewegung überspringen und so eine ansonsten unvermeidbare Wartezeit umgehen.
+</Video>
+
+## Inspirationen
+
+Auch wenn <Name /> in vielerlei Hinsicht mit Konventionen bricht, ist das Spiel dennoch stark von anderen Platformern inspiriert.
+
+### Präzisions-Platformer
+
+Die moderne [Welle der „Kaizo“-Mario-ROM-Hacks](https://www.smwcentral.net//?p=section&a=details&id=19541) macht das Genre zugänglicher, indem sie auf den extrem hohen Schwierigkeitsgrad verzichtet. Zwei Dinge, die alle Kaizo-Spiele auszeichnen, bleiben jedoch erhalten: extrem präzise Steuerung und der Einsatz von *Neukombinationen*. Beides greift <Name /> auf.
+
+Anstatt auf einen oberflächlichen „Level-Gimmick“ zu setzen, der innerhalb desselben Levels eingeführt, ausgebaut und schließlich [ausgereizt](<https://www.nintendo.com/en-gb/Games/Nintendo-3DS-games/New-Super-Mario-Bros-2-527668.html?srsltid=AY6E963yjsAr_FN1e_5CWLFeP1OHC-CKgY2B0Pi4mjaa9Npx0ix_TIH0>) wird, konzentriert sich <Name /> auf eine relativ kleine Auswahl an Mechaniken, die miteinander *interagieren* und immer wieder neu kombiniert werden. Das Leveldesign kann sie frei miteinander verbinden; jede neue Kombination schafft dadurch frische Spielsituationen. So bleibt die Anzahl der Mechaniken überschaubar und leicht verständlich, während die spielmechanische Komplexität und der Gestaltungsfreiraum exponentiell wachsen.
+
+<Video video={video_double_jump_chain}>
+    Die Objekte *Blasenfeld*, *Luft-Dash* und *Doppelsprung-Leine* lassen sich nacheinander zu einer einzigen flüssigen Bewegungskette verbinden.
+</Video>
+
+### Momentum-Platformer
+
+Spiele wie [N++](https://store.steampowered.com/app/230270/N_NPLUSPLUS/) und [OlliOlli World](https://store.steampowered.com/app/1190170/OlliOlli_World/) konzentrieren sich darauf, *Momentum* aufzubauen und beizubehalten. Wenn du einen Sprung verfehlst, besteht die Strafe normalerweise darin, Momentum und damit Geschwindigkeit – und Flow – zu verlieren. <Name /> verfolgt einen ähnlichen Ansatz und setzt nur selten Hindernisse ein, die dich sofort töten.
+
+<Figure image={image_no_spikes}>
+    In <Name /> ist ein Sprung schwierig, weil es schwer ist, ihn **unter Zeitdruck flüssig auszuführen** – nicht, weil Sofort-K.-o.-Hindernisse die nötige Präzision künstlich erhöhen.
+</Figure>
+
+### Spiele mit Fokus auf Speedruns
+
+Inspiriert von [Dustforce DX](https://store.steampowered.com/app/65300/Dustforce_DX/) und ähnlichen Spielen ermöglichen das Rangsystem und der tickgenaue[^1] Timer eine präzise Messung der Real-Time-Attack-Zeit (RTA). So lassen sich Zeiten zwischen verschiedenen Runs und mit denen anderer Spieler vergleichen. <Name /> richtet sich an alle, die ein Spiel meistern und sich darin kontinuierlich verbessern wollen, statt es nur einmal durchzuspielen.
+
+<Video video={video_ghost_chase}>
+    Ein Geist wie in Mario Kart zeigt dir eine Aufzeichnung deiner Bewegung aus deinem bisher besten Run. So kannst du deine Leistung ganz einfach mit früheren Versuchen vergleichen.
+</Video>
+
+[^1] Ein *Simulationsschritt* ist die kleinste Zeiteinheit, die von der Physiksimulation verarbeitet werden kann. Er ist unabhängig von der Bildrate des Spiels und von Ladebildschirmen. Eine auf Simulationsschritte genaue Zeitmessung ist daher die präziseste Methode zur Zeitmessung bei RTA.
+
+### Physik-Platformer
+
+Spiele wie [Rain World](https://store.steampowered.com/app/312520/Rain_World/) erreichen flüssige Animationen und Bewegungen, indem sie **Objekte als physikalische Systeme simulieren**. Dadurch entstehen realistische Bewegungen, die nicht durch die Widersprüche zwischen einer flüssig bewegten Figur und einer bild- oder zustandsbasierten Animation eingeschränkt werden.
+
+# Technologie
+
+<Video video={video_bubble_squish_bounce_pad}>
+    Die Spielfigur ist ein vollständig physikalisch simuliertes Softbody-Objekt und kann sich dadurch verformen.
+</Video>
+
+Deine Spielfigur kann sich realistisch strecken, zusammendrücken, hüpfen und zurückfedern. Dabei verändert sie ihre Form dynamisch wie Gummi. Diese und andere [Softbody-Objekte](https://en.wikipedia.org/wiki/Soft-body_dynamics) basieren auf einem partikelbasierten Physiksystem (mit [XPBD](<https://dl.acm.org/doi/abs/10.1145/2994258.2994272>)). Damit werden unter anderem Momentum, Gewicht, Rückstellkräfte, Verformung und viskoelastische Schwingungen – auch als „Jiggle“ bekannt – simuliert.
+
+<Video video={video_deceleration_surface}>
+    Dieses Material heftet sich an dich und ermöglicht es dir, an Wänden und Decken hängen zu bleiben. Jeder Fangarm hat eine eigene KI: Er versucht, den Spieler zu berühren, ohne dabei die Einschränkungen eines seilartigen Partikelsystems zu verletzen.
+</Video>
+
+## Beleuchtung
+
+Die extrem farbenfrohe, neonbeleuchtete Atmosphäre von <Name /> wird durch eine eigens entwickelte Engine ermöglicht, die **Hunderte beweglicher Lichtquellen rendern kann** – deutlich mehr als typische 2D-Engines. Außerdem unterstützt sie **Reflexionen** und **dynamisch geworfene Schatten**.
+
+<Video video={video_shadow_cast}>
+    Bei maximalem Flow hinterlässt die Spielfigur eine farbenfrohe Spur, beginnt ihre Farbe zu wechseln und strahlt hell genug, um Schatten zu werfen.
+</Video>
+
+## Prozedurale Grafik
+
+<Figure image={image_goal_break}>
+    Das genaue Muster dieses zerbrechenden Zielobjekts wird zufällig generiert und sieht deshalb bei jedem Durchlauf anders aus.
+</Figure>
+
+Auch wenn du ein Level in <Name /> immer wieder mit hoher Geschwindigkeit durchspielst, fühlt es sich nie repetitiv an. Denn Animationen, Texturen, Soundeffekte und viele weitere rein grafische Elemente werden **prozedural generiert**[^3]. Dabei bestimmt ein mathematisches System den Zustand eines Objekts. Da die Inhalte während des Spiels generiert werden, gibt es **unendlich viele Variationen** und **Muster wiederholen sich nie**. Beispiele für solche Systeme sind [zelluläre Automaten](<https://en.wikipedia.org/wiki/Cellular_automaton>), [Multifraktale](<https://en.wikipedia.org/wiki/Multifractal_system>) und [Reaktions-Diffusions-Systeme](<https://en.wikipedia.org/wiki/Reaction%E2%80%93diffusion_system>), die im Spiel mithilfe von Shadern in Echtzeit umgesetzt werden.
+
+<Video video={video_nebula}>
+    Diese Partikel, Formen und Wolken werden vollständig prozedural generiert. Dadurch kann die Spielfigur unendlich lange hindurchfallen, ohne dass sich ein Muster wiederholt.
+</Video>
+
+**Die Level selbst bleiben handgefertigt**: Jedes Hindernis und jedes Dekorationselement wird sorgfältig von Hand platziert. Damit das Spieldesign konsequent auf Flow ausgerichtet bleibt, werden keine spielrelevanten Objekte prozedural generiert.
+
+[^3] Kein Teil des Spiels oder der Engine wurde (oder wird) mithilfe eines externen LLM oder einer vergleichbaren promptbasierten KI generiert. Weitere Informationen findest du in unserer <Link text="KI-Richtlinie" href="faq#ai-policy" applyLocale />.
+
+---
+
+Eine **Demo** erscheint in Kürze. Dann kannst du selbst herausfinden, ob das Flow-Gefühl nur ein leeres Versprechen ist oder ob <Name /> sein Ziel erreicht: ein belohnendes Spielerlebnis zu bieten, das leicht zu lernen, aber schwer zu meistern ist.
+
+# Social Media
+
+Wenn du die Entwicklung von <Name /> verfolgen möchtest, folge uns auf unseren <Link text="Social-Media-Kanälen" href="contact" applyLocale />.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1611">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1617">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -110,7 +110,7 @@
   </object>
  </objectgroup>
  <objectgroup id="2" name="base">
-  <object id="1314" name="Spawn" type="PlayerSpawn" x="6384" y="-272">
+  <object id="1314" name="Spawn" type="PlayerSpawn" x="6065.82" y="694.667">
    <properties>
     <property name="is_visible" type="bool" value="false"/>
    </properties>
@@ -394,6 +394,21 @@
   </object>
   <object id="1610" type="SlipperyHitbox" x="7712" y="-576">
    <polygon points="0,0 128,0 128,-16 0,-16"/>
+  </object>
+  <object id="1611" type="SlipperyHitbox" x="6016" y="736">
+   <polygon points="160,0 160,158.771 161.17,189.102 169.621,219.818 180.634,246.223 197.359,271.268 218.621,293.319 247.901,306.624 278.442,313.951 320,320 672,320 672,352 -64,352 -64,0"/>
+  </object>
+  <object id="1612" type="AcceleratorSurface" x="6688" y="1056">
+   <polygon points="0,0 0,-192 32,-192 32,0"/>
+  </object>
+  <object id="1613" type="SlipperyHitbox" x="6720" y="656">
+   <polygon points="0,0 48,0 48,112 58.702,178.867 87.6805,238.974 141.835,275.401 208,288 368,288 368,400 0,400"/>
+  </object>
+  <object id="1614" type="Hitbox" x="7056" y="944">
+   <polygon points="0,0 48,-48 96,0 64,0 64,112 32,112 32,0"/>
+  </object>
+  <object id="1616" type="Hitbox" x="7360" y="768">
+   <polygon points="0,0 0,176 -240,176 -240,288 144,288 144,0"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">

@@ -17,22 +17,30 @@
     }
 
     noisy-frame {
-        display: inline-block;
+        display: block;
         width: 100%;
         position: relative;
-        outline-width: var(--outline-width);
         border-radius: calc(var(--outline-width) * 4);
         background: transparent !important;
+        padding: 0;
     }
 
     noisy-frame .noise-frame-canvas {
         position: absolute;
+        top: 0;
+        left: 0;
         z-index: 0;
         width: 100%;
         height: 100%;
         pointer-events: none;
         filter: var(--noisy-frame-canvas-filter, none);
         transition: filter 150ms ease;
+    }
+
+    noisy-frame .slot-wrapper {
+        position: relative;
+        padding-block: 40px;
+        box-sizing: border-box;
     }
 
     @media (prefers-reduced-motion: reduce) {

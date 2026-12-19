@@ -1,0 +1,100 @@
+---
+title: FAQ
+language: de
+shader: crystals
+---
+
+import Faq from "../../../components/faq.astro";
+import Link from "../../../components/link.astro";
+import Name from "../../../components/name.astro";
+
+# Allgemeines
+
+<Faq question="Wann erscheint das Spiel? Welche Features fehlen noch?" id="release-date">
+    Der Großteil der verbleibenden Arbeit von jetzt (Dezember 2026) bis zur Veröffentlichung der Demo besteht darin, zusätzliche Soundeffekte für verschiedene Spielmechaniken zu entwerfen. Sobald die geschlossene Testphase für die Demo beginnt, müssen voraussichtlich verschiedene plattformspezifische technische Probleme behoben werden, wie es bei der Veröffentlichung von Software üblich ist. Dieser Prozess wird voraussichtlich im Frühjahr 2027 abgeschlossen sein.
+
+    Zwischen der Demo und der Veröffentlichung des vollständigen Spiels müssen noch folgende Funktionen und Inhalte erstellt werden:
+    + zusätzliche Level-Layouts (alle gameplay-relevanten Elemente dafür sind bereits fertig)
+    + Hintergründe, nicht interaktive Objekte und andere rein visuelle Dekorationen, durch die sich die verschiedenen Level voneinander unterscheiden
+    + zusätzliche Musik für die verschiedenen Level
+    + Online-Infrastruktur, die es ermöglicht, Level-Replays und für Speedruns relevante Zeiten zu teilen
+
+    Ein Veröffentlichungstermin für das vollständige Spiel lässt sich derzeit noch nicht festlegen. Die Demo erscheint jedoch innerhalb der nächsten Monate. Anschließend kann abhängig vom Feedback und der zukünftigen Finanzierung ein konkreter Zeitplan für die Fertigstellung des vollständigen Spiels erstellt werden.
+</Faq>
+
+<Faq question="Verwendet das Spiel KI? Was bedeutet „prozedural“?" id="ai-policy">
+    Für das Spiel, diese Internetseite und unsere Social-Media-Kanäle wurden keine Texte, Bilder, Musik, Soundeffekte, Codebestandteile, Story- oder Gameplay-Ideen, Concept-Art oder sonstigen Inhalte mithilfe eines <Link text="LLM" href="https://en.wikipedia.org/wiki/Large_language_model" />, eines <Link text="T2I-Modells" href="https://en.wikipedia.org/wiki/Text-to-image_model" />, eines I2I-Modells oder eines anderen promptbasierten KI-Modells erstellt.
+
+    „Prozedural“ bezeichnet in diesem Zusammenhang die algorithmische Generierung von Spielinhalten, während das Spiel läuft. Die verwendeten Algorithmen nutzen weder <Link text="Stable Diffusion" href="https://en.wikipedia.org/wiki/Stable_Diffusion" /> (eine Art von T2I-Modell) noch eine Architektur, die Deep Learning mit Daten von Drittanbietern verwendet. Für die Erstellung von Assets im Spiel wurden weder Cloud-Dienste noch physische Server benötigt.
+
+    Um zu veranschaulichen, was prozedurales Generieren bedeutet, nehmen wir an, das Spiel benötigt den Soundeffekt einer klingenden Saite eines Musikinstruments. Um diesen Klang zu erzeugen, gibt es mehrere Möglichkeiten:
+    + Eine KI erstellt den Sound anhand eines Prompts. Diese Methode wurde aus offensichtlichen Gründen zu keinem Zeitpunkt verwendet.
+    + Das Klingen einer echten Saite wird mit einem Mikrofon aufgenommen. Assets dieser Art kommen im Spiel vor, gelten aber nicht als prozedural generiert.
+    + Die Saite wird im Code mithilfe einer mathematischen Funktion simuliert. Diese Simulation wird virtuell angeregt. Ihr resultierendes Verhalten wird gemessen und als Audiodatei exportiert. Während der Laufzeit spielt das Spiel dann diese generierte Audiodatei ab.
+
+    Dieselbe Methode der prozeduralen Generierung wurde auch für Texturen, Hintergründe und Animationen verwendet.
+
+    **Das Leveldesign ist nicht prozedural**: Jedes Objekt wird von Hand platziert. Das Spiel enthält keine automatisch generierten Levels, wie sie in anderen Genres wie <Link text="Roguelites" href="https://store.steampowered.com/tags/en/Roguelite/" /> üblich sind.
+</Faq>
+
+<Faq question="Wie viel wird das Spiel kosten?" id="cost">
+    Die Demo wird für alle kostenlos verfügbar sein. Für das fertige Spiel ist in Europa ein Verkaufspreis zwischen 12€ und 18€ und in den USA zwischen $14 und $19 vorgesehen.
+</Faq>
+
+<Faq question="Wie kann ich mithelfen?" id="contributing">
+    Wenn du dich an der Entwicklung beteiligen möchtest, kannst du als freiwilliger Playtester mitmachen. Melde dich bei uns über Social Media, vor allem, wenn du ein relativ seltenes PC-Setup hast (zum Beispiel Linux mit NVIDIA-Grafikkarte oder macOS).
+</Faq>
+
+# Technik
+
+<Faq question="Für welche Plattformen erscheint das Spiel?" id="platforms">
+    Die Demo wird für Windows und Linux auf Steam, itch.io und dieser Website erscheinen. Dass das Spiel auf dem Steam Deck einwandfrei läuft, hat sehr hohe Priorität. Für das vollständige Spiel ist außerdem eine Veröffentlichung für Nintendo Switch 1 und 2 geplant, aber noch nicht bestätigt. Weitere Konsolen sind nicht vorgesehen.
+
+    macOS wird offiziell nicht unterstützt. Eine inoffizielle Version auf Basis der Linux-Version könnte jedoch auch unter diesem Betriebssystem laufen.
+</Faq>
+
+<Faq question="Welche Mindestanforderungen an meinen Computer hat das Spiel?" id="system-specs">
+    Für ein optimales Spielerlebnis sollte dein Computer folgende Anforderungen erfüllen:
+
+    + mindestens 4 GB RAM
+    + einen Prozessor mit mindestens 8 Kernen
+    + eine Grafikkarte mit mindestens 1 GB VRAM
+    + einen Grafikkartentreiber, der OpenGL 4.3, OpenGL ES 3.1 und/oder Vulkan 1.0 unterstützt
+
+    Für Computer, die diese Anforderungen nicht erfüllen, gibt es in den Einstellungen mehrere Optionen, mit denen sich die visuelle Qualität zugunsten der Performance reduzieren lässt.
+</Faq>
+
+<Faq question="Wie melde ich einen Bug?" id="bug-report">
+    Wenn du auf einen Bug oder einen anderen Fehler stößt, der dazu führt, dass das Spiel beendet wird und ein roter Bildschirm mit einer Fehlermeldung erscheint, gehe je nach Betriebssystem folgendermaßen vor.
+
+    (Die Daten, die du mit dieser Methode sendest, enthalten keine personenbezogenen Informationen. Sie werden ausschließlich zur Untersuchung und Behebung des Fehlers verwendet und nicht gespeichert.)
+
+    ## Windows
+
+    1) Öffne den „Datei-Explorer“.
+    2) Füge `%APPDATA%/chroma_void/logs` in die Adressleiste ein, um den Log-Ordner zu öffnen.
+    3) Finde die neueste Datei in diesem Verzeichnis, indem du nach dem Änderungsdatum sortierst.
+    4) Klicke mit der rechten Maustaste auf die Datei und wähle „Komprimieren in … > ZIP-Datei“.
+    5) Sende die erstellte `.zip`-Datei zusammen mit einer Beschreibung des Spielgeschehens unmittelbar vor dem Fehler an `bugs@chroma-void.com`.
+
+    ## Linux
+
+    1) Öffne die Anwendung „Terminal“.
+    2) Füge `cd "${XDG_DATA_HOME:-$HOME/.local/share}/chroma_void/logs"` ins Terminal ein und drücke Enter, um in den Log-Ordner zu wechseln.
+    3) Füge `file="$(ls -t | head -n 1)"; gzip -k "$file" && echo "created ${file}.gz"` ins Terminal ein und drücke Enter.
+    4) Sende die erstellte `.gz`-Datei zusammen mit einer Beschreibung der Ereignisse unmittelbar vor dem Fehler an `bugs@chroma-void.com`.
+
+    ## macOS
+
+    macOS wird derzeit nicht offiziell unterstützt. Wenn du zur Entwicklung einer macOS-Version des Spiels beitragen möchtest, kannst du uns gerne Fehlerberichte an `bugs@chroma-void.com` schicken.
+</Faq>
+
+# Barrierefreiheit
+
+<Faq question="Ist das Spiel für Menschen mit eingeschränkter Beweglichkeit geeignet?" id="accessibility-motor">
+    Für <Name /> benötigst du zum Bewegen entweder einen Joystick oder vier Tasten (zum Beispiel WASD) sowie eine weitere Taste zum Springen. Damit eignet sich das Spiel relativ gut für Menschen mit eingeschränkter Beweglichkeit. Alle Tasten, einschließlich der Bewegungstasten, lassen sich frei neu belegen.
+</Faq>
+
+<Faq question="Können Menschen mit Photosensibilität oder Epilepsie das Spiel spielen?" id="accessibility-epilepsy">
+    Es wurde sehr darauf geachtet, dass das Spiel auch über längere Zeiträume hinweg visuell nicht zu belastend ist. Die Barrierefreiheitseinstellungen umfassen außerdem verschiedene Möglichkeiten, den Kontrast und die Leuchtkraft zu reduzieren.
+</Faq>
