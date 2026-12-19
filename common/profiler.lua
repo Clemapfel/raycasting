@@ -5,6 +5,7 @@ rt.settings.profiler = {
     n_measurements = 100000,
     max_stack_depth = 256,
     reference_duration = 1 / 60,
+    report_threshold = 0.1, -- percent
     out_folder = "profile",
     whitelist = {
         --"HairBody:update",
@@ -16,7 +17,8 @@ rt.settings.profiler = {
         "BVH:(.*)",
         "SoftBody:(.*)",
         "Spline:(.*)",
-        "BoostField:(.*)"
+        "BoostField:(.*)",
+        "(.*)"
     },
 
     blacklist = {
@@ -142,8 +144,6 @@ end
 
 function rt.Profiler:start_region(region)
     meta.typecheck(region, mt.String)
-
-    if _G.PROFILE ~= true then rt.error("In rt.Profiler: `_G.PROFILE` is disabled, modify conf.lua to enable profiling") end
 
     if self._is_recording == false then
         return
@@ -271,8 +271,12 @@ function rt.Profiler:notify_end_frame()
     end
 
     local capacity = self._measurement_capacity
-    local is_lag_frame = duration > rt.settings.profiler.reference_duration
+    local reference_duration = rt.settings.profiler.reference_duration
+    local is_lag_frame = duration > reference_duration
     local should_record_frame = self._lag_frames_only == false or is_lag_frame
+
+    -- divisor is never lower than the reference duration
+    local divisor = math.max(duration, reference_duration)
 
     if should_record_frame then
         _push(self._frame_stats, duration, capacity)
@@ -281,7 +285,7 @@ function rt.Profiler:notify_end_frame()
     for _, entry in pairs(self._data) do
         if should_record_frame then
             for _, measurement in ipairs(entry.pending_measurements) do
-                local normalized = measurement / duration
+                local normalized = measurement / divisor
 
                 _push(entry, normalized, capacity)
 
@@ -290,7 +294,7 @@ function rt.Profiler:notify_end_frame()
                 end
             end
 
-            _push_frame(entry, entry.frame_sum / duration, capacity)
+            _push_frame(entry, entry.frame_sum / divisor, capacity)
         end
 
         entry.pending_measurements = table.new(16, 0)
@@ -436,12 +440,8 @@ function rt.Profiler:report()
                 row.frame_stddev = _stddev(frame_data, frame_mean)
             end
 
-            local threshold = 0.0001
-            if row.max > threshold
-                or row.mean > threshold
-                or row.p50 > threshold
-                or row.frame_max > threshold
-            then
+            local threshold = 0.1 / 100
+            if row.frame_max > threshold then
                 table.insert(rows, row)
             end
         end
@@ -607,23 +607,50 @@ function rt.Profiler:should_profile(name)
     return false
 end
 
+local function _reset_ring(ring)
+    ring.n = 0
+    ring.sum = 0
+    ring.next_measurement = 1
+end
+
 function rt.Profiler:set_is_recording(b)
-    local stack = self._stack
-
-    for depth = 1, self._stack_size do
-        local i = (depth - 1) * _stack_stride
-
-        stack[i + _stack_start_offset] = 0
-        stack[i + _stack_child_time_offset] = 0
-        stack[i + _stack_entry_offset] = 0
+    if b == true and _G.PROFILE ~= true then
+        rt.error("In rt.Profiler: `_G.PROFILE` is disabled, modify conf.lua to enable profiling")
     end
 
-    self._stack_size = 0
-    self._frame_start_time = nil
-    for _, entry in pairs(self._data) do
-        entry.pending_measurements = table.new(16, 0)
-        entry.frame_sum = 0
+    if b == true then
+        -- reset
+        local stack = self._stack
+        for i = 1, self._max_stack_depth * _stack_stride do
+            stack[i] = 0
+        end
+        self._stack_size = 0
+        self._frame_start_time = nil
+        _reset_ring(self._frame_stats)
+
+        for _, entry in pairs(self._data) do
+            _reset_ring(entry)
+            _reset_ring(entry.lag)
+
+            entry.frame_n = 0
+            entry.frame_sum_total = 0
+            entry.frame_next = 1
+            entry.frame_sum = 0
+            entry.pending_measurements = table.new(16, 0)
+        end
+    else
+        local stack = self._stack
+        for i = 1, self._max_stack_depth * _stack_stride do
+            stack[i] = 0
+        end
+        self._stack_size = 0
+        self._frame_start_time = nil
+        for _, entry in pairs(self._data) do
+            entry.pending_measurements = table.new(16, 0)
+            entry.frame_sum = 0
+        end
     end
+
     self._is_recording = b
 
     if b == true then

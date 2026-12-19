@@ -44,9 +44,9 @@ do
         sprint_multiplier = 2,
         sprint_multiplier_transition_duration = 5 / 60,
 
-        position_history_n = 1000, -- n samples
+        position_history_n = 256, -- n samples
         position_history_sample_frequency = 5, -- px
-        velocity_history_n = 1000, -- n samples
+        velocity_history_n = 256, -- n samples
 
         min_solver_velocity_mix_factor = 0,
         max_solver_velocity_mix_factor = 0.75,  -- solver to non-solver ratio, reduce to dampe rest-forces
@@ -1644,10 +1644,6 @@ function rt.Player:update(delta)
             end
         end
 
-        local bounce_dx, bounce_dy = self:_update_bounce(delta)
-        next_velocity_x = next_velocity_x + bounce_dx
-        next_velocity_y = next_velocity_y + bounce_dy
-
         local is_sliding = false
 
         -- increase falling speed when holding down
@@ -1856,9 +1852,17 @@ function rt.Player:update(delta)
             end
         end
 
+        next_velocity_x, next_velocity_y = self:apply_damping(next_velocity_x, next_velocity_y)
         local turn_around_impulse_x, turn_around_impulse_y = self:_update_instant_turn_around(delta)
 
-        next_velocity_x, next_velocity_y = self:apply_damping(next_velocity_x, next_velocity_y)
+        local bounce_dx, bounce_dy = self:_update_bounce(delta)
+        next_velocity_x = next_velocity_x + bounce_dx
+        next_velocity_y = next_velocity_y + bounce_dy
+
+        if math.magnitude(bounce_dx, bounce_dy) > 0 then
+            dbg(rt.SceneManager:get_frame_index(), bounce_dx, bounce_dy)
+        end
+
         next_velocity_x = self._platform_velocity_x + next_velocity_x + turn_around_impulse_x
         next_velocity_y = self._platform_velocity_y + next_velocity_y + turn_around_impulse_y
 
@@ -1930,7 +1934,6 @@ function rt.Player:update(delta)
         self._last_bubble_force_x, self._last_bubble_force_y = next_force_x, next_force_y
 
         local bounce_dx, bounce_dy = self:_update_bounce(delta)
-
         if math.magnitude(bounce_dx, bounce_dy) > math.eps then
             self._bubble_body:apply_linear_impulse(
                 bounce_dx * mass_multiplier,

@@ -242,9 +242,7 @@ function ow.Bubble:_pop(dx, dy, pop_x, pop_y)
     local dist = math.distance(sx, sy, px, py)
     local t = math.min(1, dist / sr)
 
-
     -- relates how far away from the surface the player is during respawn to additional impulse
-    dbg(rt.SceneManager:get_frame_index(), "bounce", ndx, ndy)
     self._scene:get_player():bounce(ndx, ndy, rt.settings.overworld.bubble.bounce_impulse
         + math.mix(0, dist / rt.settings.overworld.bubble.inside_bounce_reference_length, t)
     )

@@ -15,8 +15,15 @@ rt.settings.player_body = {
     core_radius_offset = -3,
     body_radius_offset = 10,
 
-    core_bubble_config = {},
-    core_non_bubble_config = {},
+    core_bubble_config = {
+        enforce_collision = false,
+        enforce_self_collision = false
+    },
+
+    core_non_bubble_config = {
+        enforce_collision = false,
+        enforce_self_collision = false
+    },
 
     body_bubble_config = {
         anchor_compliance = 0,

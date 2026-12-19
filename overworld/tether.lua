@@ -1,4 +1,3 @@
-require "common.soft_body"
 require "common.path"
 
 rt.settings.overworld.tether = {
@@ -10,13 +9,13 @@ rt.settings.overworld.tether = {
 
     n_sub_steps = 2,
     distance_n_constraint_iterations = 2,
-    bending_n_constraint_iterations = 1,
+    bending_n_constraint_iterations = 2,
     enforce_distance = true,
     enforce_bending = true,
-    distance_compliance = 1e7,
-    bending_compliance = 1e7,
+    distance_compliance = 1e-7,
+    bending_compliance = 1e-5,
     damping = 1 - 0.3,
-    gravity = 9000
+    gravity = 4000
 }
 
 --- @class ow.Tether
@@ -33,38 +32,156 @@ function ow.Tether:instantiate()
 
     self._from_x, self._from_y = 0, 0
     self._to_x, self._to_y = 0, 0
-    self._rest_length = 0
 end
 
--- keep the packed record layout aligned with rt.SoftBody's particle data.
+-- tether only stores state used by its open-chain constraints.
 local _x_offset = 0
 local _y_offset = 1
 local _previous_x_offset = 2
 local _previous_y_offset = 3
 local _velocity_x_offset = 4
 local _velocity_y_offset = 5
-local _radius_offset = 6
-local _mass_offset = 7
-local _inverse_mass_offset = 8
-local _distance_previous_data_i_offset = 9
-local _distance_target_offset = 10
-local _distance_lambda_offset = 11
-local _circle_lambda_offset = 12
-local _bending_previous_data_i_offset = 13
-local _bending_next_data_i_offset = 14
-local _bending_rest_angle_cos_offset = 15
-local _bending_rest_angle_sin_offset = 16
-local _bending_lambda_offset = 17
-local _mesh_vertex_index_offset = 18
-local _non_rotation_rest_x_offset = 19
-local _non_rotation_rest_y_offset = 20
-local _non_rotation_weight_offset = 21
-local _non_rotation_lambda_x_offset = 22
-local _non_rotation_lambda_y_offset = 23
-local _particle_data_stride = _non_rotation_lambda_y_offset + 1
+local _inverse_mass_offset = 6
+local _distance_target_offset = 7
+local _distance_lambda_offset = 8
+local _bending_rest_angle_cos_offset = 9
+local _bending_rest_angle_sin_offset = 10
+local _bending_lambda_offset = 11
+
+local _particle_data_stride = _bending_lambda_offset + 1
 
 local _particle_i_to_data_offset = function(particle_i)
     return (particle_i - 1) * _particle_data_stride + 1 -- 1-based
+end
+
+-- local XPBD kernels specialized for an open rope chain.
+local function _pre_solve(
+    position_x, position_y,
+    velocity_x, velocity_y,
+    inverse_mass,
+    acceleration_x, acceleration_y,
+    delta
+)
+    local previous_x, previous_y = position_x, position_y
+
+    if inverse_mass > 0 then
+        velocity_x = velocity_x + acceleration_x * delta
+        velocity_y = velocity_y + acceleration_y * delta
+        position_x = position_x + velocity_x * delta
+        position_y = position_y + velocity_y * delta
+    else
+        velocity_x, velocity_y = 0, 0
+    end
+
+    return
+    position_x, position_y,
+    velocity_x, velocity_y,
+    previous_x, previous_y
+end
+
+local function _post_solve(
+    position_x, position_y,
+    previous_x, previous_y,
+    damping,
+    delta
+)
+    if delta <= 0 then
+        return 0, 0
+    end
+
+    return
+    damping * (position_x - previous_x) / delta,
+    damping * (position_y - previous_y) / delta
+end
+
+local function _enforce_exact_distance(
+    position_x, position_y, neighbor_x, neighbor_y,
+    inverse_mass, neighbor_inverse_mass,
+    target_distance,
+    alpha,
+    lambda_before
+)
+    local dx = position_x - neighbor_x
+    local dy = position_y - neighbor_y
+    local length = math.magnitude(dx, dy)
+
+    if length < math.eps then
+        return 0, 0, 0, 0, lambda_before
+    end
+
+    local denominator = inverse_mass + neighbor_inverse_mass + alpha
+    if denominator < math.eps then
+        return 0, 0, 0, 0, lambda_before
+    end
+
+    local constraint = length - target_distance
+    local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+    local lambda_new = lambda_before + delta_lambda
+
+    local nx = dx / length
+    local ny = dy / length
+
+    local scale = inverse_mass * delta_lambda
+    local neighbor_scale = neighbor_inverse_mass * delta_lambda
+
+    return
+    nx * scale, ny * scale,
+    -nx * neighbor_scale, -ny * neighbor_scale,
+    lambda_new
+end
+
+local function _enforce_bending(
+    ax, ay, bx, by, cx, cy,
+    inverse_mass_a, inverse_mass_b, inverse_mass_c,
+    cos_rest, sin_rest, alpha, lambda_before
+)
+    local ux, uy = bx - ax, by - ay
+    local vx, vy = cx - bx, cy - by
+    local u_length_sq = ux * ux + uy * uy
+    local v_length_sq = vx * vx + vy * vy
+
+    if u_length_sq < math.eps * math.eps or v_length_sq < math.eps * math.eps then
+        return 0, 0, 0, 0, 0, 0, lambda_before
+    end
+
+    local d = ux * vx + uy * vy
+    local c = ux * vy - uy * vx
+
+    local constraint = math.angle(
+        d * cos_rest + c * sin_rest,
+        c * cos_rest - d * sin_rest
+    )
+
+    local inverse_u_length_sq = 1 / u_length_sq
+    local inverse_v_length_sq = 1 / v_length_sq
+
+    local gax = -uy * inverse_u_length_sq
+    local gay = ux * inverse_u_length_sq
+    local gcx = -vy * inverse_v_length_sq
+    local gcy = vx * inverse_v_length_sq
+    local gbx = -gax - gcx
+    local gby = -gay - gcy
+
+    local weight_sum =
+    inverse_mass_a * (gax * gax + gay * gay)
+        + inverse_mass_b * (gbx * gbx + gby * gby)
+        + inverse_mass_c * (gcx * gcx + gcy * gcy)
+
+    local denominator = weight_sum + alpha
+    if denominator < math.eps then
+        return 0, 0, 0, 0, 0, 0, lambda_before
+    end
+
+    local delta_lambda = -(constraint + alpha * lambda_before) / denominator
+
+    return
+    inverse_mass_a * delta_lambda * gax,
+    inverse_mass_a * delta_lambda * gay,
+    inverse_mass_b * delta_lambda * gbx,
+    inverse_mass_b * delta_lambda * gby,
+    inverse_mass_c * delta_lambda * gcx,
+    inverse_mass_c * delta_lambda * gcy,
+    lambda_before + delta_lambda
 end
 
 local function _get_rest_angle(ax, ay, bx, by, cx, cy)
@@ -88,13 +205,12 @@ local function _append_position(points, x, y)
 end
 
 -- resample an open polyline by arc length without constructing a spline.
-local function _resample_polyline(points, n_points, t, cumulative_lengths, total_length)
+local function _resample_polyline(points, n_points, t, cumulative_lengths, total_length, segment_i)
     if n_points < 2 or total_length < math.eps then
-        return nil, nil
+        return nil, nil, segment_i
     end
 
     local target_length = math.clamp(t, 0, 1) * total_length
-    local segment_i = 1
     while segment_i < n_points - 1
         and cumulative_lengths[segment_i + 1] < target_length do
         segment_i = segment_i + 1
@@ -111,7 +227,8 @@ local function _resample_polyline(points, n_points, t, cumulative_lengths, total
     local ay = points[2 * segment_i]
     local bx = points[2 * (segment_i + 1) - 1]
     local by = points[2 * (segment_i + 1)]
-    return math.mix2(ax, ay, bx, by, segment_t)
+    local x, y = math.mix2(ax, ay, bx, by, segment_t)
+    return x, y, segment_i
 end
 
 --- @brief
@@ -170,10 +287,8 @@ function ow.Tether:tether(attachment_x, attachment_y, target_x, target_y)
 
         table.clear(data)
         self._n_particles = new_n_particles
-        self._rest_length = target_length
-
         local rest_segment_length = target_length / (new_n_particles - 1)
-        local radius = 0.5 * rest_segment_length
+        local resample_segment_i = 1
 
         for particle_i = 1, new_n_particles do
             local i = _particle_i_to_data_offset(particle_i)
@@ -181,12 +296,13 @@ function ow.Tether:tether(attachment_x, attachment_y, target_x, target_y)
 
             local x, y
             if cumulative_lengths ~= nil and old_total_length > math.eps then
-                x, y = _resample_polyline(
+                x, y, resample_segment_i = _resample_polyline(
                     old_points,
                     old_n_particles,
                     t,
                     cumulative_lengths,
-                    old_total_length
+                    old_total_length,
+                    resample_segment_i
                 )
             end
 
@@ -205,7 +321,6 @@ function ow.Tether:tether(attachment_x, attachment_y, target_x, target_y)
             end
 
             local is_pinned = particle_i == 1 or particle_i == new_n_particles
-            local mass = is_pinned and 0 or 1
 
             data[i + _x_offset] = x
             data[i + _y_offset] = y
@@ -213,31 +328,13 @@ function ow.Tether:tether(attachment_x, attachment_y, target_x, target_y)
             data[i + _previous_y_offset] = y
             data[i + _velocity_x_offset] = 0
             data[i + _velocity_y_offset] = 0
-            data[i + _radius_offset] = radius
-            data[i + _mass_offset] = mass
-            data[i + _inverse_mass_offset] = mass
-
-            data[i + _distance_previous_data_i_offset] =
-            (particle_i > 1) and _particle_i_to_data_offset(particle_i - 1) or 0
+            data[i + _inverse_mass_offset] = is_pinned and 0 or 1
             data[i + _distance_target_offset] =
             (particle_i > 1) and rest_segment_length or 0
             data[i + _distance_lambda_offset] = 0
-            data[i + _circle_lambda_offset] = 0
-
-            data[i + _bending_previous_data_i_offset] =
-            (particle_i > 1) and _particle_i_to_data_offset(particle_i - 1) or 0
-            data[i + _bending_next_data_i_offset] =
-            (particle_i < new_n_particles) and _particle_i_to_data_offset(particle_i + 1) or 0
             data[i + _bending_rest_angle_cos_offset] = 1
             data[i + _bending_rest_angle_sin_offset] = 0
             data[i + _bending_lambda_offset] = 0
-
-            data[i + _mesh_vertex_index_offset] = particle_i
-            data[i + _non_rotation_rest_x_offset] = 0
-            data[i + _non_rotation_rest_y_offset] = 0
-            data[i + _non_rotation_weight_offset] = 0
-            data[i + _non_rotation_lambda_x_offset] = 0
-            data[i + _non_rotation_lambda_y_offset] = 0
         end
 
         -- cache each interior particle's rest angle for the bending constraint.
@@ -293,58 +390,45 @@ function ow.Tether:update(delta)
     end
 
     local tether_settings = rt.settings.overworld.tether
-    local softbody_defaults = rt.settings.soft_body.default
 
-    local get_setting = function(name)
-        local override = tether_settings[name]
-        if override ~= nil then
-            return override
+    local get_setting = function(name, fallback)
+        local value = tether_settings[name]
+        if value ~= nil then
+            return value
         end
-        return softbody_defaults[name]
+        return fallback
     end
 
-    local n_sub_steps = math.clamp(math.floor(get_setting("n_sub_steps") or 1), 1, 8)
+    local n_sub_steps = math.clamp(math.floor(get_setting("n_sub_steps", 1)), 1, 8)
     local sub_delta = delta / n_sub_steps
     local sub_delta_squared = sub_delta * sub_delta
 
-    local distance_compliance = get_setting("distance_compliance") or 0
-    local bending_compliance = get_setting("bending_compliance") or 0
+    local distance_compliance = get_setting("distance_compliance", 0)
+    local bending_compliance = get_setting("bending_compliance", 0)
     local distance_alpha = distance_compliance / sub_delta_squared
     local bending_alpha = bending_compliance / sub_delta_squared
 
-    local default_n_constraint_iterations =
-    tether_settings.n_constraint_iterations or softbody_defaults.n_constraint_iterations
+    local default_n_constraint_iterations = get_setting("n_constraint_iterations", 1)
     local distance_n_constraint_iterations = math.clamp(math.floor(
-        tether_settings.distance_n_constraint_iterations
-            or softbody_defaults.distance_n_constraint_iterations
-            or default_n_constraint_iterations
-            or 1
+        get_setting("distance_n_constraint_iterations", default_n_constraint_iterations)
     ), 1, 8)
     local bending_n_constraint_iterations = math.clamp(math.floor(
-        tether_settings.bending_n_constraint_iterations
-            or softbody_defaults.bending_n_constraint_iterations
-            or default_n_constraint_iterations
-            or 1
+        get_setting("bending_n_constraint_iterations", default_n_constraint_iterations)
     ), 1, 8)
 
-    local damping = get_setting("damping") or 1
-    local gravity_x, gravity_y = 0, get_setting("gravity") or 0
-    local enforce_distance = get_setting("enforce_distance") ~= false
-    local enforce_bending = get_setting("enforce_bending") == true
+    local damping = get_setting("damping", 1)
+    local gravity_x, gravity_y = 0, get_setting("gravity", 0)
+    local enforce_distance = get_setting("enforce_distance", true) ~= false
+    local enforce_bending = get_setting("enforce_bending", true) ~= false
 
     local data = self._particle_data
     local n_particles = self._n_particles
-
-    local pre_solve = rt.SoftBody._pre_solve
-    local post_solve = rt.SoftBody._post_solve
-    local enforce_exact_distance = rt.SoftBody._enforce_exact_distance
-    local enforce_bending_constraint = rt.SoftBody._enforce_bending
 
     for _ = 1, n_sub_steps do
         -- predict particle positions and reset per-substep constraint lambdas.
         for particle_i = 1, n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            local new_x, new_y, new_vx, new_vy, previous_x, previous_y = pre_solve(
+            local new_x, new_y, new_vx, new_vy, previous_x, previous_y = _pre_solve(
                 data[i + _x_offset],
                 data[i + _y_offset],
                 data[i + _velocity_x_offset],
@@ -373,7 +457,7 @@ function ow.Tether:update(delta)
             start_i, end_i, i_step = 1, n_particles, 1
         end
 
-        -- solve bending before distance constraints, as in rt.SoftBody:update.
+        -- solve bending before distance constraints.
         if enforce_bending then
             local first_center_i, last_center_i
             if self._reverse_iteration then
@@ -385,38 +469,36 @@ function ow.Tether:update(delta)
             for _ = 1, bending_n_constraint_iterations do
                 for particle_i = first_center_i, last_center_i, i_step do
                     local bi = _particle_i_to_data_offset(particle_i)
-                    local ai = data[bi + _bending_previous_data_i_offset]
-                    local ci = data[bi + _bending_next_data_i_offset]
+                    local ai = _particle_i_to_data_offset(particle_i - 1)
+                    local ci = _particle_i_to_data_offset(particle_i + 1)
 
-                    if ai ~= 0 and ci ~= 0 then
-                        local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
-                        local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-                        local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
+                    local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
+                    local bx, by = data[bi + _x_offset], data[bi + _y_offset]
+                    local cx, cy = data[ci + _x_offset], data[ci + _y_offset]
 
-                        local correction_ax, correction_ay,
-                        correction_bx, correction_by,
-                        correction_cx, correction_cy,
-                        lambda_new = enforce_bending_constraint(
-                            ax, ay,
-                            bx, by,
-                            cx, cy,
-                            data[ai + _inverse_mass_offset],
-                            data[bi + _inverse_mass_offset],
-                            data[ci + _inverse_mass_offset],
-                            data[bi + _bending_rest_angle_cos_offset],
-                            data[bi + _bending_rest_angle_sin_offset],
-                            bending_alpha,
-                            data[bi + _bending_lambda_offset]
-                        )
+                    local correction_ax, correction_ay,
+                    correction_bx, correction_by,
+                    correction_cx, correction_cy,
+                    lambda_new = _enforce_bending(
+                        ax, ay,
+                        bx, by,
+                        cx, cy,
+                        data[ai + _inverse_mass_offset],
+                        data[bi + _inverse_mass_offset],
+                        data[ci + _inverse_mass_offset],
+                        data[bi + _bending_rest_angle_cos_offset],
+                        data[bi + _bending_rest_angle_sin_offset],
+                        bending_alpha,
+                        data[bi + _bending_lambda_offset]
+                    )
 
-                        data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
-                        data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
-                        data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
-                        data[bi + _y_offset] = data[bi + _y_offset] + correction_by
-                        data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
-                        data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
-                        data[bi + _bending_lambda_offset] = lambda_new
-                    end
+                    data[ai + _x_offset] = data[ai + _x_offset] + correction_ax
+                    data[ai + _y_offset] = data[ai + _y_offset] + correction_ay
+                    data[bi + _x_offset] = data[bi + _x_offset] + correction_bx
+                    data[bi + _y_offset] = data[bi + _y_offset] + correction_by
+                    data[ci + _x_offset] = data[ci + _x_offset] + correction_cx
+                    data[ci + _y_offset] = data[ci + _y_offset] + correction_cy
+                    data[bi + _bending_lambda_offset] = lambda_new
                 end
             end
         end
@@ -424,16 +506,15 @@ function ow.Tether:update(delta)
         if enforce_distance then
             for _ = 1, distance_n_constraint_iterations do
                 for particle_i = start_i, end_i, i_step do
-                    local ai = _particle_i_to_data_offset(particle_i)
-                    local bi = data[ai + _distance_previous_data_i_offset]
-
-                    if bi ~= 0 then
+                    if particle_i > 1 then
+                        local ai = _particle_i_to_data_offset(particle_i)
+                        local bi = _particle_i_to_data_offset(particle_i - 1)
                         local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                         local bx, by = data[bi + _x_offset], data[bi + _y_offset]
 
                         local correction_ax, correction_ay,
                         correction_bx, correction_by,
-                        lambda_new = enforce_exact_distance(
+                        lambda_new = _enforce_exact_distance(
                             ax, ay,
                             bx, by,
                             data[ai + _inverse_mass_offset],
@@ -456,7 +537,7 @@ function ow.Tether:update(delta)
         -- reconstruct velocities after the constraint corrections.
         for particle_i = 1, n_particles do
             local i = _particle_i_to_data_offset(particle_i)
-            local velocity_x, velocity_y = post_solve(
+            local velocity_x, velocity_y = _post_solve(
                 data[i + _x_offset],
                 data[i + _y_offset],
                 data[i + _previous_x_offset],

@@ -1026,7 +1026,7 @@ do
             end
         end
 
-        self._instance_data_buffer:replace_data(self._instance_data_buffer_data)
+        self._instance_data_buffer:replace_data(self._instance_data_buffer_data:get_native())
     end
 
     function ow.BoostField:_draw_particles()

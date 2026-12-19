@@ -453,8 +453,7 @@ function ow.FireflyManager:update(delta)
     local core_radius_factor = rt.settings.overworld.firefly_particle.core_radius_factor
     local px, py = self._scene:get_player():get_position()
 
-    local path =  self._scene:get_player():get_past_position_path()
-    local max_path_t = math.min(1, settings.max_follow_offset / path:get_length())
+    local path, max_path_t = nil, nil
 
     local data = self._data
     local radius = rt.settings.overworld.fireflies.radius
@@ -499,6 +498,11 @@ function ow.FireflyManager:update(delta)
         -- find target
         local target_x, target_y
         if state == STATE_FOLLOWING then
+            if path == nil then
+                path = self._scene:get_player():get_past_position_path()
+                max_path_t = math.min(1, settings.max_follow_offset / path:get_length())
+            end
+
             target_x, target_y = path:at(math.mix(0, max_path_t, data[i + _follow_offset]))
 
             local dx, dy = data[i + _repel_target_x_offset], data[i + _repel_target_y_offset]

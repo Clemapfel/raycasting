@@ -14,7 +14,7 @@ do
         line_width = radius / 12,
 
         n_sub_steps = 2,
-        n_particles = 128,
+        n_particles = 16,
         distance_compliance = 0.0,
         collision_compliance = 0.0,
         bending_compliance = 0.01,
@@ -282,8 +282,8 @@ function rt.PlayerInputSmoothing:update(delta)
     end
 
     self:_update_band(self._control_band, delta, true)
-    self:_update_band(self._jump_band, delta, false)
-    self:_update_band(self._sprint_band, delta, false)
+    --self:_update_band(self._jump_band, delta, false)
+    --self:_update_band(self._sprint_band, delta, false)
 end
 
 function rt.PlayerInputSmoothing:_update_band(band, delta, enforce_collision)

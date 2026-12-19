@@ -29,7 +29,7 @@ vec4 position(mat4 transform_projection, vec4 vertex_position)
 {
     vec3 dxyz = vertex_position.xyz;
 
-    dxyz *= scale;
+    dxyz *= scale * vec3(1.0, -1.0, 1.0);
 
     #if IS_BLOOM != 1
         dxyz = rotate(dxyz, rotation);
@@ -55,10 +55,6 @@ float gaussian(float x, float ramp)
 varying vec3 world_position;
 varying vec4 vertex_color;
 
-const vec3 light_direction = vec3(0.2, -1.0, 0.0);
-const float ambient_strength = 0.35;
-const float shadow_falloff = 1.0;
-
 uniform float intensity;
 
 vec4 effect(vec4 color, sampler2D tex, vec2 texture_coords, vec2 screen_coords) {
@@ -77,7 +73,7 @@ vec4 effect(vec4 color, sampler2D tex, vec2 texture_coords, vec2 screen_coords) 
         const float shadow_falloff = 1.0;
 
         vec3 normal = normalize(cross(dFdx(world_position), dFdy(world_position)));
-        vec3 light_dir = normalize(-light_direction);
+        vec3 light_dir = normalize(light_direction);
 
         float diffuse_dot = max(dot(normal, light_dir), 0.0);
         float diffuse = pow(diffuse_dot, shadow_falloff);
