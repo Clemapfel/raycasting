@@ -50,6 +50,8 @@ local _type_typename = "Type"
 local _union_typename = "Union"
 local _enum_typename = "Enum"
 local _array_typename = "Array"
+local _function_typename = "Function"
+local _optional_typename = "Optional"
 
 -- shared type data
 local _type_to_name = {}
@@ -181,10 +183,10 @@ meta.Enum = _new_native_type(_enum_typename)
 meta.Union = _new_native_type(_union_typename)
 
 --- @class meta.Optional
-meta.Optional = _new_native_type("Optional")
+meta.Optional = _new_native_type(_optional_typename)
 
 --- @class meta.Array
-meta.Array = _new_native_type("Array")
+meta.Array = _new_native_type(_array_typename)
 
 do
     local function _union_tostring(self)
@@ -233,16 +235,48 @@ do
         return _array_typename .. "<" .. tostring(self.type) .. ">"
     end
 
+    local function _function_tostring(self)
+        return _function_typename .. "<" .. tostring(self.return_type) .. ">"
+    end
+
+    getmetatable(meta.Function).__call = function(self, ...)
+        local argument_count = select("#", ...)
+        if argument_count ~= 1 then
+            rt.error("In meta.Function: wrong number of arguments, expected `1`, got `", argument_count, "`")
+        end
+
+        local return_type = select(1, ...)
+        rt.assert(meta.is_type(return_type), "In meta.Function: argument #1 is not a type")
+
+        local out = _new_type(_function_typename, meta.Function)
+        local metatable = _get_metatable(out)
+        metatable.__is_native = true
+        metatable.__tostring = _function_tostring
+        out.return_type = return_type
+
+        _name_to_type[_function_typename] = meta.Function
+        return out
+    end
+
     getmetatable(meta.Array).__call = function(self, ...)
-        if select("#", ...) == nil then rt.error("In meta.Array: wrong number of arguments, expected `2`, got `", select("#", ...), "`") end
+        local argument_count = select("#", ...)
+        if argument_count ~= 1 then
+            rt.error("In meta.Array: wrong number of arguments, expected `1`, got `", argument_count, "`")
+        end
+
+        local element_type = select(1, ...)
+        rt.assert(meta.is_type(element_type), "In meta.Array: argument #1 is not a type")
+
         local out = _new_native_type(_array_typename)
         local metatable = _get_metatable(out)
         metatable.__typename = _array_typename
         metatable.__tostring = _array_tostring
-        out.type = select(1, ...)
+        out.type = element_type
+        out.isa = function(x)
+            return meta.is_array(x, element_type)
+        end
 
-        rt.assert(meta.is_type(out.type), "In meta.Array: argument #1 is not a type")
-
+        _name_to_type[_array_typename] = meta.Array
         return out
     end
 end
@@ -316,11 +350,14 @@ function meta.is_table(x)
     return _g_type(x) == "table"
 end
 
-function meta.is_array(x)
+function meta.is_array(x, element_type)
     if _g_type(x) ~= "table" then return false end
-    for i, element in ipairs(x) do
-        if not meta.isa(element, x.type) then return false end
+    if element_type == nil then return true end
+
+    for _, element in pairs(x) do
+        if not meta.isa(element, element_type) then return false end
     end
+
     return true
 end
 
@@ -1458,6 +1495,11 @@ do
     end
 end
 
+--- @brief
+function meta.call(x, which, ...)
+    return x[which](x, ...)
+end
+
 if DEBUG then
     function meta.install(instance, values)
         meta.typecheck(instance, meta.Any, values, meta.Table)
@@ -1532,22 +1574,25 @@ do
             if not _is_reserved_key(key) then
                 local value = input[key]
                 if meta.is_type(schema_t) then
-                    if meta.get_typename(schema_t) == _array_typename then
-                        -- do arrays manually so error message can have the violating index
+                    if meta.get_typename(schema_t) == _array_typename and schema_t ~= meta.Array then
                         if not meta.is_table(value) then
                             return false, string.paste("key `", _to_key(prefix, key), "`: expected `", schema_t, "`, got `", meta.typeof(value), "`")
-                        else
-                            local element_type = schema_t.type
-                            for i, array_value in ipairs(value) do
-                                if not meta.isa(array_value, element_type) then
-                                    return false, string.paste("key `", _to_key(prefix, key), "` wrong element type for `", schema_t, "` at index `", i, "`: expected `", element_type, "`, got, `", meta.typeof(array_value), "`")
-                                end
+                        end
+
+                        local element_type = schema_t.type
+                        for array_key, array_value in pairs(value) do
+                            if not meta.isa(array_value, element_type) then
+                                local array_prefix = table.deepcopy(prefix)
+                                table.insert(array_prefix, key)
+                                return false, string.paste("key `", _to_key(array_prefix, array_key), "`: expected `", element_type, "`, got `", meta.typeof(array_value), "`")
+                            end
+
+                            if not meta.is_integer(array_key) then
+                                return false, string.paste("key `", _to_key(array_prefix, array_key), "` is not an integer")
                             end
                         end
-                    else
-                        if not meta.isa(value, schema_t) then
-                            return false, string.paste("key `", _to_key(prefix, key), "`: expected `", schema_t, "`, got `", meta.typeof(value), "`")
-                        end
+                    elseif not meta.isa(value, schema_t) then
+                        return false, string.paste("key `", _to_key(prefix, key), "`: expected `", schema_t, "`, got `", meta.typeof(value), "`")
                     end
                 else -- schema_t confirmed nested table in check_schema_correctness
                     if not meta.is_table(value) then

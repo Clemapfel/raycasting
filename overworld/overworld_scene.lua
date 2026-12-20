@@ -51,6 +51,7 @@ rt.settings.overworld_scene = {
 ow.OverworldScene = meta.class("OverworldScene", rt.Scene)
 meta.add_signal(ow.OverworldScene, "reset")
 
+--- @enum StageEntryMode
 ow.StageEntryMode = {
     INSTANT = "INSTANT",
     TITLE_CARD = "TITLE_CARD",

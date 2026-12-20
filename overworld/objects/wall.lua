@@ -6,11 +6,6 @@ rt.settings.overworld.wall = {
     world_size = 2048,
 }
 
-local schema = meta.schema({
-    opacity = mt.Optional(ow.Number),
-    pattern = mt.Optional(ow.String)
-})
-
 --- @class ow.Wall
 ow.Wall = meta.class("Wall")
 
@@ -20,6 +15,11 @@ ow.WallPatternType = meta.enum("WallPatternType", {
     SQUARES = "SQUARES",
     SPHERES = "SPHERES",
     TRIANGLES = "TRIANGLES"
+})
+
+local schema = meta.schema({
+    opacity = mt.Optional(ow.Number),
+    pattern = mt.Optional(ow.WallPatternType)
 })
 
 local _textures_initialized = false
@@ -51,8 +51,9 @@ function ow.Wall:instantiate(object, stage, scene)
 
     local pattern = object:get_string("pattern") or ow.WallPatternType.FLAT
     self._pattern = string.upper(pattern)
-    meta.typecheck(self._pattern, ow.WallPatternType)
+    rt.assert(meta.is_enum_value(self._pattern, ow.WallPatternType), "In ow.Wall: unhandled `texture` type `", self._pattern, "`")
 
+    dbg(_pattern_type_to_texture[self._pattern], self._pattern)
     local texture = _pattern_type_to_texture[self._pattern]
     local mesh = self._mesh
     mesh:set_texture(texture)

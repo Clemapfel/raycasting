@@ -459,7 +459,7 @@ end
 
 --- @brief
 function ow.BoostField:draw_bloom()
-    if not self._is_visible and not self._stage:get_is_body_visible(self._body) then return end
+    if not self._is_visible or not self._stage:get_is_body_visible(self._body) then return end
 
     local offset_x, offset_y = self._body:get_position()
     love.graphics.setLineWidth(3)
@@ -478,7 +478,7 @@ end
 
 --- @brief
 function ow.BoostField:collect_segment_lights(callback)
-    if not self._is_visible and not self._stage:get_is_body_visible(self._body) then return end
+    if not self._is_visible or not self._stage:get_is_body_visible(self._body) then return end
 
     local t = rt.settings.overworld.boost_field.segment_light_intensity
     local offset_x, offset_y = self._body:get_position()

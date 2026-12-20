@@ -39,7 +39,7 @@ end
 
 --- @brief
 function ow.ShadowCast:set_intensity(t)
-    self._intensity = t
+    self._intensity = 1 --TODO t
 end
 
 --- @brief

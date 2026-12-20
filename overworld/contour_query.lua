@@ -36,11 +36,13 @@ ow.ContourTag = {
 ow.ContourTag = meta.enum("ContourTag", ow.ContourTag)
 
 -- interface
-local _get_contour = "get_contour"
-local _get_contour_offset = "get_contour_offset"
-local _get_contour_type = "get_contour_type"
-local _get_contour_is_active = "get_contour_is_active"
-local _get_contour_tags = "get_contour_tags"
+ow.ContourQuery.Interface = meta.schema({
+    get_contour = meta.Optional(meta.Function(meta.Array(rt.Polyline))),
+    get_contour_type = meta.Optional(meta.Function(ow.ContourType)),
+    get_contour_offset = meta.Optional(meta.Function(meta.Array(meta.Number))),
+    get_contour_is_active = meta.Optional(meta.Function(meta.Boolean)),
+    get_contour_tags = meta.Optional(meta.Function(meta.Array(ow.ContourTag)))
+})
 
 --- @brief
 function ow.ContourQuery:instantiate(...)
@@ -54,8 +56,15 @@ function ow.ContourQuery:instantiate(...)
     end
 end
 
-local _call = function(object, name, ...)
-    return object[name](object, ...)
+local function _get_interface(object)
+    local interface = {}
+    for key in pairs(ow.ContourQuery.Interface) do
+        if meta.is_string(key) then
+            interface[key] = object[key]
+        end
+    end
+    ow.ContourQuery.Interface:validate(interface)
+    return interface
 end
 
 local function _rebuild_bvh(self, changed_entry, new_contours)
@@ -187,13 +196,13 @@ function ow.ContourQuery:initialize(objects)
     }
 
     for object in values(objects) do
-        -- verify interface
-        if meta.is_function(object[_get_contour]) then
-            local contours = { _call(object, _get_contour) }
+        local interface = _get_interface(object)
+        if meta.is_function(interface.get_contour) then
+            local contours = { interface.get_contour(object) }
             local mode = ow.ContourType.STATIC
             local query_mode = false
-            if meta.is_function(object[_get_contour_type]) then
-                mode = _call(object, _get_contour_type)
+            if meta.is_function(interface.get_contour_type) then
+                mode = interface.get_contour_type(object)
                 rt.assert(meta.is_enum_value(mode, ow.ContourType), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour_mode` does not return an enum value of `ow.ContourType`, got `", meta.typeof(mode), "`")
                 query_mode = true
             end
@@ -205,16 +214,16 @@ function ow.ContourQuery:initialize(objects)
 
                 local offset_x, offset_y = 0, 0
                 local query_offset = false
-                if meta.is_function(object[_get_contour_offset]) then
-                    offset_x, offset_y = _call(object, _get_contour_offset)
+                if meta.is_function(interface.get_contour_offset) then
+                    offset_x, offset_y = interface.get_contour_offset(object)
                     rt.assert(meta.is_number(offset_x) and meta.is_number(offset_y), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour_offset` does not return `Number, Number`")
                     query_offset = true
                 end
 
                 local is_active = true
                 local query_active = false
-                if meta.is_function(object[_get_contour_is_active]) then
-                    is_active = _call(object, _get_contour_is_active)
+                if meta.is_function(interface.get_contour_is_active) then
+                    is_active = interface.get_contour_is_active(object)
                     rt.assert(meta.is_boolean(is_active), "In ow.ContourQuery: object `", meta.typeof(object), ".get_contour_is_active` does not return a `Boolean`")
                     query_active = true
                 end
@@ -222,8 +231,8 @@ function ow.ContourQuery:initialize(objects)
 
                 local has_type = {} -- Set<ow.ContourTag>
                 local query_type = false
-                if meta.is_function(object[_get_contour_tags]) then
-                    local types = { _call(object, _get_contour_tags) }
+                if meta.is_function(interface.get_contour_tags) then
+                    local types = { interface.get_contour_tags(object) }
                     for i, type in ipairs(types) do
                         rt.assert(meta.is_enum_value(type, ow.ContourTag), "In ow.Contourmanager: object `", meta.typeof(object), ".get_contour_type` does not return one or more `ow.ContourTag`, got `", meta.typeof(type), "` for return value `", i, "`")
                         has_type[type] = true
@@ -302,11 +311,12 @@ function ow.ContourQuery:update(stage)
         local offset_delta_x, offset_delta_y = 0, 0
 
         local object = entry.object
+        local interface = _get_interface(object)
 
         local mode = entry.mode
         if mode ~= ow.ContourType.STATIC then
             if entry.should_query_offset then
-                local new_offset_x, new_offset_y = _call(object, _get_contour_offset)
+                local new_offset_x, new_offset_y = interface.get_contour_offset(object)
                 if math.distance(entry.offset_x, entry.offset_y, new_offset_x, new_offset_y) > 1 then
                     offset_delta_x = new_offset_x - entry.offset_x
                     offset_delta_y = new_offset_y - entry.offset_y
@@ -331,7 +341,7 @@ function ow.ContourQuery:update(stage)
         end
 
         if mode == ow.ContourType.DYNAMIC then
-            local new_contours = { _call(object, _get_contour) }
+            local new_contours = { interface.get_contour(object) }
             local contour_count_changed = #entry.contours ~= #new_contours
             local contour_changed = contour_count_changed
 
@@ -411,7 +421,7 @@ function ow.ContourQuery:update(stage)
         end
 
         if entry.should_query_is_active then
-            local new_active = _call(object, _get_contour_is_active)
+            local new_active = interface.get_contour_is_active(object)
             for hash in values(entry.hashes) do
                 self._bvh:object_set_is_active(hash, entry.is_active)
             end

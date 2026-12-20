@@ -99,53 +99,19 @@ do
 end
 
 local _throw_type_error = function(scope, i, expected, got)
-    _error(
-        "In functional-lua: ",
-        scope,
-        ": wrong argument type for argument #",
-        i,
-        ": expected `",
-        expected,
-        "`, got `",
-        got,
-        "`"
-    )
+    _error("In functional-lua: ", scope, ": wrong argument type for argument #", i, ": expected `", expected, "`, got `", got, "`")
 end
 
 local _throw_vararg_n_error = function(scope, expected, got)
-    _error(
-        "In functional-lua: ",
-        scope,
-        ": incorrect number of arguments, expected `",
-        expected,
-        "`, got `",
-        got,
-        "`"
-    )
+    _error("In functional-lua: ", scope, ": incorrect number of arguments, expected `", expected, "`, got `", got, "`")
 end
 
 local _throw_argument_type_error = function(scope, i, from, to)
-    _error(
-        "In functional-lua: ",
-        scope,
-        ": unable to convert argument #",
-        i,
-        " of type `",
-        from,
-        "` to `",
-        to,
-        "`"
-    )
+    _error("In functional-lua: ", scope, ": unable to convert argument #", i, " of type `", from, "` to `", to, "`")
 end
 
 local _throw_coercion_error = function(value, to)
-    _error(
-        "In functional-lua: unable to convert `",
-        value,
-        "` to `",
-        to,
-        "`"
-    )
+    _error("In functional-lua: unable to convert `", value, "` to `", to, "`")
 end
 
 

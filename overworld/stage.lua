@@ -809,13 +809,7 @@ function ow.Stage:reset()
 
     self._light_map_bodies = {}
     self._darkness_mask_bodies = {}
-
-    -- reset geometry
-    self._contour_query:reset()
-
-    self._paint_spatter:reset()
-    self._shadow_cast:reset()
-    self._mirror:reset()
+    self._contour_query:clear_paint()
 
     self:signal_emit("reset")
 end

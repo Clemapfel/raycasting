@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1744,
+  nextobjectid = 1749,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -485,33 +485,12 @@ return {
           properties = {}
         },
         {
-          id = 1736,
-          name = "",
-          type = "Wall",
-          shape = "polygon",
-          x = 5664,
-          y = 240,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = -64, y = 1632 },
-            { x = 3552, y = 1664 },
-            { x = 3440, y = -224 },
-            { x = 464, y = -192 }
-          },
-          properties = {}
-        },
-        {
           id = 1737,
           name = "",
           type = "CameraBounds",
           shape = "polygon",
-          x = 5776,
-          y = 368,
+          x = 5777,
+          y = 369,
           width = 0,
           height = 0,
           rotation = 0,
@@ -544,6 +523,86 @@ return {
             { x = 1248, y = 0 },
             { x = 1248, y = 528 },
             { x = 128, y = 528 }
+          },
+          properties = {}
+        },
+        {
+          id = 1746,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 8832,
+          y = 944,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 192, y = 16 },
+            { x = 208, y = 880 },
+            { x = -1072, y = 768 },
+            { x = -1072, y = 368 },
+            { x = -1072, y = 192 },
+            { x = -1088, y = 192 },
+            { x = -1104, y = 176 },
+            { x = -1104, y = 0 }
+          },
+          properties = {
+            ["pattern"] = "spheres"
+          }
+        },
+        {
+          id = 1747,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 7152,
+          y = 512,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 64, y = -80 },
+            { x = 0, y = -144 },
+            { x = 0, y = -352 },
+            { x = 880, y = -368 },
+            { x = 880, y = -176 },
+            { x = 816, y = -112 },
+            { x = 880, y = -64 },
+            { x = 880, y = 288 },
+            { x = 192, y = 224 }
+          },
+          properties = {
+            ["texture"] = "triangles"
+          }
+        },
+        {
+          id = 1748,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 6352,
+          y = 576,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = -320 },
+            { x = -656, y = -320 },
+            { x = -656, y = 992 },
+            { x = -64, y = 992 },
+            { x = -64, y = 886.168 },
+            { x = -64, y = 816 },
+            { x = -64, y = 480 },
+            { x = -64, y = 80 },
+            { x = 0, y = 80 }
           },
           properties = {}
         }
@@ -1301,20 +1360,6 @@ return {
           properties = {
             ["count"] = 16
           }
-        },
-        {
-          id = 1504,
-          name = "",
-          type = "",
-          shape = "point",
-          x = 3584,
-          y = -448,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
         },
         {
           id = 1505,
@@ -2251,7 +2296,7 @@ return {
             { x = 0, y = 784 },
             { x = 320, y = 784 },
             { x = 336, y = 800 },
-            { x = 335.523, y = 816 },
+            { x = 351.708, y = 815.619 },
             { x = 304, y = 816 },
             { x = 304, y = 800 },
             { x = -16, y = 800 },
@@ -2383,7 +2428,9 @@ return {
             { x = 89.196, y = 80 },
             { x = 96, y = 80 },
             { x = 96, y = 0 },
-            { x = 112, y = -16 }
+            { x = 112, y = -16 },
+            { x = 112, y = -32 },
+            { x = 64, y = -32 }
           },
           properties = {
             ["axis_y"] = 1,
@@ -2916,27 +2963,6 @@ return {
           properties = {}
         },
         {
-          id = 1729,
-          name = "",
-          type = "SlipperyHitbox",
-          shape = "polygon",
-          x = 8240,
-          y = 1296,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 32, y = 32 },
-            { x = 64, y = 0 },
-            { x = 32, y = -32 },
-            { x = 0, y = 0 }
-          },
-          properties = {}
-        },
-        {
           id = 1731,
           name = "",
           type = "Hitbox",
@@ -2962,7 +2988,7 @@ return {
         {
           id = 1733,
           name = "",
-          type = "SlipperyHitbox",
+          type = "Hitbox",
           shape = "polygon",
           x = 8176,
           y = 1120,
@@ -2997,44 +3023,6 @@ return {
             { x = 64, y = -96 },
             { x = 80, y = -80 },
             { x = 80, y = -64 }
-          },
-          properties = {}
-        },
-        {
-          id = 1738,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 5936,
-          y = 192,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = 720 },
-            { x = -16, y = 736 },
-            { x = -112, y = 736 },
-            { x = -128, y = 752 },
-            { x = -128, y = 864 },
-            { x = -112, y = 880 },
-            { x = 64, y = 880 },
-            { x = 80, y = 896 },
-            { x = 80, y = 928 },
-            { x = 64, y = 944 },
-            { x = 0, y = 944 },
-            { x = -16, y = 960 },
-            { x = -16, y = 1248 },
-            { x = 0, y = 1264 },
-            { x = 320, y = 1264 },
-            { x = 320, y = 1280 },
-            { x = 352, y = 1280 },
-            { x = 352, y = 1296 },
-            { x = 352, y = 1584 },
-            { x = -224, y = 1568 },
-            { x = -224, y = -16 }
           },
           properties = {}
         },
@@ -3114,6 +3102,46 @@ return {
             { x = 208, y = -32 },
             { x = 640, y = -32 },
             { x = 640, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1744,
+          name = "",
+          type = "Fireflies",
+          shape = "point",
+          x = 7171,
+          y = 484,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["count"] = 16
+          }
+        },
+        {
+          id = 1745,
+          name = "",
+          type = "BubbleField",
+          shape = "polygon",
+          x = 8336,
+          y = 1376,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = -128, y = 0 },
+            { x = -128, y = -144 },
+            { x = -144, y = -160 },
+            { x = -240, y = -160 },
+            { x = -240, y = -192 },
+            { x = -176, y = -256 },
+            { x = 0, y = -256 }
           },
           properties = {}
         }

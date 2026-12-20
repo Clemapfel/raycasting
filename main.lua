@@ -14,14 +14,11 @@ require "common.log"
 require "common.profiler"
 rt.Log.start_worker()
 
-if true then
-    require("common.functional"):install()
-    print(Array(1, Array(1, 3), 3, 4):add(2):apply(function(x)
-        println(x)
-        return x
-    end):typename())
-    --exit(0)
-end
+
+meta.typecheck({
+    x = 1,
+    y = 2
+}, mt.Array(mt.Union(mt.Number, mt.Nil)))
 
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
     if which == rt.KeyboardKey.K then
@@ -97,7 +94,7 @@ love.load = function(args)
     end
 
     require "overworld.overworld_scene"
-    rt.SceneManager:push(ow.OverworldScene, "trailer", ow.StageEntryMode.INSTANT)
+    rt.SceneManager:push(ow.OverworldScene, "trailer", ow.StageEntryMode.TITLE_CARD)
 
     require "menu.keybinding_scene"
     --rt.SceneManager:push(mn.KeybindingScene)
