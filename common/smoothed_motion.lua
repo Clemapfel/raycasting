@@ -101,8 +101,14 @@ function rt.SmoothedMotion:set(...)
     local dimensions = self._dimensions
     local n = select("#", ...)
 
-    for i = 1, n do
-        meta.typecheck(select(i, ...), mt.Number)
+    if DEBUG then
+        for i = 1, n do
+            meta.typecheck(select(i, ...), mt.Number)
+            if math.is_nan(select(i, ...)) then
+                rt.error("In rt.SmoothedMotion.set_target: argument is NaN")
+                return
+            end
+        end
     end
 
     for i = 1, n do
@@ -125,13 +131,15 @@ function rt.SmoothedMotion:set_target(...)
     local dimensions = self._dimensions
     local n = select("#", ...)
 
-    for i = 1, n do
-        local value = select(i, ...)
-        meta.typecheck(value, mt.Number)
+    if DEBUG then
+        for i = 1, n do
+            local value = select(i, ...)
+            meta.typecheck(value, mt.Number)
 
-        if math.is_nan(value) then
-            rt.error("In rt.SmoothedMotion.set_target: argument is NaN")
-            return
+            if math.is_nan(value) then
+                rt.error("In rt.SmoothedMotion.set_target: argument is NaN")
+                return
+            end
         end
     end
 
@@ -170,9 +178,20 @@ function rt.SmoothedMotion:set_lag_time(seconds, ...)
     _set(self._dimensions, "decay_speed", speed, ...)
 end
 
+local to = {}
+
 --- @brief
 function rt.SmoothedMotion:update(delta)
     meta.typecheck(delta, mt.Number)
+
+    if rt.SceneManager ~= nil then
+        local i = rt.SceneManager:get_frame_index()
+        if self._dbg == nil then self._dbg = {} end
+        if self._dbg[i] == nil then self._dbg[i] = 0 end
+        self._dbg[i] = self._dbg[i] + 1
+
+        if self._dbg[i] > 100 then dbg(debug.traceback()) end
+    end
 
     local dimensions = self._dimensions
     local threshold = 0.001

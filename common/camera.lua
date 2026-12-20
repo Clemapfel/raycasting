@@ -14,7 +14,7 @@ rt.settings.camera = {
     min_scale = 1 / 4,
     max_scale = 30,
 
-    speed = 0.5,
+    speed = 1.0,
 
     shake_max_frequency = 30,
     shake_max_offset = 6, -- px
@@ -72,6 +72,9 @@ function rt.Camera:instantiate()
         _shake_impulse_offset_y = 0,
         _shake_impulse_sources = {}, -- Table<Duration>
         _transform = rt.Transform(),
+
+        _world_bounds = rt.AABB(0, 0, 0, 0),
+        _world_bounds_need_update  = nil,
         _is_bound = false,
 
         _resolve_needed = true
@@ -278,41 +281,41 @@ function rt.Camera:get_scale_delta()
 end
 
 --- @brief
+--- @brief
 function rt.Camera:get_world_bounds()
     if self._resolve_needed then self:_resolve() end
 
-    local w, h = rt.SceneManager:get_size()
-    local screen_corners = {
-        0, 0,
-        w, 0,
-        w, h,
-        0, h
-    }
 
-    local world_corners = {}
-    for i = 1, #screen_corners, 2 do
-        local wx, wy, _ = self._transform:inverse_transform_point(screen_corners[i+0], screen_corners[i+1], 0)
-        table.insert(world_corners, wx)
-        table.insert(world_corners, wy)
+    if self._world_bounds_need_update == true then
+        local w, h = rt.SceneManager:get_size()
+
+        local min_x, min_y = math.huge, math.huge
+        local max_x, max_y = -math.huge, -math.huge
+
+        local wx, wy, _ = self._transform:inverse_transform_point(0, 0, 0)
+        min_x, min_y = math.min2(wx, wy, min_x, min_y)
+        max_x, max_y = math.max2(wx, wy, max_x, max_y)
+
+        wx, wy, _ = self._transform:inverse_transform_point(w, 0, 0)
+        min_x, min_y = math.min2(wx, wy, min_x, min_y)
+        max_x, max_y = math.max2(wx, wy, max_x, max_y)
+
+        wx, wy, _ = self._transform:inverse_transform_point(w, h, 0)
+        min_x, min_y = math.min2(wx, wy, min_x, min_y)
+        max_x, max_y = math.max2(wx, wy, max_x, max_y)
+
+        wx, wy, _ = self._transform:inverse_transform_point(0, h, 0)
+        min_x, min_y = math.min2(wx, wy, min_x, min_y)
+        max_x, max_y = math.max2(wx, wy, max_x, max_y)
+
+        self._world_bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
+        self._world_bounds_need_update = false
     end
 
-    local min_x, min_y = math.huge, math.huge
-    local max_x, max_y = -math.huge, -math.huge
-
-    for i = 1, #world_corners, 2 do
-        min_x, min_y = math.min2(world_corners[i], world_corners[i + 1], min_x, min_y)
-        max_x, max_y = math.max2(world_corners[i], world_corners[i + 1], max_x, max_y)
-    end
-
-    return rt.AABB(
-        min_x,
-        min_y,
-        max_x - min_x,
-        max_y - min_y
-    )
+    return self._world_bounds
 end
 
---- @brief
+    --- @brief
 function rt.Camera:get_transform()
     if self._resolve_needed then self:_resolve() end
     return self._transform:clone()
@@ -380,6 +383,7 @@ function rt.Camera:_resolve()
     self._angle_speed_motion:set_target(angle_speed)
 
     self._resolve_needed = false
+    self._world_bounds_need_update = true
 end
 
 local _is_rect_contained = function(x, y, w, h, bounds)
@@ -762,6 +766,15 @@ end
 function rt.Camera:remove_request_scale(id)
     meta.typecheck(id, mt.Any)
     self._scale_requests:request(id, nil)
+    self._resolve_needed = true
+end
+
+--- @brief
+function rt.Camera:set_position(x, y)
+    meta.typecheck(x, mt.Number, y, mt.Number)
+    self._position_motion:set(x, y)
+    self._position_motion:set_target(x, y)
+    self._position_requests:clear()
     self._resolve_needed = true
 end
 

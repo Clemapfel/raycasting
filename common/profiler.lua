@@ -129,6 +129,9 @@ function rt.Profiler:register_region(region)
     entry.frame_sum = 0
     entry.pending_measurements = table.new(16, 0)
 
+    entry.total_samples = 0
+    entry.max_samples_per_frame = 0
+
     entry.lag = {
         measurements = table.new(capacity, 0),
         n = 0,
@@ -284,6 +287,14 @@ function rt.Profiler:notify_end_frame()
 
     for _, entry in pairs(self._data) do
         if should_record_frame then
+            local n_samples_this_frame = #entry.pending_measurements
+
+            entry.total_samples = entry.total_samples + n_samples_this_frame
+            entry.max_samples_per_frame = math.max(
+                entry.max_samples_per_frame,
+                n_samples_this_frame
+            )
+
             for _, measurement in ipairs(entry.pending_measurements) do
                 local normalized = measurement / divisor
 
@@ -337,7 +348,7 @@ local function _percentiles(t)
         return t[lower] + (t[upper] - t[lower]) * fraction
     end
 
-    return interpolate(0.50), interpolate(0.95), interpolate(0.99)
+    return interpolate(0.50), interpolate(0.75), interpolate(0.95), interpolate(0.99)
 end
 
 local function _stddev(t, mean)
@@ -370,16 +381,17 @@ function rt.Profiler:report()
         )
 
         local frame_mean = self._frame_stats.sum / self._frame_stats.n
-        local frame_p50, frame_p95, frame_p99 = _percentiles(frame_data)
+        local frame_p50, frame_p75, frame_p95, frame_p99 = _percentiles(frame_data)
         local frame_min, frame_max = frame_data[1], frame_data[#frame_data]
         local frame_stddev = _stddev(frame_data, frame_mean)
 
         local reference_duration = rt.settings.profiler.reference_duration
         frame_summary = string.format(
-            "frame data: count = %i | mean = %.2f | p50 = %.2f | p95 = %.2f | p99 = %.2f | max = %.2f | min = %.2f | stddev = %.2f",
+            "frame data: count = %i | mean = %.2f | p50 = %.2f | p75 = %.2f | p95 = %.2f | p99 = %.2f | max = %.2f | min = %.2f | stddev = %.2f",
             self._frame_stats.n,
             frame_mean / reference_duration * 100,
             frame_p50 / reference_duration * 100,
+            frame_p75 / reference_duration * 100,
             frame_p95 / reference_duration * 100,
             frame_p99 / reference_duration * 100,
             frame_max / reference_duration * 100,
@@ -402,9 +414,10 @@ function rt.Profiler:report()
             local min, max = data[1], data[#data]
             local stddev = _stddev(data, mean)
 
-            local row = table.new(17, 0)
+            local row = table.new(0, 18)
             row.region = region
-            row.n_samples = entry.n
+            row.n_samples = entry.total_samples
+            row.max_samples_per_frame = entry.max_samples_per_frame
             row.mean = mean
             row.p50 = p50
             row.p95 = p95
@@ -415,6 +428,7 @@ function rt.Profiler:report()
 
             row.frame_mean = 0
             row.frame_p50 = 0
+            row.frame_p75 = 0
             row.frame_p95 = 0
             row.frame_p99 = 0
             row.frame_stddev = 0
@@ -430,9 +444,11 @@ function rt.Profiler:report()
                 )
 
                 local frame_mean = entry.frame_sum_total / entry.frame_n
-                local frame_p50, frame_p95, frame_p99 = _percentiles(frame_data)
+                local frame_p50, frame_p75, frame_p95, frame_p99 = _percentiles(frame_data)
+
                 row.frame_mean = frame_mean
                 row.frame_p50 = frame_p50
+                row.frame_p75 = frame_p75
                 row.frame_p95 = frame_p95
                 row.frame_p99 = frame_p99
                 row.frame_min = frame_data[1]
@@ -464,6 +480,7 @@ function rt.Profiler:report()
         region = region,
         frame_max = "fmax",
         frame_p50 = "fp50",
+        frame_p75 = "fp75",
         frame_p95 = "fp95",
         frame_p99 = "fp99",
         frame_mean = "fmean",
@@ -476,7 +493,8 @@ function rt.Profiler:report()
         mean = "mean",
         stddev = "σ",
         min = "min",
-        n_samples = "# samples"
+        n_samples = "total samples",
+        max_samples_per_frame = "max # samples"
     }
 
     local column_order = {
@@ -485,11 +503,13 @@ function rt.Profiler:report()
         "frame_max",
         "frame_mean",
         "frame_p50",
+        "frame_p75",
         "frame_p95",
         "frame_p99",
         --"frame_min",
         "frame_stddev",
-        "n_samples",
+        --"n_samples",
+        "max_samples_per_frame",
         "max",
         "mean",
         "p50",
@@ -507,10 +527,12 @@ function rt.Profiler:report()
     for _, row in ipairs(rows) do
         row.region = tostring(row.region)
         row.n_samples = tostring(row.n_samples)
+        row.max_samples_per_frame = tostring(row.max_samples_per_frame)
 
         for _, property in ipairs(column_order) do
             if property ~= "region"
                 and property ~= "n_samples"
+                and property ~= "max_samples_per_frame"
             then
                 row[property] = format(row[property])
             end

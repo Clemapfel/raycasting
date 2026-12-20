@@ -96,3 +96,61 @@ function rt.AABB:equals(x_or_aabb, y, width, height)
         and math.equals(self.width, width)
         and math.equals(self.height, height)
 end
+
+function rt.AABB:overlaps_line_segment(x1, y1, x2, y2)
+    meta.typecheck(
+        x1, mt.Number,
+        y1, mt.Number,
+        x2, mt.Number,
+        y2, mt.Number
+    )
+
+    local x_min = math.min(self.x, self.x + self.width)
+    local x_max = math.max(self.x, self.x + self.width)
+    local y_min = math.min(self.y, self.y + self.height)
+    local y_max = math.max(self.y, self.y + self.height)
+
+    local dx = x2 - x1
+    local dy = y2 - y1
+
+    local p = { -dx, dx, -dy, dy }
+    local q = {
+        x1 - x_min,
+        x_max - x1,
+        y1 - y_min,
+        y_max - y1
+    }
+
+    local t_min = 0
+    local t_max = 1
+
+    for i = 1, 4 do
+        if p[i] == 0 then
+            if q[i] < 0 then
+                return false
+            end
+        else
+            local t = q[i] / p[i]
+
+            if p[i] < 0 then
+                if t > t_max then
+                    return false
+                end
+
+                if t > t_min then
+                    t_min = t
+                end
+            else
+                if t < t_min then
+                    return false
+                end
+
+                if t < t_max then
+                    t_max = t
+                end
+            end
+        end
+    end
+
+    return true
+end

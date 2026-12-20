@@ -338,7 +338,7 @@ function ow.Checkpoint:_set_state(state)
     if self._state == _STATE_STAGE_ENTRY then
         self._spawn_elapsed = 0
 
-        camera:request_position(self, self._bottom_x, self._bottom_y)
+        camera:set_position(self._bottom_x, self._bottom_y)
         player:reset()
         player:request_is_ghost(self, true)
         player:teleport_to(self._bottom_x, self._bottom_y)

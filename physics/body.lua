@@ -43,26 +43,26 @@ b2.CollisionGroup = meta.enum("CollisionGroup", b2.CollisionGroup)
 
 --- @enum b2.Tag
 b2.Tag = {
-    PLAYER = "player",
-    PLAYER_OUTER_BODY = "player_outer_body",
-    PLAYER_BUBBLE = "player_bubble",
-    STENCIL = "stencil",
-    CORE_STENCIL = "core_stencil",
-    BODY_STENCIL = "body_stencil",
-    UNJUMPABLE = "unjumpable",
-    UNWALKABLE = "unwalkable",
-    SEGMENT_LIGHT_SOURCE = "segment_ligth_source",
-    POINT_LIGHT_SOURCE = "point_light_source",
-    SLIPPERY = "slippery",
-    STICKY = "sticky",
-    NO_BLOOD = "no_blood",
-    HITBOX = "hitbox",
-    NO_SQUISH = "no_squish",
-    USE_DARKNESS = "use_darkness",
-    USE_LIGHTING = "use_lighting",
-    USE_FRICTION = "use_friction",
+    PLAYER = bit.lshift(1, 0),
+    PLAYER_OUTER_BODY = bit.lshift(1, 1),
+    PLAYER_BUBBLE = bit.lshift(1, 2),
+    STENCIL = bit.lshift(1, 3),
+    CORE_STENCIL = bit.lshift(1, 4),
+    BODY_STENCIL = bit.lshift(1, 5),
+    UNJUMPABLE = bit.lshift(1, 6),
+    UNWALKABLE = bit.lshift(1, 7),
+    SEGMENT_LIGHT_SOURCE = bit.lshift(1, 8),
+    POINT_LIGHT_SOURCE = bit.lshift(1, 9),
+    SLIPPERY = bit.lshift(1, 10),
+    STICKY = bit.lshift(1, 11),
+    NO_BLOOD = bit.lshift(1, 12),
+    HITBOX = bit.lshift(1, 13),
+    NO_SQUISH = bit.lshift(1, 14),
+    USE_DARKNESS = bit.lshift(1, 15),
+    USE_LIGHTING = bit.lshift(1, 16),
+    USE_FRICTION = bit.lshift(1, 17),
+    NO_FRICTION = bit.lshift(1, 18)
 }
-
 b2.Tag = meta.enum("Tag", b2.Tag)
 
 --- @brief
@@ -83,7 +83,7 @@ function b2.Body:instantiate(world, type, x, y, shape, ...)
         _world = world,
         _native = love.physics.newBody(world._native, x, y, type),
         _shapes = {},
-        _tags = {}, -- Set<String>
+        _tags = 0x0, -- bitmask
         _is_sensor = false,
         _user_data = nil,
 
@@ -333,16 +333,45 @@ end
 b2.Body.remove_tags = b2.Body.remove_tag
 
 --- @brief
+function b2.Body:add_tag(tag, ...)
+    self._tags = bit.bor(self._tags, tag)
+
+    for i = 1, select("#", ...) do
+        self._tags = bit.bor(self._tags, select(i, ...))
+    end
+end
+
+b2.Body.add_tags = b2.Body.add_tag
+
+--- @brief
+function b2.Body:remove_tag(tag, ...)
+    self._tags = bit.band(self._tags, bit.bnot(tag))
+
+    for i = 1, select("#", ...) do
+        self._tags = bit.band(
+            self._tags,
+            bit.bnot(select(i, ...))
+        )
+    end
+end
+
+b2.Body.remove_tags = b2.Body.remove_tag
+
+--- @brief
 function b2.Body:has_tag(tag)
-    return self._tags[tag] == true
+    return bit.band(self._tags, tag) ~= 0
 end
 
 --- @brief
 function b2.Body:get_tags()
     local out = {}
-    for tag in keys(self._tags) do
-        table.insert(out, tag)
+
+    for _, tag in pairs(b2.Tag) do
+        if bit.band(self._tags, tag) ~= 0 then
+            table.insert(out, tag)
+        end
     end
+
     return out
 end
 

@@ -180,7 +180,7 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
     self._contour = object:create_contour()
 
     local x, y = self._body:get_position()
-    local contour = object:create_contour(true):close():round(10)
+    local contour = object:create_contour(true):round(10):close()
 
     self._outline = contour
 

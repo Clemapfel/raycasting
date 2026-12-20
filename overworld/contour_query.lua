@@ -293,10 +293,10 @@ end
 
 function ow.ContourQuery:update(stage)
     local bvh = self._bvh
+    local bounds = stage:get_scene():get_camera():get_world_bounds()
 
     local n = 0
     for entry in values(self._update_entries) do
-        n = n + 1
         -- possibly update mode
         local needs_update = false
         local offset_delta_x, offset_delta_y = 0, 0
@@ -307,7 +307,7 @@ function ow.ContourQuery:update(stage)
         if mode ~= ow.ContourType.STATIC then
             if entry.should_query_offset then
                 local new_offset_x, new_offset_y = _call(object, _get_contour_offset)
-                if entry.offset_x ~= new_offset_x or entry.offset_y ~= new_offset_y then
+                if math.distance(entry.offset_x, entry.offset_y, new_offset_x, new_offset_y) > 1 then
                     offset_delta_x = new_offset_x - entry.offset_x
                     offset_delta_y = new_offset_y - entry.offset_y
                     entry.offset_x, entry.offset_y = new_offset_x, new_offset_y
@@ -377,9 +377,8 @@ function ow.ContourQuery:update(stage)
                         frame[2] = frame[2] + offset_delta_y
                     end
                 end
-            end
 
-            needs_update = true
+            end
         end
 
         if needs_update and entry.is_active then
@@ -387,22 +386,25 @@ function ow.ContourQuery:update(stage)
                 local contour_hashes = entry.contour_hashes[contour_i]
                 for edge_i = 1, #contour_hashes do
                     local ax, ay, bx, by = contour:get_edge(edge_i)
-                    ax = ax + entry.offset_x
-                    ay = ay + entry.offset_y
-                    bx = bx + entry.offset_x
-                    by = by + entry.offset_y
+                    if bounds:overlaps_line_segment(ax, ay, bx, by) then
+                        ax = ax + entry.offset_x
+                        ay = ay + entry.offset_y
+                        bx = bx + entry.offset_x
+                        by = by + entry.offset_y
 
-                    local hash = contour_hashes[edge_i]
-                    self._bvh:update_line_segment(
-                        hash,
-                        ax, ay, bx, by
-                    )
+                        local hash = contour_hashes[edge_i]
+                        self._bvh:update_line_segment(
+                            hash,
+                            ax, ay, bx, by
+                        )
 
-                    self._hash_to_entry[hash] = entry
-                    self._hash_to_contour[hash] = contour
-                    if self._hash_to_segment[hash] ~= nil then
-                        local value = self._hash_to_segment[hash]
-                        value[1], value[2], value[3], value[4] = ax, ay, bx, by
+                        self._hash_to_entry[hash] = entry
+                        self._hash_to_contour[hash] = contour
+                        if self._hash_to_segment[hash] ~= nil then
+                            local value = self._hash_to_segment[hash]
+                            value[1], value[2], value[3], value[4] = ax, ay, bx, by
+                        end
+                        n = n + 1
                     end
                 end
             end
@@ -420,8 +422,6 @@ end
 
 --- @brief
 function ow.ContourQuery:debug_draw(scene)
-    do return end
-
     if self._dbg ~= nil then
         love.graphics.circle("fill", self._dbg[1], self._dbg[2], 2)
         love.graphics.rectangle("line", self._dbg[3]:unpack())
@@ -1847,6 +1847,7 @@ do -- paint
         local r, g, b, a = color:unpack()
 
         -- keep the visibility query; it already clips returned subsegments to the brush circle.
+
         for result in values(self:_query_visible_subsegments(
             x, y, -- origin
             x, y, -- circle center

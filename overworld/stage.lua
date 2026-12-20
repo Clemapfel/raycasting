@@ -452,8 +452,6 @@ function ow.Stage:draw_above_bloom()
     for object in values(self._above_bloom) do
         object:draw(math.huge) -- above bloom priority
     end
-
-    self._contour_query:debug_draw(self._scene)
 end
 
 local _last_frame_i = 0

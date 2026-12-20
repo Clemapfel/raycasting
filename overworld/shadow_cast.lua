@@ -19,16 +19,22 @@ function ow.ShadowCast:instantiate(stage)
     self._segments = {}
     self._tris = {}
     self._intensity = 1
+
+    self._update_needed = true
 end
 
 --- @brief
 function ow.ShadowCast:update(delta)
     if rt.GameState:get_are_dynamic_shadows_enabled() == false then return end
 
-    local px, py = self._scene:get_player():get_position()
-    self._segments, self._tris = self._stage:get_contour_query():get_shadow_cast(
-        px, py, self._scene:get_camera():get_world_bounds()
-    )
+    if self._update_needed then
+        local px, py = self._scene:get_player():get_position()
+        self._segments, self._tris = self._stage:get_contour_query():get_shadow_cast(
+            px, py, self._scene:get_camera():get_world_bounds()
+        )
+
+        self._update_needed = false
+    end
 end
 
 --- @brief
@@ -49,6 +55,8 @@ function ow.ShadowCast:draw_bloom()
     then
         return
     end
+
+    self._update_needed = true
 
     local r, g, b, a = self._scene:get_player():get_color():unpack()
 

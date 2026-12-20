@@ -13,7 +13,7 @@ require "common.sound_manager"
 require "common.input_manager"
 
 rt.settings.scene_manager = {
-    max_n_steps_per_frame = 4,
+    max_n_steps_per_frame = 2,
     performance_metrics_n_frames = 144,
     fade_duration = 0.2,
     fps_limit = 420,

@@ -473,7 +473,6 @@ do
 
     --- @brief
     function ow.LightMap:update(stage, delta)
-        do return end -- TODO
         meta.typecheck(stage, ow.Stage, delta, ow.Number)
         if rt.GameState:get_is_dynamic_lighting_enabled() == false then return end
 

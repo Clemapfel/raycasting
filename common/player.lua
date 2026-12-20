@@ -700,9 +700,9 @@ function rt.Player:update(delta)
     local top_left_x, top_left_y, top_left_nx, top_left_ny, top_left_wall_body = self._world:query_ray(x, y, top_left_dx, top_left_dy, mask)
     local top_right_x, top_right_y, top_right_nx, top_right_ny, top_right_wall_body = self._world:query_ray(x, y, top_right_dx, top_right_dy, mask)
 
-    local left_wall_before = self._left_wall_body ~= nil and self._left_wall_body:has_tag("hitbox")
-    local right_wall_before = self._right_wall_body ~= nil and self._right_wall_body:has_tag("hitbox")
-    local bottom_wall_before = self._bottom_wall_body ~= nil and self._bottom_wall_body:has_tag("hitbox")
+    local left_wall_before = self._left_wall_body ~= nil and self._left_wall_body:has_tag(b2.Tag.HITBOX)
+    local right_wall_before = self._right_wall_body ~= nil and self._right_wall_body:has_tag(b2.Tag.HITBOX)
+    local bottom_wall_before = self._bottom_wall_body ~= nil and self._bottom_wall_body:has_tag(b2.Tag.HITBOX)
 
     local left_before = self._left_wall
     local right_before = self._right_wall
@@ -753,15 +753,15 @@ function rt.Player:update(delta)
             and math.distance(x, y, left_x, left_y) <= radius
 
         local bottom_left = bottom_left_wall_body ~= nil
-            and bottom_left_wall_body:has_tag("hitbox")
+            and bottom_left_wall_body:has_tag(b2.Tag.HITBOX)
             and math.distance(x, y, bottom_left_x, bottom_left_y) <= radius
 
         local bottom = bottom_wall_body ~= nil
-            and bottom_wall_body:has_tag("hitbox")
+            and bottom_wall_body:has_tag(b2.Tag.HITBOX)
             and math.distance(x, y, bottom_x, bottom_y) <= radius
 
         local bottom_right = bottom_right_wall_body ~= nil
-            and bottom_right_wall_body:has_tag("hitbox")
+            and bottom_right_wall_body:has_tag(b2.Tag.HITBOX)
             and math.distance(x, y, bottom_right_x, bottom_right_y) <= radius
 
         local right = right_wall_body ~= nil
@@ -780,7 +780,7 @@ function rt.Player:update(delta)
         local add_collision = function(body, cx, cy, nx, ny)
             if body == nil then return end
 
-            if body:has_tag("hitbox") then
+            if body:has_tag(b2.Tag.HITBOX) then
                 local x1, y1 = math.add(cx, cy, math.turn_left(nx, ny))
                 local x2, y2 = math.add(cx, cy, math.turn_right(nx, ny))
                 table.insert(lines, {
@@ -828,11 +828,11 @@ function rt.Player:update(delta)
             local core_stencil = {}
             for body in values(bodies) do
                 if not body:get_is_sensor() then
-                    if body:has_tag("stencil") or body:has_tag("body_stencil") then
+                    if body:has_tag(b2.Tag.CORE_STENCIL) or body:has_tag(b2.Tag.BODY_STENCIL) then
                         table.insert(body_stencil, body)
                     end
 
-                    if body:has_tag("core_stencil") then
+                    if body:has_tag(b2.Tag.CORE_STENCIL) then
                         table.insert(core_stencil, body)
                     end
                 end
@@ -916,7 +916,7 @@ function rt.Player:update(delta)
     end
 
     local is_valid_wall = function(body)
-        return body ~= nil and not (body:has_tag("slippery") or body:has_tag("unjumpable"))
+        return body ~= nil and not (body:has_tag(b2.Tag.SLIPPERY) or body:has_tag(b2.Tag.UNJUMPABLE))
     end
 
     if not is_grounded and (is_valid_wall(self._left_wall_body) or is_valid_wall(self._top_left_wall_body)) then
@@ -1086,7 +1086,6 @@ function rt.Player:update(delta)
         local current_velocity_x, current_velocity_y
 
         do
-
             local down_is_held = self._down_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.DOWN) > settings.joystick_magnitude_down_threshold
             local left_is_held = self._right_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.LEFT) > settings.joystick_magnitude_down_threshold
             local right_is_held = self._left_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.RIGHT) > settings.joystick_magnitude_down_threshold
@@ -1131,9 +1130,9 @@ function rt.Player:update(delta)
         end
 
         -- if on unwalkable, player will have no way to influence horizontal movement
-        local is_unwalkable = (self._bottom_wall and self._bottom_wall_body:has_tag("unwalkable"))
-            or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag("unwalkable"))
-            or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag("unwalkable"))
+        local is_unwalkable = (self._bottom_wall and self._bottom_wall_body:has_tag(b2.Tag.UNWALKABLE))
+            or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag(b2.Tag.UNWALKABLE))
+            or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag(b2.Tag.UNWALKABLE))
 
         if is_unwalkable then
             input_magnitude = 0
@@ -1179,6 +1178,16 @@ function rt.Player:update(delta)
         local net_friction_x, net_friction_y = 0, 0
         local is_jumping = false
 
+        -- slide freely while holding or or neutral
+        local is_sliding = is_grounded and self._sprint_button_is_down and (
+            down_is_down or (
+                not down_is_down and
+                    not left_is_down and
+                    not right_is_down and
+                    not up_is_down
+            )
+        )
+
         -- on input, accelerates towards new target velocity / direction
         if input_magnitude ~= 0 or down_is_down then -- down: slide freely
             local velocity_delta = target_velocity_x - current_velocity_x
@@ -1222,14 +1231,11 @@ function rt.Player:update(delta)
 
             decay_duration = decay_duration * velocity_easing
 
-            local should_slide = is_grounded
-                and not left_is_down
-                and not right_is_down
-
-            if should_slide and
-                (self._bottom_wall and self._bottom_wall_body:has_tag("no_friction"))
-                or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag("no_friction"))
-                or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag("no_friction"))
+            if is_sliding or (
+                (self._bottom_wall and self._bottom_wall_body:has_tag(b2.Tag.NO_FRICTION))
+                or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag(b2.Tag.NO_FRICTION))
+                or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag(b2.Tag.NO_FRICTION))
+            )
             then
                 -- do not decay
             else
@@ -1287,7 +1293,7 @@ function rt.Player:update(delta)
                 { top_right_wall_body, top_right_nx, top_right_ny }
             ) do
                 local body, normal_x, normal_y = table.unpack(surface)
-                if body ~= nil and body:has_tag("use_friction") and already_handled[body] ~= true then
+                if body ~= nil and body:has_tag(b2.Tag.USE_FRICTION) and already_handled[body] ~= true then
                     already_handled[body] = true
 
                     -- get surface tangent
@@ -1438,7 +1444,7 @@ function rt.Player:update(delta)
             local use_input_modifier, do_not_use_input_modifier = true, false
 
             if self._left_wall
-                and not self._left_wall_body:has_tag("slippery")
+                and not self._left_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and left_is_down
             then
                 apply_friction(
@@ -1449,7 +1455,7 @@ function rt.Player:update(delta)
             end
 
             if self._right_wall
-                and not self._right_wall_body:has_tag("slippery")
+                and not self._right_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and right_is_down
             then
                 apply_friction(
@@ -1460,7 +1466,7 @@ function rt.Player:update(delta)
             end
 
             if self._top_left_wall
-                and not self._top_left_wall_body:has_tag("slippery")
+                and not self._top_left_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and left_is_down
             then
                 apply_friction(
@@ -1471,7 +1477,7 @@ function rt.Player:update(delta)
             end
 
             if self._top_wall
-                and not self._top_wall_body:has_tag("slippery")
+                and not self._top_wall_body:has_tag(b2.Tag.SLIPPERY)
             then
                 apply_friction(
                     top_nx, top_ny,
@@ -1481,7 +1487,7 @@ function rt.Player:update(delta)
             end
 
             if self._top_right_wall
-                and not self._top_right_wall_body:has_tag("slippery")
+                and not self._top_right_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and right_is_down
             then
                 apply_friction(
@@ -1492,7 +1498,7 @@ function rt.Player:update(delta)
             end
 
             if self._bottom_left_wall
-                and not self._bottom_left_wall_body:has_tag("slippery")
+                and not self._bottom_left_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and not down_is_down
                 and not is_unwalkable
             then
@@ -1504,7 +1510,7 @@ function rt.Player:update(delta)
             end
 
             if self._bottom_wall
-                and not self._bottom_wall_body:has_tag("slippery")
+                and not self._bottom_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and not down_is_down
             then
                 apply_friction(
@@ -1515,7 +1521,7 @@ function rt.Player:update(delta)
             end
 
             if self._bottom_right_wall
-                and not self._bottom_right_wall_body:has_tag("slippery")
+                and not self._bottom_right_wall_body:has_tag(b2.Tag.SLIPPERY)
                 and not down_is_down
             then
                 apply_friction(
@@ -1644,8 +1650,6 @@ function rt.Player:update(delta)
             end
         end
 
-        local is_sliding = false
-
         -- increase falling speed when holding down
         if down_is_down
             and not is_grounded
@@ -1671,8 +1675,7 @@ function rt.Player:update(delta)
         end
 
         -- slide down slopes
-        if (self._down_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.DOWN) > 0)
-            and is_grounded
+        if down_is_down and is_grounded
         then
             -- if grounded, when holding down, slide down slope freely
             local ground_normal_x = bottom_nx or bottom_left_nx or bottom_right_nx
@@ -1707,8 +1710,6 @@ function rt.Player:update(delta)
             local velocity = settings.slope_slide_velocity * multiplier
             next_velocity_x = next_velocity_x + ground_tangent_x * gravity_tangent_dot * velocity * delta
             next_velocity_y = next_velocity_y + ground_tangent_y * gravity_tangent_dot * velocity * delta
-
-            is_sliding = true
         end
 
         -- friction
@@ -1807,7 +1808,7 @@ function rt.Player:update(delta)
                 self._bottom_wall_body
             ) do
                 -- skip accelerators
-                if body:has_tag("use_friction") then
+                if body:has_tag(b2.Tag.USE_FRICTION) then
                     should_skip = true
                     break
                 end
@@ -1852,16 +1853,17 @@ function rt.Player:update(delta)
             end
         end
 
-        next_velocity_x, next_velocity_y = self:apply_damping(next_velocity_x, next_velocity_y)
+        if not is_sliding then
+            next_velocity_x, next_velocity_y = self:apply_damping(next_velocity_x, next_velocity_y)
+        else
+            next_velocity_x, next_velocity_y = self._body:get_velocity()
+        end
+
         local turn_around_impulse_x, turn_around_impulse_y = self:_update_instant_turn_around(delta)
 
         local bounce_dx, bounce_dy = self:_update_bounce(delta)
         next_velocity_x = next_velocity_x + bounce_dx
         next_velocity_y = next_velocity_y + bounce_dy
-
-        if math.magnitude(bounce_dx, bounce_dy) > 0 then
-            dbg(rt.SceneManager:get_frame_index(), bounce_dx, bounce_dy)
-        end
 
         next_velocity_x = self._platform_velocity_x + next_velocity_x + turn_around_impulse_x
         next_velocity_y = self._platform_velocity_y + next_velocity_y + turn_around_impulse_y
@@ -2591,13 +2593,13 @@ function rt.Player:_get_walljump_allowed()
     local left_is_down = magnitude < -eps
     local right_is_down = magnitude > eps
 
-    local left_wall_invalid = (self._left_wall and (self._left_wall_body:has_tag("slippery") or self._left_wall_body:has_tag("unjumpable")))
-        or (self._top_left_wall and (self._top_left_wall_body:has_tag("slippery") or self._top_left_wall_body:has_tag("unjumpable")))
-        or (self._bottom_left_wall and (self._bottom_left_wall_body:has_tag("slippery") or self._bottom_left_wall_body:has_tag("unjumpable")))
+    local left_wall_invalid = (self._left_wall and (self._left_wall_body:has_tag(b2.Tag.SLIPPERY) or self._left_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
+        or (self._top_left_wall and (self._top_left_wall_body:has_tag(b2.Tag.SLIPPERY) or self._top_left_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
+        or (self._bottom_left_wall and (self._bottom_left_wall_body:has_tag(b2.Tag.SLIPPERY) or self._bottom_left_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
 
-    local right_wall_invalid = (self._right_wall and (self._right_wall_body:has_tag("slippery") or self._right_wall_body:has_tag("unjumpable")))
-        or (self._top_right_wall and (self._top_right_wall_body:has_tag("slippery") or self._top_right_wall_body:has_tag("unjumpable")))
-        or (self._bottom_right_wall and (self._bottom_right_wall_body:has_tag("slippery") or self._bottom_right_wall_body:has_tag("unjumpable")))
+    local right_wall_invalid = (self._right_wall and (self._right_wall_body:has_tag(b2.Tag.SLIPPERY) or self._right_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
+        or (self._top_right_wall and (self._top_right_wall_body:has_tag(b2.Tag.SLIPPERY) or self._top_right_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
+        or (self._bottom_right_wall and (self._bottom_right_wall_body:has_tag(b2.Tag.SLIPPERY) or self._bottom_right_wall_body:has_tag(b2.Tag.UNJUMPABLE)))
 
     local left_buffer = (love.timer.getTime() - self._last_left_wall_timestamp) <= settings.posterior_wall_jump_buffer_duration
     local right_buffer = (love.timer.getTime() - self._last_right_wall_timestamp) <= settings.posterior_wall_jump_buffer_duration
@@ -2650,14 +2652,14 @@ function rt.Player:_get_jump_allowed()
         or (love.timer.getTime() - self._last_grounded_timestamp) < settings.posterior_jump_buffer_duration
 
     if self._bottom_wall_body ~= nil then
-        bottom = bottom and not self._bottom_wall_body:has_tag("unjumpable")
+        bottom = bottom and not self._bottom_wall_body:has_tag(b2.Tag.UNJUMPABLE)
     end
 
     local regular_jump_allowed = not self._jump_blocked and bottom
 
     -- only bottom counts for grounded check, but bottom left/right can override with tags
-    if self._bottom_left_wall and self._bottom_left_wall_body:has_tag("unjumpable") or
-        self._bottom_right_wall and self._bottom_right_wall_body:has_tag("unjumpable")
+    if self._bottom_left_wall and self._bottom_left_wall_body:has_tag(b2.Tag.UNJUMPABLE) or
+        self._bottom_right_wall and self._bottom_right_wall_body:has_tag(b2.Tag.UNJUMPABLE)
     then
         regular_jump_allowed = false
     elseif bottom == false and self._coyote_elapsed <= settings.coyote_time then

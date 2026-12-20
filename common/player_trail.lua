@@ -1,5 +1,4 @@
 require "common.interpolation_functions"
-require "common.smoothed_motion"
 
 rt.settings.player_trail = {
     glow_radius_factor = 4,
@@ -8,6 +7,9 @@ rt.settings.player_trail = {
     glow_intensity = 0.0,
     boom_intensity = 0.75,
     min_velocity = 100,
+
+    intensity_easing_speed = 12,
+    width_weight_easing_speed = 12
 }
 
 --- @class rt.PlayerTrail
@@ -15,13 +17,18 @@ rt.PlayerTrail = meta.class("PlayerTrail")
 
 local _glow_shader = rt.Shader("common/player_trail_glow.glsl")
 
+local function exponential_ease(current, target, delta, speed)
+    local factor = 1 - math.exp(-speed * delta)
+    return current + (target - current) * factor
+end
+
 --- @brief
 function rt.PlayerTrail:instantiate(host)
     self._player = host
     self._radius = host:get_radius()
 
-    self._glow_intensity_motion = rt.SmoothedMotion1D(0)
-    self._boom_intensity_motion = rt.SmoothedMotion1D(0)
+    self._glow_intensity = 0
+    self._boom_intensity = 0
     self._trail_intensity = 0
 
     self._trail_mesh = nil
@@ -36,7 +43,6 @@ function rt.PlayerTrail:instantiate(host)
     self._velocity_history = {}
     self._color_history = {}
     self._is_enabled_history = {}
-
 
     self._cache_normal_x = {}
     self._cache_normal_y = {}
@@ -64,14 +70,14 @@ function rt.PlayerTrail:instantiate(host)
             table.insert(self._cache_normal_y, 0)
             table.insert(self._cache_limit, math.huge)
         end
-        self:update(0) -- init trail mesh
+        self:update(0)
     end
 
     -- boom geometry
     do
-        local x_radius = 2.1 * self._radius -- width
-        local y_radius = 2 * self._radius   -- stretch
-        local y_offset = y_radius - 1.6 * self._radius -- to account for body
+        local x_radius = 2.1 * self._radius
+        local y_radius = 2 * self._radius
+        local y_offset = y_radius - 1.6 * self._radius
 
         local _boom_shape = function(x)
             return math.sqrt(1 - x^2)
@@ -134,8 +140,6 @@ function rt.PlayerTrail:update(delta)
     do
         local value = math.clamp(player:get_flow(), 0, 1)
 
-        self._glow_intensity_motion:set_target(value)
-
         self._trail_intensity = value
 
         local boom_value
@@ -146,11 +150,22 @@ function rt.PlayerTrail:update(delta)
             boom_value = rt.InterpolationFunctions.SQUARE_ACCELERATION(boom)
         end
 
-        self._boom_intensity_motion:set_target(boom_value)
-    end
+        local intensity_easing_speed = rt.settings.player_trail.intensity_easing_speed
 
-    self._glow_intensity_motion:update(delta)
-    self._boom_intensity_motion:update(delta)
+        self._glow_intensity = exponential_ease(
+            self._glow_intensity,
+            value,
+            delta,
+            intensity_easing_speed
+        )
+
+        self._boom_intensity = exponential_ease(
+            self._boom_intensity,
+            boom_value,
+            delta,
+            intensity_easing_speed
+        )
+    end
 
     local px, py = player:get_position()
 
@@ -285,7 +300,7 @@ function rt.PlayerTrail:draw_above()
     local px, py = self._player:get_position()
     local r, g, b, opacity = self._player:get_color():unpack()
 
-    local glow_alpha = self._glow_intensity_motion:get() * rt.settings.player_trail.glow_intensity
+    local glow_alpha = self._glow_intensity * rt.settings.player_trail.glow_intensity
     if glow_alpha > math.eps then
         local w, h = self._glow_texture:get_size()
         local a = glow_alpha * opacity
@@ -293,7 +308,7 @@ function rt.PlayerTrail:draw_above()
         love.graphics.draw(self._glow_texture:get_native(), px - 0.5 * w, py - 0.5 * h)
     end
 
-    local boom_alpha = self._boom_intensity_motion:get() * rt.settings.player_trail.boom_intensity
+    local boom_alpha = self._boom_intensity * rt.settings.player_trail.boom_intensity
     if boom_alpha > math.eps then
         local a = boom_alpha * opacity
         love.graphics.setColor(a * r, a * g, a * b, a)
@@ -336,7 +351,7 @@ function rt.PlayerTrail:clear()
         self._cache_limit[i] = math.huge
     end
 
-    self:update(0) -- clear trail mesh
+    self:update(0)
 end
 
 --- @brief
@@ -386,7 +401,9 @@ function rt.PlayerTrail:_reformat_trail()
         strip_bounds_i = strip_bounds_i + 1
     end
 
-    for i = strip_bounds_i, #strip_bounds do strip_bounds[i] = nil end
+    for i = strip_bounds_i, #strip_bounds do
+        strip_bounds[i] = nil
+    end
 
     local function alpha_at(i)
         return 1 - (i - 1) / n_points_history
@@ -405,12 +422,13 @@ function rt.PlayerTrail:_reformat_trail()
     end
 
     -- smooth segment width weight
-    if rt.PlayerTrail._reformat_trail_easing_motion == nil then
-        rt.PlayerTrail._reformat_trail_easing_motion = rt.SmoothedMotion1D(1)
+    if rt.PlayerTrail._reformat_trail_easing_value == nil then
+        rt.PlayerTrail._reformat_trail_easing_value = 1
     end
 
-    local weight_easing_motion = rt.PlayerTrail._reformat_trail_easing_motion
+    local weight_easing_value = rt.PlayerTrail._reformat_trail_easing_value
     local weight_easing_step = 1 / 60
+    local weight_easing_speed = rt.settings.player_trail.width_weight_easing_speed
 
     local function add_vertex(x, y, hue_i, opacity)
         local a = player_a * opacity
@@ -419,7 +437,6 @@ function rt.PlayerTrail:_reformat_trail()
             entry = {}
             vertex_data[vertex_data_i] = entry
         end
-
 
         local r = self._color_history[hue_i * 3 - 2]
         local g = self._color_history[hue_i * 3 - 1]
@@ -470,9 +487,16 @@ function rt.PlayerTrail:_reformat_trail()
                 -- weight line width by velocity to prevent degenerate segments when player is close to stationary
                 local vx = self._velocity_history[original_i * 2 - 1]
                 local vy = self._velocity_history[original_i * 2]
-                weight_easing_motion:set_target(math.min(1, math.magnitude(vx, vy) / rt.settings.player_trail.min_velocity))
-                weight_easing_motion:update(weight_easing_step)
-                width = width * weight_easing_motion:get()
+                local weight_target = math.min(1, math.magnitude(vx, vy) / rt.settings.player_trail.min_velocity)
+
+                weight_easing_value = exponential_ease(
+                    weight_easing_value,
+                    weight_target,
+                    weight_easing_step,
+                    weight_easing_speed
+                )
+
+                width = width * weight_easing_value
 
                 local ex, ey = math.multiply(nx, ny, width)
                 add_vertex(px + ex, py + ey, hue_i, opacity)
@@ -498,7 +522,11 @@ function rt.PlayerTrail:_reformat_trail()
         end
     end
 
-    for i = vb_i, #vertex_buffer do vertex_buffer[i] = nil end
+    rt.PlayerTrail._reformat_trail_easing_value = weight_easing_value
+
+    for i = vb_i, #vertex_buffer do
+        vertex_buffer[i] = nil
+    end
 
     if #vertex_buffer > 0 then
         if self._trail_mesh == nil then

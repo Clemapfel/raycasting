@@ -24,7 +24,17 @@ function ow.PaintSpatter:instantiate(stage)
     })
 end
 
---- @brief
+
+
+local last_x, last_y, last_radius = 0, 0, 0
+local last_r, last_g, last_b = 0, 0, 0
+
+local last_recorder_x, last_recorder_y, last_recorder_radius = 0, 0, 0
+local last_recorder_r, last_recorder_g, last_recorder_b = 0, 0, 0
+
+local xy_eps, rgb_eps = 1, 0.01
+
+--- brief
 function ow.PaintSpatter:update(_)
     local query = self._stage:get_contour_query()
 
@@ -32,14 +42,30 @@ function ow.PaintSpatter:update(_)
     if player:get_is_trail_enabled() and not (player:get_is_disabled() or player:get_is_ghost()) then
         local x, y = player:get_position()
         local radius = player:get_radius()
-        query:add_paint(x, y, radius, player:get_color())
+        local r, g, b = player:get_color():unpack()
+
+        if math.distance(x, y, last_x, last_y) > xy_eps
+            or math.abs(radius - last_radius) > 1
+            or math.distance3(r, g, b, last_r, last_g, last_b) > rgb_eps then
+            query:add_paint(x, y, radius, player:get_color())
+            last_x, last_y, last_radius = x, y, radius
+            last_r, last_g, last_b = r, g, b
+        end
     end
 
     local recorder = self._scene:get_player_recorder()
     if recorder ~= nil and recorder:get_state() == ow.PlayerRecorderState.PLAYBACK then
         local x, y = recorder:get_position()
         local radius = recorder:get_radius()
-        query:add_paint(x, y, radius, recorder:get_color())
+        local r, g, b = player:get_color():unpack()
+
+        if math.distance(x, y, last_recorder_x, last_recorder_y) > xy_eps
+            or math.abs(radius - last_recorder_radius) > 1
+            or math.distance3(r, g, b, last_recorder_r, last_recorder_g, last_recorder_b) > rgb_eps then
+            query:add_paint(x, y, radius, player:get_color())
+            last_recorder_x, last_recorder_y, last_recorder_radius = x, y, radius
+            last_recorder_r, last_recorder_g, last_recorder_b = r, g, b
+        end
     end
 
     self._bounds = self._scene:get_camera():get_world_bounds()

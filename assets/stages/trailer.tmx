@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1617">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1744">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -97,6 +97,15 @@
   <object id="1553" type="PathNode" x="5504" y="-112">
    <point/>
   </object>
+  <object id="1736" type="Wall" x="5664" y="240">
+   <polygon points="0,0 -64,1632 3552,1664 3440,-224 464,-192"/>
+  </object>
+  <object id="1737" type="CameraBounds" x="5776" y="368">
+   <polygon points="16,1280 3152,1296 3152,-96 2176,-96 1472,-96 32,-96"/>
+  </object>
+  <object id="1739" type="CameraBounds" x="7600" y="944">
+   <polygon points="128,16 1248,0 1248,528 128,528"/>
+  </object>
  </objectgroup>
  <objectgroup id="7" name="background">
   <object id="1397" type="AcceleratorSurface" x="4848" y="1152">
@@ -110,7 +119,7 @@
   </object>
  </objectgroup>
  <objectgroup id="2" name="base">
-  <object id="1314" name="Spawn" type="PlayerSpawn" x="6065.82" y="694.667">
+  <object id="1314" name="Spawn" type="PlayerSpawn" x="6037.06" y="619.641">
    <properties>
     <property name="is_visible" type="bool" value="false"/>
    </properties>
@@ -289,126 +298,228 @@
   <object id="1571" type="SlipperyHitbox" x="5136" y="-176">
    <polygon points="0,0 -16,-16 -112,-16 -112,0"/>
   </object>
-  <object id="1573" type="SlipperyHitbox" x="6608" y="-16">
-   <polygon points="-272,0 -272,-608 -192,-608 -192,-576 -176,-576 -176,-608 -112,-608 -112,-576 -96,-576 -96,-608 -32,-608 -32,-176 -96,-160 -112,-176 -112,-224 -96,-224 -96,-240 -112,-240 -128,-224 -128,-160 -112,-144 -16,-144 96,-144 96,-160 0,-160 -16,-176 -16,-608 80,-608 80,-624 -288,-624 -288,16 464,16 464,0"/>
+  <object id="1581" type="SlipperyHitbox" x="7760" y="1328">
+   <polygon points="0,288 -672,288 -672,192 -462.508,193.733 -410.859,193.045 -358.44,190.456 -315.729,183.037 -277.745,163.168 -244.698,134.468 -208,96 -112,-16 0,-16"/>
   </object>
-  <object id="1574" type="Portal" x="6496" y="-624">
+  <object id="1613" type="SlipperyHitbox" x="6160" y="656">
+   <polygon points="128,0 192,0 192,112 202.702,178.867 231.681,238.974 285.835,275.401 352,288 496,288 496,400 128,400"/>
+  </object>
+  <object id="1614" type="Hitbox" x="6624" y="944">
+   <polygon points="0,0 48,-48 96,0 64,0 64,112 32,112 32,0"/>
+  </object>
+  <object id="1616" type="SlipperyHitbox" x="6800" y="768">
+   <polygon points="128,64 128,176 -112,176 -112,288 160,288 160,64"/>
+  </object>
+  <object id="1617" type="Hitbox" x="6800" y="800">
+   <polygon points="128,80 112,64 112,-16 112,-96 128,-80 128,-16 352,-16 352,-272 398.909,-273.091 398.909,30.9085 128,32"/>
+  </object>
+  <object id="1622" type="SlipperyHitbox" x="8816" y="256">
+   <polygon points="-16,112 -32,96 -64,96 -64,544 -32,544 -32,1120 -48,1136 -128,1136 -144,1120 -144,1024 -160,1024 -160,1136 -144,1152 -32,1152 -16,1136"/>
+  </object>
+  <object id="1623" type="SlipperyHitbox" x="9072" y="624">
+   <polygon points="-256,784 -256,768 -256,-256 -240,-272 -208,-272 -208,-224 -240,-224 -240,768 -240,816 -432,816 -448,800 -448,656 -432,656 -432,784 -416,800 -272,800"/>
+  </object>
+  <object id="1628" type="BoostFieldPath" x="8808.13" y="360.031">
    <properties>
-    <property name="other" type="object" value="1575"/>
+    <property name="next" type="object" value="1629"/>
    </properties>
    <point/>
   </object>
-  <object id="1575" type="PortalNode" x="6432" y="-624">
-   <point/>
-  </object>
-  <object id="1576" type="Portal" x="6720" y="-624">
+  <object id="1629" type="BoostFieldPath" x="8809.26" y="1398.53">
    <properties>
-    <property name="other" type="object" value="1577"/>
-    <property name="target" type="object" value="1574"/>
+    <property name="next" type="object" value="1630"/>
    </properties>
    <point/>
   </object>
-  <object id="1577" type="PortalNode" x="6800" y="-624">
-   <point/>
-  </object>
-  <object id="1578" type="Hitbox" x="6784" y="-640">
-   <polygon points="-272,0 -464,0 -464,640 288,640 288,448 384,448 384,400 480,400 480,816 288,944 -816,944 -816,-176 -160,-176 -160,0"/>
-  </object>
-  <object id="1580" type="Hitbox" x="8336.56" y="11.4003">
-   <polygon points="-0.556649,324.6 -0.556649,-427.4 127.443,-427.4 127.443,324.6"/>
-  </object>
-  <object id="1581" type="SlipperyHitbox" x="8336" y="-416">
-   <polygon points="0,0 128,0 128,449.784 816,449.784 816,304 800,304 795.679,316.42 789.641,327.826 780.285,340.22 768.279,350.827 756.626,360.877 742.473,370.733 728.078,380.176 709.267,389.302 689.254,396.827 665.981,402.886 623.65,411.076 576,416 336,416 294.077,409.459 255.788,397.981 226.607,377.948 201.524,353.781 179.632,326.368 161.093,292.776 148.165,259.597 144,224 144,-16 0,-16"/>
-  </object>
-  <object id="1582" type="BoostField" x="8512" y="-432">
+  <object id="1630" type="BoostFieldPath" x="8791.64" y="1414.09">
    <properties>
-    <property name="axis_y" type="float" value="1"/>
-   </properties>
-   <polygon points="0,0 0,224 80,224 80,0"/>
-  </object>
-  <object id="1587" type="BubbleField" x="9296" y="-272">
-   <polygon points="0,0 0,-288 480,-288 480,0"/>
-  </object>
-  <object id="1588" type="SlipperyHitbox" x="9296" y="-560">
-   <polygon points="656,0 656,-16 -64,-16 -64,0"/>
-  </object>
-  <object id="1589" type="SlipperyHitbox" x="9280" y="-256">
-   <polygon points="656,0 656,-16 -64,-16 -64,0"/>
-  </object>
-  <object id="1590" type="SlipperyHitbox" x="6576" y="-16">
-   <polygon points="-96,0 -96,-96 0,-96 0,-112 -128,-112 -128,-224 -144,-224 -144,-240 -128,-240 -112,-224 -112,-128 16,-128 128,-128 128,-112 32,-112 16,-96 16,0"/>
-  </object>
-  <object id="1592" type="BoostField" x="6448" y="-256">
-   <properties>
-    <property name="path" type="object" value="1593"/>
-   </properties>
-   <polygon points="0,0 48,0 32,16 32,80 48,96 256,96 256,112 16,112 16,16"/>
-  </object>
-  <object id="1593" type="BoostFieldPath" x="6470.74" y="-248.66">
-   <properties>
-    <property name="next" type="object" value="1594"/>
+    <property name="next" type="object" value="1631"/>
    </properties>
    <point/>
   </object>
-  <object id="1594" type="BoostFieldPath" x="6470.37" y="-168.627">
+  <object id="1631" type="BoostFieldPath" x="8665.88" y="1414.78">
    <properties>
-    <property name="next" type="object" value="1595"/>
+    <property name="next" type="object" value="1633"/>
    </properties>
    <point/>
   </object>
-  <object id="1595" type="BoostFieldPath" x="6487.86" y="-151.504">
-   <properties>
-    <property name="next" type="object" value="1596"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="1596" type="BoostFieldPath" x="6696.36" y="-151.765">
+  <object id="1632" type="BoostFieldPath" x="8648.34" y="1293.06">
    <properties>
     <property name="next" type="object" value="0"/>
    </properties>
    <point/>
   </object>
-  <object id="1598" x="7001.35" y="-657.132">
-   <capsule/>
-  </object>
-  <object id="1602" type="Bubble" x="6902.34" y="-121.664" width="71.8516" height="71.8516">
-   <ellipse/>
-  </object>
-  <object id="1604" type="SlipperyHitbox" x="7040" y="-240">
-   <polygon points="16,48 128,-16 224,-16 224,0 128,0 128,48"/>
-  </object>
-  <object id="1605" type="SlipperyHitbox" x="7552" y="-336">
-   <polygon points="0,0 128,0 128,-16 0,-16"/>
-  </object>
-  <object id="1606" type="Bubble" x="7365.78" y="-347.617" width="71.8516" height="71.8516">
-   <ellipse/>
-  </object>
-  <object id="1607" type="Hitbox" x="7760" y="-400">
-   <polygon points="0,0 0,-176 16,-176 16,0"/>
-  </object>
-  <object id="1608" type="DoubleJumpTether" x="7744" y="-480">
+  <object id="1633" type="BoostFieldPath" x="8648.32" y="1398.87">
+   <properties>
+    <property name="next" type="object" value="1632"/>
+   </properties>
    <point/>
   </object>
-  <object id="1609" type="Hitbox" x="7600" y="-528">
-   <polygon points="0,0 0,-144 16,-144 16,0"/>
+  <object id="1634" type="BoostField" x="8784" y="352">
+   <properties>
+    <property name="path" type="object" value="1628"/>
+   </properties>
+   <polygon points="0,0 16,16 16,1040 0,1056 -112,1056 -128,1040 -128,928 -144,928 -144,1056 -128,1072 16,1072 32,1056 32,16 48,0"/>
   </object>
-  <object id="1610" type="SlipperyHitbox" x="7712" y="-576">
-   <polygon points="0,0 128,0 128,-16 0,-16"/>
+  <object id="1635" type="BoostField" x="8640" y="1120">
+   <properties>
+    <property name="axis_y" type="float" value="-1"/>
+    <property name="is_visible" type="bool" value="true"/>
+    <property name="velocity" type="float" value="10"/>
+   </properties>
+   <polygon points="0,160 0,208 16,208 16,160"/>
   </object>
-  <object id="1611" type="SlipperyHitbox" x="6016" y="736">
-   <polygon points="160,0 160,158.771 161.17,189.102 169.621,219.818 180.634,246.223 197.359,271.268 218.621,293.319 247.901,306.624 278.442,313.951 320,320 672,320 672,352 -64,352 -64,0"/>
+  <object id="1636" type="SlipperyHitbox" x="8656" y="976">
+   <polygon points="0,160 0,96 -0.483017,82.5834 -1.51535,69.7013 -4.46972,56.4569 -8.56819,44.5714 -14.4143,34.9906 -24.5083,26.7493 -36.2282,20.6108 -48.416,18.2379 -64,16 -128,16 -128,-32 16,-32 16,160 16,304 0,304"/>
   </object>
-  <object id="1612" type="AcceleratorSurface" x="6688" y="1056">
-   <polygon points="0,0 0,-192 32,-192 32,0"/>
+  <object id="1637" type="SlipperyHitbox" x="8480" y="976">
+   <polygon points="0,160 0,96 0.483017,82.5834 1.51535,69.7013 4.46972,56.457 8.56819,44.571 14.4143,34.991 24.5083,26.749 36.2282,20.611 48.416,18.238 64,16 96,16 96,-32 -16,-32 -16,272 -80,336 -144,400 -144,416 0,416"/>
   </object>
-  <object id="1613" type="SlipperyHitbox" x="6720" y="656">
-   <polygon points="0,0 48,0 48,112 58.702,178.867 87.6805,238.974 141.835,275.401 208,288 368,288 368,400 0,400"/>
+  <object id="1639" type="Hitbox" x="8640" y="1120">
+   <polygon points="-16,0 -48,-32 -80,0 -80,16 -48,16 -48,304 -384,304 -384,336 -16,336"/>
   </object>
-  <object id="1614" type="Hitbox" x="7056" y="944">
-   <polygon points="0,0 48,-48 96,0 64,0 64,112 32,112 32,0"/>
+  <object id="1641" type="SlipperyHitbox" x="8320" y="1264">
+   <polygon points="-64,160 -176,48 -416,48 -416,-192 -496,-192 -496,-208 -528,-208 -544,-224 -560,-208 -560,-112 -576,-96 -592,-80 -576,-64 -560,-64 -560,-96 -512,-96 -512,48 -560,48 -560,160"/>
   </object>
-  <object id="1616" type="Hitbox" x="7360" y="768">
-   <polygon points="0,0 0,176 -240,176 -240,288 144,288 144,0"/>
+  <object id="1642" type="Hitbox" x="7920" y="1056">
+   <polygon points="0,256 -16,256 -16,16 -96,16 -96,0 0,0"/>
+  </object>
+  <object id="1643" type="Hitbox" x="8080" y="976">
+   <polygon points="-32,240 -48,240 -48,48 -32,48"/>
+  </object>
+  <object id="1645" type="SlipperyHitbox" x="8032" y="1072">
+   <polygon points="0,144 0,160 48,160 64,144 64,-128 -432,-128 -432,0 -304,0 -304,48 -320,64 -336,80 -320,96 -288,63.1518 -288,-16 -288,-16 -304,-32 -320,-16 -416,-16 -416,-112 0,-112 0,-48 16,-48 16,144"/>
+  </object>
+  <object id="1647" type="Hitbox" x="7808" y="1056">
+   <polygon points="0,256 -48,256 -48,112 0,112"/>
+  </object>
+  <object id="1648" type="Hitbox" x="7680" y="896">
+   <polygon points="32,160 -64,160 -64,64 32,64 48,64 48,144"/>
+  </object>
+  <object id="1649" type="SlipperyHitbox" x="5968.29" y="624.381">
+   <polygon points="96,528 96,544 80,560 16,560 0,576 0,768 16,784 288,784 288,768 320,768 320,784 304,800 0,800 -16,784 -16,576 -16,560.339 0,544 64,544 80,528 80,432 64,416 -112,416 -128,400 -128,352 -112,336 -16,336 0,320 0,304 -0.292021,63.6191 15.708,63.6191 15.708,79.6191 16,304 16,336 0,352 -96,352 -112,368 -112,384 -96,400 80,400 96,416"/>
+  </object>
+  <object id="1664" type="SlipperyHitbox" x="5952.29" y="656.381">
+   <polygon points="80,480 64,496 0,496 -16,512 -16,768 0,784 320,784 336,800 335.523,816 304,816 304,800 -16,800 -32,784 -32,512 -32,496.339 -16,480 48,480 64,464 64,432 64,432 48,416 -128,416 -144,400 -144,288 -128,272 -32,272 -16,256 -16.292,-464.381 1039.71,-432.381 1855.71,-480.381 2079.71,-448.381 2079.71,-320.381 2015.71,-256.381 1615.71,-256.381 1615.71,31.6191 1631.71,31.6191 1615.71,47.6191 1535.71,47.6191 1199.71,-288.381 1087.71,-288.381 831.708,-192.381 831.708,-80.3809 783.708,-80.3809 783.708,-96.3809 575.708,-144.381 405.341,-144.381 383.708,-144.381 351.708,-112.381 351.708,-64.3809 335.708,-48.3809 159.708,-48.3809 143.708,-64.3809 143.708,-176.381 79.708,-176.381 48.6958,-166.806 24.076,-149.617 8.55604,-124.173 -0.292021,-96.3809 0,272 -16,288 -112,288 -128,304 -128,384 -112,400 64,400 80,416"/>
+  </object>
+  <object id="1665" type="BoostField" x="6288.29" y="1408.38">
+   <properties>
+    <property name="path" type="object" value="1670"/>
+   </properties>
+   <polygon points="0,0 -16,16 -320,16 -336,0 -336,-224 -320,-240 -256,-240 -240,-256 -240,-352 -256,-368 -432,-368 -448,-384 -448,-432 -432,-448 -336,-448 -320,-464 -320.292,-832.381 -336.292,-832.381 -336,-480 -352,-464 -448,-464 -464,-448 -464,-368 -448,-352 -272,-352 -256,-336 -256,-272 -272,-256 -336,-256 -352,-240 -352,16 -336,32 -16,32 0,48"/>
+  </object>
+  <object id="1698" type="BoostField" x="7664" y="1056">
+   <properties>
+    <property name="axis_y" type="float" value="1"/>
+    <property name="is_visible" type="bool" value="false"/>
+    <property name="velocity" type="float" value="2"/>
+   </properties>
+   <polygon points="64,-16 80,0 80,80 89.196,80 96,80 96,0 112,-16"/>
+  </object>
+  <object id="1700" type="SlipperyHitbox" x="6048" y="640">
+   <polygon points="-48,0 16,0 16,16 -48,16"/>
+  </object>
+  <object id="1701" type="Hitbox" x="6048" y="640">
+   <polygon points="-48,0 -48,-96 -64,-96 -80,-80 -80,0 -80,48 -64,48 -64,320 -32,320 -32,48 240,48 240,16 304,16 304,0 304,-16 304,-64 272,-64 272,-32 256,-16 64,-16 48,0 16,0 16,16 -48,16"/>
+  </object>
+  <object id="1702" type="Hitbox" x="6656" y="688">
+   <polygon points="128,16 128,-112 80,-112 80,16"/>
+  </object>
+  <object id="1703" type="SlipperyHitbox" x="6784" y="592">
+   <polygon points="128,80 224,176 272,176 368,80 368,192 144,192 144,128 112,96 96,96 96,80"/>
+  </object>
+  <object id="1704" type="SlipperyHitbox" x="8592" y="432">
+   <polygon points="0,0 -6.4707,29.8111 -16.5089,57.327 -28.6221,83.4735 -40.6021,108.962 -54.0396,129.948 -70.7606,153.855 -92.9709,181.005 -112.931,198.134 -137.915,213.237 -166.376,222.294 -207.988,220.309 -256.707,203.595 -301.872,178.686 -351.384,141.813 -396.558,101.886 -442.865,59.3518 -480,16 -560,16 -560,32 -544,32 -544,144 -528,144 -528,368 160,368 160,0"/>
+  </object>
+  <object id="1705" type="SlipperyHitbox" x="8752" y="320">
+   <polygon points="0,0 -160,-32 -160,-64 -720,-64 -720,-112 240,-112 240,32 80,32 80,0"/>
+  </object>
+  <object id="1706" type="Hitbox" x="8592" y="288">
+   <polygon points="0,0 -560,0 -560,-32 0,-32"/>
+  </object>
+  <object id="1707" type="Hitbox" x="8112" y="448">
+   <polygon points="-64,16 -64,240 -80,240 -80,16"/>
+  </object>
+  <object id="1708" type="BoostField" x="6096" y="592">
+   <properties>
+    <property name="path" type="object" value="1709"/>
+   </properties>
+   <polygon points="0,0 0,48 16,32 208,32 224,16 224,-16 208,-16 208,0 192,16 16,16"/>
+  </object>
+  <object id="1709" type="BoostFieldPath" x="6103.86" y="615.696">
+   <properties>
+    <property name="next" type="object" value="1710"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1710" type="BoostFieldPath" x="6296.72" y="615.967">
+   <properties>
+    <property name="next" type="object" value="1711"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1711" type="BoostFieldPath" x="6312.25" y="600.465">
+   <properties>
+    <property name="next" type="object" value="1712"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1712" type="BoostFieldPath" x="6311.83" y="568.205">
+   <point/>
+  </object>
+  <object id="1718" type="SlipperyHitbox" x="7152" y="544">
+   <polygon points="0,0 -16,-16 -16,-32 64,-32 320,208 704,208 704,224.316 704,288 48,288 48,-16 0,-16"/>
+  </object>
+  <object id="1719" type="Hitbox" x="7648" y="752">
+   <polygon points="0,0 0,-256 16,-256 16,0"/>
+  </object>
+  <object id="1720" type="Hitbox" x="7568" y="688">
+   <polygon points="0,0 0,-288 16,-288 16,0"/>
+  </object>
+  <object id="1721" type="SlipperyHitbox" x="7648" y="560">
+   <polygon points="0,-64 16,-64 16,192 64,192 64,-64 80,-64 64,-80 16,-80"/>
+  </object>
+  <object id="1722" type="SlipperyHitbox" x="7952" y="560">
+   <polygon points="112,144 -80,144 -96,160 -96,192 -112,192 -112,144 -96,128 96,128 96,16 112,16"/>
+  </object>
+  <object id="1723" type="SlipperyHitbox" x="7952" y="608">
+   <polygon points="-32,0 -16,-16 -18.1842,-173.816 16,-208 -48,-208 -112,-208 -112,-16 -96,0"/>
+  </object>
+  <object id="1724" type="SlipperyHitbox" x="8560" y="1136">
+   <polygon points="0,0 0,288 32,288 32,0"/>
+  </object>
+  <object id="1725" type="Hitbox" x="7712" y="752">
+   <polygon points="0,0 0,-256 16,-256 16,0"/>
+  </object>
+  <object id="1726" type="Hitbox" x="8224" y="1376">
+   <polygon points="-16,0 -16,-128 -80,-64"/>
+  </object>
+  <object id="1727" type="Hitbox" x="8304" y="1376">
+   <polygon points="32,0 32,-128 32,-256 96,-192 96,-64"/>
+  </object>
+  <object id="1729" type="SlipperyHitbox" x="8240" y="1296">
+   <polygon points="0,0 32,32 64,0 32,-32 0,0"/>
+  </object>
+  <object id="1731" type="Hitbox" x="8336" y="1232">
+   <polygon points="64,-48 0,-112 -240,-112 -240,-288 128,-288 128,16 64,80"/>
+  </object>
+  <object id="1733" type="SlipperyHitbox" x="8176" y="1120">
+   <polygon points="-16,0 -80,64 -80,0"/>
+  </object>
+  <object id="1734" type="SlipperyHitbox" x="8128" y="1312">
+   <polygon points="16,0 16,-80 30.1858,-96 64,-96 80,-80 80,-64"/>
+  </object>
+  <object id="1738" type="Hitbox" x="5936" y="192">
+   <polygon points="0,0 0,720 -16,736 -112,736 -128,752 -128,864 -112,880 64,880 80,896 80,928 64,944 0,944 -16,960 -16,1248 0,1264 320,1264 320,1280 352,1280 352,1296 352,1584 -224,1568 -224,-16"/>
+  </object>
+  <object id="1740" type="Hitbox" x="6288" y="1392">
+   <polygon points="0,0 -32,0 -32,16 -304,16 -320,0 -320,-192 -304,-208 -240,-208 -224,-224 -224,-352 -240,-368 -416,-368 -432,-384 -432,-400 -416,-416 -320,-416 -304,-432 -272,-432 -272,-704 0,-704"/>
+  </object>
+  <object id="1742" type="Hitbox" x="8752" y="352">
+   <polygon points="0,0 -160,32 -160,80 0,80"/>
+  </object>
+  <object id="1743" type="Hitbox" x="7856" y="832">
+   <polygon points="0,0 0,-112 16,-128 208,-128 208,-32 640,-32 640,0"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">
@@ -444,6 +555,126 @@
   </object>
   <object id="1507" type="BoostFieldPathNode" x="3640.96" y="9.31396">
    <point/>
+  </object>
+  <object id="1670" type="BoostFieldPath" x="6281.82" y="1434.79">
+   <properties>
+    <property name="next" type="object" value="1671"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1671" type="BoostFieldPath" x="5960.57" y="1431.86">
+   <properties>
+    <property name="next" type="object" value="1672"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1672" type="BoostFieldPath" x="5945.1" y="1416.39">
+   <properties>
+    <property name="next" type="object" value="1673"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1673" type="BoostFieldPath" x="5945.1" y="1176.29">
+   <properties>
+    <property name="next" type="object" value="1674"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1674" type="BoostFieldPath" x="5960.16" y="1160.81">
+   <properties>
+    <property name="next" type="object" value="1675"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1675" type="BoostFieldPath" x="6024.15" y="1160.39">
+   <properties>
+    <property name="next" type="object" value="1676"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1676" type="BoostFieldPath" x="6040.05" y="1144.08">
+   <properties>
+    <property name="next" type="object" value="1677"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1677" type="BoostFieldPath" x="6040.47" y="1065.44">
+   <properties>
+    <property name="next" type="object" value="1678"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1678" type="BoostFieldPath" x="6025.41" y="1048.29">
+   <properties>
+    <property name="next" type="object" value="1679"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1679" type="BoostFieldPath" x="5848.05" y="1047.46">
+   <properties>
+    <property name="next" type="object" value="1680"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1680" type="BoostFieldPath" x="5832.16" y="1031.98">
+   <properties>
+    <property name="next" type="object" value="1681"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1681" type="BoostFieldPath" x="5832.16" y="970.072">
+   <properties>
+    <property name="next" type="object" value="1684"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1684" type="BoostFieldPath" x="5848.47" y="951.668">
+   <properties>
+    <property name="next" type="object" value="1685"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1685" type="BoostFieldPath" x="5944.68" y="952.086">
+   <properties>
+    <property name="next" type="object" value="1686"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1686" type="BoostFieldPath" x="5960.57" y="936.191">
+   <properties>
+    <property name="next" type="object" value="1687"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="1687" type="BoostFieldPath" x="5960.57" y="599.888">
+   <point/>
+  </object>
+  <object id="1689" type="SlipperyHitbox" x="6976" y="1312">
+   <polygon points="144,0 208,64 144,64"/>
+  </object>
+  <object id="1690" type="SlipperyHitbox" x="6912" y="1136">
+   <polygon points="144,0 208,64 128,64 80,64"/>
+  </object>
+  <object id="1691" type="Hitbox" x="6784" y="1520">
+   <polygon points="176,96 208,64 192,32 208,0 192,-32 208,-64 192,-96 208,-128 192,-160 208,-192 192,-224 208,-256 192,-288 208,-320 336,-320 336,-144 400,-144 400,0 304,0 304,96"/>
+  </object>
+  <object id="1694" type="SlipperyHitbox" x="6800" y="1552">
+   <polygon points="128,0 32,0 32,-464 128,-464"/>
+  </object>
+  <object id="1696" type="Hitbox" x="6544" y="1328">
+   <polygon points="192,-64 192,288 176,288 176,-64"/>
+  </object>
+  <object id="1699" type="SlipperyHitbox" x="6544" y="1248">
+   <polygon points="192,0 144,0 -128,224 -256,224 -256,512 160,480 528,512 592,368 416,368 176,368 176,16 192,16"/>
+  </object>
+  <object id="1713" type="Hitbox" x="6720" y="1520">
+   <polygon points="96,48 96,32 96,-272 112,-272 112,32 208,32 208,-320 224,-320 224,-288 240,-256 224,-224 240,-192 224,-160 240,-128 224,-96 240,-64 224,-32 240,0 224,48"/>
+  </object>
+  <object id="1714" type="SlipperyHitbox" x="6832" y="1152">
+   <polygon points="464,-64 560,-128 96,-128 96,48 112,48 112,-64"/>
+  </object>
+  <object id="1741" type="SlipperyHitbox" x="6288" y="1392">
+   <polygon points="0,0 416,-336 0,-336"/>
   </object>
  </objectgroup>
  <layer id="1" name="tiles" width="32" height="32">
