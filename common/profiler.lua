@@ -252,7 +252,7 @@ function rt.Profiler:notify_start_frame()
     self._frame_start_time = love.timer.getTime()
 end
 
-function rt.Profiler:notify_end_frame()
+function rt.Profiler:notify_end_of_frame()
     if self._is_recording == false then
         return
     end

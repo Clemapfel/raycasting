@@ -194,7 +194,7 @@ function rt.InputManager:_notify_priority_changed(subscriber)
 end
 
 --- @brief
-function rt.InputManager:_notify_end_of_frame()
+function rt.InputManager:notify_end_of_frame()
     for sub in values(self._subscribers) do
         sub:_notify_end_of_frame()
     end

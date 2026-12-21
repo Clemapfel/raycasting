@@ -236,8 +236,8 @@ function rt.ScreenRecorder:get_is_recording()
 end
 
 --- @brief
-function rt.ScreenRecorder:notify_end_of_frame(delta, queue_frame)
-    if queue_frame ~= false and self._is_recording == true and self._is_stopping == false then
+function rt.ScreenRecorder:notify_end_of_frame()
+    if self._is_recording == true and self._is_stopping == false then
         self:_queue_frame()
     end
 
@@ -317,3 +317,5 @@ end
 function rt.ScreenRecorder:get_is_active()
     return self._recording_active
 end
+
+rt.ScreenRecorder = meta.as_singleton(rt.ScreenRecorder)

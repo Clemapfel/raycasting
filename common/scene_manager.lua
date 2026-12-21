@@ -1,6 +1,7 @@
 require "common.scene"
 require "common.input_subscriber"
 require "common.game_state"
+require "common.debug_information_manager"
 require "common.fade"
 require "common.palette"
 require "common.cursor"
@@ -13,11 +14,8 @@ require "common.sound_manager"
 require "common.input_manager"
 
 rt.settings.scene_manager = {
-    max_n_steps_per_frame = 2,
-    performance_metrics_n_frames = 144,
     fade_duration = 0.2,
-    fps_limit = 420,
-    performance_metrics_interval = 5 -- seconds
+    fps_limit = 420
 }
 
 --- @class SceneManager
@@ -45,9 +43,7 @@ function rt.SceneManager:instantiate(state)
         _bloom = nil, -- initialized on first use
         _hdr = nil, -- ^
         _input = rt.InputSubscriber(),
-
-        _screen_recorder = rt.ScreenRecorder, -- sic, no (), singleton instance
-
+        
         _is_cursor_visible = false,
         _cursor = rt.Cursor(),
 
@@ -65,14 +61,12 @@ function rt.SceneManager:instantiate(state)
         _draw_accumulator = 0,
         _draw_interpolation_time = 0,
 
-        _screen_recorder = nil, -- see bottom of file
         _screen_recording_active = false,
 
         _screenshot_texture = nil,
         _screenshot_jobs = {}
     })
 
-    self:set_use_fixed_timestep(self._update_use_fixed_timestep)
     self:set_use_fixed_fps(self._draw_use_fixed_timestep)
 
     self._fade = rt.Fade()
@@ -99,30 +93,6 @@ function rt.SceneManager:instantiate(state)
         end
     end)
 
-    -- init performance metrics
-    local n_samples = rt.settings.scene_manager.performance_metrics_n_samples
-
-    self._update_samples = {}
-    self._draw_samples = {}
-    self._fps_samples = {}
-
-    local now = love.timer.getTime()
-    table.insert(self._update_samples, {
-        timestamp = now,
-        value = 0
-    })
-
-    table.insert(self._draw_samples, {
-        timestamp = now,
-        value = 0
-    })
-
-    table.insert(self._fps_samples, {
-        timestamp = now,
-        value = 60
-    })
-
-    self._draw_instants = {}
 end
 
 --- @brief
@@ -426,7 +396,7 @@ function rt.SceneManager:resize(_)
         end
     end
 
-    self._screen_recorder:notify_resize(self._width, self._height)
+    rt.ScreenRecorder:notify_resize(self._width, self._height)
 
     local current_scene = self:get_current_scene()
     if current_scene ~= nil then
@@ -455,24 +425,8 @@ function rt.SceneManager:get_frame_index()
 end
 
 --- @brief
-function rt.SceneManager:get_frame_duration()
-    return love.timer.getTime() - self._frame_timestamp
-end
-
---- @brief
 function rt.SceneManager:get_elapsed()
     return self._elapsed --math.fmod(love.timer.getTime() - self._start_time, 12 * 3600) -- 12h
-end
-
---- @brief
-function rt.SceneManager:set_use_fixed_timestep(b, target)
-    self._update_use_fixed_timestep = b
-    if target ~= nil then self._update_fixed_fps = target end
-end
-
---- @brief
-function rt.SceneManager:get_use_fixed_timestep()
-    return self._update_use_fixed_timestep
 end
 
 --- @brief
@@ -489,20 +443,6 @@ end
 --- @brief
 function rt.SceneManager:get_draw_fps()
     return self._draw_fixed_fps
-end
-
---- @brief
-function rt.SceneManager:get_timestep()
-    if self._update_use_fixed_timestep then return 1 / self._update_fixed_fps else return 1 / love.timer.getFPS() end
-end
-
---- @brief
-function rt.SceneManager:get_frame_interpolation()
-    if self._use_fixed_timestep then
-        return self._update_accumulator / (1 / self._update_fixed_fps)
-    else
-        return 1
-    end
 end
 
 --- @brief
@@ -533,147 +473,6 @@ end
 --- @brief
 function rt.SceneManager:get_downscaling_factor()
     return love.graphics.getHeight() / self._height
-end
-
---- @brief
-function rt.SceneManager:_notify_update_duration(duration)
-    table.insert(self._update_samples, {
-        timestamp = love.timer.getTime(),
-        value = duration
-    })
-end
-
---- @brief
---- @brief
-function rt.SceneManager:_notify_draw_duration(duration)
-    local now = love.timer.getTime()
-
-    table.insert(self._draw_samples, {
-        timestamp = now,
-        value = duration
-    })
-
-    table.insert(self._draw_instants, now)
-
-    local threshold = now - 1 -- last second
-    local stale_count = 0
-
-    for i = 1, #self._draw_instants do
-        if self._draw_instants[i] >= threshold then
-            stale_count = i - 1
-            break
-        end
-    end
-
-    if stale_count > 0 then
-        local valid_count = #self._draw_instants - stale_count
-
-        for i = 1, valid_count do
-            self._draw_instants[i] = self._draw_instants[i + stale_count]
-        end
-
-        for i = valid_count + 1, #self._draw_instants do
-            self._draw_instants[i] = nil
-        end
-    end
-
-    table.insert(self._fps_samples, {
-        timestamp = now,
-        value = #self._draw_instants
-    })
-end
-
-local _default_font = love.graphics.getFont()
-
---- @brief
-function rt.SceneManager:draw_debug_information(draw)
-    local threshold = love.timer.getTime() - rt.settings.scene_manager.performance_metrics_interval
-
-    local update_samples = function(t)
-        local max = -math.huge
-        local sum = 0
-        local to_remove = {}
-        for i, entry in ipairs(t) do
-            if entry.timestamp < threshold then
-                table.insert(to_remove, 1, i)
-            else
-                max = math.max(max, entry.value)
-                sum = sum + entry.value
-            end
-        end
-
-        for i in values(to_remove) do
-            table.remove(t, i)
-        end
-
-        return #t > 0 and sum / #t or 0, max
-    end
-
-    local update_mean, update_max
-    local draw_mean, draw_max
-    local fps_mean, _ = update_samples(self._fps_samples)
-
-    if #self._update_samples == 0 then
-        update_mean, update_max = 0, 0
-    else
-        update_mean, update_max = update_samples(self._update_samples)
-    end
-
-    if #self._draw_samples == 0 then
-        draw_mean, draw_max = 0, 0
-    else
-        draw_mean, draw_max = update_samples(self._draw_samples)
-    end
-
-    if rt.GameState:get_draw_debug_information() then
-        love.graphics.reset()
-
-        local fps_variance = 0
-        for entry in values(self._fps_samples) do
-            fps_variance = fps_variance + (entry.value - fps_mean)^2
-        end
-        fps_variance = math.sqrt(fps_variance / #self._fps_samples)
-
-        local stats = love.graphics.getStats()
-        local n_draws = tostring(stats.drawcalls)
-        while #n_draws < 3 do n_draws = "0" .. n_draws end
-
-        local gpu_side_memory = math.ceil(stats.texturememory / 1024 / 1024) -- in mb
-
-        local to_percent = function(seconds)
-            return math.ceil(seconds / (1 / 60) * 100)
-        end
-
-        local format = function(value)
-            local str = tostring(value)
-            while #str < 3 do
-                str = "0" .. str
-            end
-            return str
-        end
-
-        local right = table.concat({
-            (self._screen_recorder:get_is_active() and "(recording) | " or ""),
-            format(math.round(fps_mean)), " fps \u{00B1} " .. format(math.round(fps_variance)) .. " | ",
-            format(to_percent(update_mean)), " (", format(to_percent(update_max)), ") % | ",
-            format(to_percent(draw_mean)), " (", format(to_percent(draw_max)), ") % | ",
-            n_draws, " draws | ",
-            gpu_side_memory, " mb "
-        })
-
-        love.graphics.setFont(_default_font)
-        local str_width = _default_font:getWidth(right)
-
-        local margin = 5
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(right, love.graphics.getWidth() - str_width - margin, margin, math.huge)
-
-        local current_scene = self:get_current_scene()
-        if current_scene ~= nil then
-            local left = current_scene:get_debug_information() or ""
-            love.graphics.printf(left, margin * 2, margin, math.huge)
-        end
-    end
 end
 
 --- @brief
@@ -717,7 +516,7 @@ end
 function rt.SceneManager:start_screen_recording(path, filename)
     meta.typecheck(path, mt.String, filename, mt.Optional(mt.String))
 
-    if self._screen_recorder:get_is_active() then
+    if rt.ScreenRecorder:get_is_active() then
         rt.critical("In rt.SceneManager:start_screen_recording: cannot create screen recording at `", path, "`: a recording is already active")
         return
     end
@@ -734,7 +533,7 @@ function rt.SceneManager:start_screen_recording(path, filename)
     end
 
     self._screen_recording_active = true
-    self._screen_recorder:start(path, filename)
+    rt.ScreenRecorder:start(path, filename)
 end
 
 --- @brief
@@ -744,12 +543,12 @@ function rt.SceneManager:stop_screen_recording()
         self._hdr:set_has_alpha(false)
     end
 
-    self._screen_recorder:stop()
+    rt.ScreenRecorder:stop()
 end
 
 --- @brief
 function rt.SceneManager:get_is_screen_recording_active()
-    return self._screen_recorder:get_is_active()
+    return rt.ScreenRecorder:get_is_active()
 end
 
 --- @brief
@@ -771,6 +570,36 @@ end
 function rt.SceneManager:get_cursor_type()
     return self._cursor:get_type()
 end
+
+--- @brief
+function rt.SceneManager:notify_end_of_frame()
+    self._frame_i = self._frame_i + 1
+    self._lag_frame_active = false
+end
+
+-- TODO
+--- @brief
+function rt.SceneManager:set_use_fixed_timestep(b, target)
+
+end
+
+--- @brief
+function rt.SceneManager:get_use_fixed_timestep()
+    return false
+end
+
+--- @brief
+function rt.SceneManager:get_timestep()
+    return 1 / 60
+end
+
+--- @brief
+function rt.SceneManager:get_frame_interpolation()
+    return 1
+end
+
+-- TODO
+
 
 --- @brief check whether scene is on scene stack
 function rt.SceneManager:scene_get_is_active(scene)
@@ -839,7 +668,6 @@ love.quit = function()
     rt.ThreadManager:request_shutdown()
 end
 
-local _should_draw = true
 
 love.run = function()
     love.mouse.setVisible(false)
@@ -850,9 +678,10 @@ love.run = function()
 
     if love.timer then love.timer.step() end
 
-    local was_active = love.graphics.isActive() and love.window.hasFocus()
+    local _was_active = love.graphics.isActive() and love.window.hasFocus()
+    local _should_draw = true
+
     return function()
-        -- performance metrics
         local state = rt.SceneManager
 
         -- get events
@@ -865,59 +694,22 @@ love.run = function()
             love.handlers[name](a, b, c, d, e, f)
         end
 
-        -- frame timestamp for total frame time measurement
-        state._frame_timestamp = love.timer.getTime()
-
         local delta = love.timer.step()
-
         local is_active = love.graphics.isActive() and love.window.hasFocus()
 
         -- ### UPDATE ###
 
-        if _G.PROFILE then rt.Profiler:notify_start_frame() end
+        rt.Profiler:notify_start_frame()
 
         local skip_update = false
-        if was_active == false and is_active == true then
-            state._update_accumulator = 0
-            skip_update = true
-            -- skip on window gaining focus, since `delta` can be very large in that case
-        end
+        if not (_was_active == false and is_active == true) then -- skip on windows gaining focus to prevent lag spike
 
-        if not skip_update then
-            state._update_accumulator = state._update_accumulator + delta
+            local before = love.timer.getTime()
+            if love.update then love.update(delta) end
 
-            if state._update_use_fixed_timestep then
-                local n_steps = 0
-                local step = 1 / state._update_fixed_fps
-
-                local before = love.timer.getTime() -- sic, time whole while loop
-                while state._update_accumulator >= step do
-
-                    if love.update then
-                        love.update(step)
-                        _should_draw = true
-                    end
-
-                    state._update_accumulator = state._update_accumulator - step
-                    n_steps = n_steps + 1
-                    if n_steps > rt.settings.scene_manager.max_n_steps_per_frame then
-                        state._update_accumulator = 0
-                        break
-                    end
-                end
-                state:_notify_update_duration(love.timer.getTime() - before)
-            else
-                local before = love.timer.getTime()
-                if love.update then
-                    love.update(delta)
-                    _should_draw = true
-                end
-                state:_notify_update_duration(love.timer.getTime() - before)
-            end
-
-            rt.InputManager:_notify_end_of_frame()
-
-            state._last_update_timestamp = love.timer.getTime()
+            rt.DebugInformationManager:notify_update_duration(love.timer.getTime() - before)
+            rt.InputManager:notify_end_of_frame()
+            _should_draw = true
         end
 
         -- ### SOUND ###
@@ -925,60 +717,48 @@ love.run = function()
         rt.SoundManager:update(delta)
         rt.MusicManager:update(delta)
 
-        was_active = is_active
+        _was_active = is_active
 
         -- ### DRAW ###
 
         state._draw_accumulator = state._draw_accumulator + delta
-        state._draw_interpolation_time = love.timer.getTime() - state._last_update_timestamp
 
         local drawn = false
-
         local draw = function()
             local before = love.timer.getTime()
             if love.draw ~= nil then love.draw() end
-            state:_notify_draw_duration(love.timer.getTime() - before)
+            rt.DebugInformationManager:notify_draw_duration(love.timer.getTime() - before)
         end
 
-        if state._draw_use_fixed_timestep then
-            local n_steps = 0
+        if rt.SceneManager:get_use_fixed_fps() then
             local step = 1 / state._draw_fixed_fps
             while state._draw_accumulator >= step do
-                state._screen_recorder:bind()
+                rt.ScreenRecorder:bind()
                 love.graphics.clear(true, true, true)
                 draw()
                 drawn = true
-                state._screen_recorder:unbind()
-                state._screen_recorder:notify_end_of_frame()
+                rt.ScreenRecorder:unbind()
+                rt.ScreenRecorder:notify_end_of_frame()
 
                 state._draw_accumulator = state._draw_accumulator - step
-
-                n_steps = n_steps + 1
-                if n_steps > rt.settings.scene_manager.max_n_steps_per_frame then
-                    state._draw_accumulator = 0
-                    break
-                end
             end
 
             if drawn then
-                state._screen_recorder:draw() -- update main framebuffer
+                rt.ScreenRecorder:draw() -- update main framebuffer
             end
         elseif _should_draw then
             draw()
             drawn = true
         end
 
-        state._screen_recorder:notify_end_of_frame(nil, false)
+        rt.ScreenRecorder:notify_end_of_frame()
+        rt.Profiler:notify_end_of_frame()
+        rt.SceneManager:notify_end_of_frame()
 
-        if PROFILE then rt.Profiler:notify_end_frame() end
-
-        rt.SceneManager:draw_debug_information() -- automatically checks for draw_debug_information flag
-
+        rt.DebugInformationManager:draw(state)
 
         if drawn then
             love.graphics.present()
-            state._frame_i = state._frame_i + 1
-            state._lag_frame_active = false
             _should_draw = false
         end
 
@@ -988,4 +768,3 @@ love.run = function()
 end
 
 rt.SceneManager = meta.as_singleton(rt.SceneManager, rt.GameState)
-rt.SceneManager._screen_recorder = rt.ScreenRecorder() -- needs singleton instance on init
