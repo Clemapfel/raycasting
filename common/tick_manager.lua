@@ -1,3 +1,4 @@
+
 require "common.stable_sort"
 
 rt.settings.tick_manager = {
@@ -21,41 +22,25 @@ rt.TickPriority = meta.enum("TickPriority", rt.TickPriority)
 
 --- @enum rt.TickStep
 rt.TickStep = {
-    ANY = 1,
-    STEP_30 = 2,
-    STEP_60 = 3,
-    STEP_120 = 4,
-    STEP_240 = 5
+    DEFAULT = 1,
+    HZ_30 = 2,
+    HZ_60 = 3,
+    HZ_120 = 4,
+    HZ_240 = 5
 }
 rt.TickStep = meta.enum("TickStep", rt.TickStep)
 
-local update = "update"
-local get_priority = "get_update_priority"
-local get_timestep = "get_update_timestep"
-
-rt.TickManager.Interface = meta.schema({
-    [update] = meta.Function,
-    [get_priority] = meta.Optional(meta.Function(rt.TickPriority)),
-    [get_timestep] = meta.Optional(meta.Function(rt.TickStep))
-})
-
-local _last_step = "__tick_manager_last_step"
-local _last_priority = "__tick_manager_last_priority"
-local _is_registered = "__tick_manager_is_registered"
-local _all_properties = {
-    _last_step,
-    _last_priority,
-    _is_registered
-}
+local _next_hash = 0
 
 --- @brief
 function rt.TickManager:instantiate()
     self._tick_step_to_entry = {}
     self._tick_to_needs_update = {}
+    self._hash_to_entry = {}
 
-    for tick_step in values(meta.instance(rt.TickStep)) do
+    for tick_step in values(meta.instances(rt.TickStep)) do
         self._tick_step_to_entry[tick_step] = {
-            instances = {},
+            callbacks = {},
             elapsed = 0
         }
 
@@ -66,113 +51,95 @@ function rt.TickManager:instantiate()
     self._update_depth = 0
 end
 
-local function _unregister_now(self, instance)
-    if not meta.get(instance, _is_registered) then
+local function _unregister_now(self, hash)
+    local record = self._hash_to_entry[hash]
+    if record == nil then
         return
     end
 
-    local tick_step = meta.get(instance, _last_step)
+    local tick_step = record.tick_step
     local entry = self._tick_step_to_entry[tick_step]
 
-    for i = #entry.instances, 1, -1 do
-        if entry.instances[i] == instance then
-            table.remove(entry.instances, i)
+    for i = #entry.callbacks, 1, -1 do
+        if entry.callbacks[i] == record then
+            table.remove(entry.callbacks, i)
+            break
         end
     end
 
-    for _, property in ipairs(_all_properties) do
-        meta.set(instance, property, nil)
-    end
-
+    self._hash_to_entry[hash] = nil
     self._tick_to_needs_update[tick_step] = true
 end
 
-local function _register_now(self, instance, tick_priority, tick_step)
-    _unregister_now(self, instance)
+local function _register_now(self, hash, callback, tick_step, tick_priority)
+    local record = {
+        hash = hash,
+        callback = callback,
+        tick_step = tick_step,
+        tick_priority = tick_priority
+    }
 
     local entry = self._tick_step_to_entry[tick_step]
-    table.insert(entry.instances, instance)
+    table.insert(entry.callbacks, record)
 
-    -- inject per-instance properties
-    meta.set(instance, _last_step, tick_step)
-    meta.set(instance, _last_priority, tick_priority)
-    meta.set(instance, _is_registered, true)
-
+    self._hash_to_entry[hash] = record
     self._tick_to_needs_update[tick_step] = true
 end
 
-function rt.TickManager:register(instance)
-    rt.TickManager.Interface:validate(instance)
-
-    local tick_priority = rt.TickPriority.DEFAULT
-    local tick_step = rt.TickStep.ANY
-
-    if meta.is_function(meta.get(instance, get_priority)) then
-        tick_priority = meta.call(instance, get_priority)
-
-        if not meta.isa(tick_priority, rt.TickPriority) then
-            rt.error(
-                "In rt.TickManager: instance `",
-                meta.typeof(instance), ".", get_priority,
-                "`: Expected `rt.TickPriority`, got `",
-                meta.typeof(tick_priority), "`"
-            )
-
-            tick_priority = rt.TickPriority.DEFAULT
-        end
+--- @brief
+--- @return Number hash
+function rt.TickManager:register(tick_step, callback, tick_priority)
+    if tick_priority == nil then
+        tick_priority = rt.TickPriority.DEFAULT
     end
 
-    if meta.is_function(meta.get(instance, get_timestep)) then
-        tick_step = meta.call(instance, get_timestep)
-
-        if not meta.isa(tick_step, rt.TickStep) then
-            rt.error(
-                "In rt.TickManager: instance `",
-                meta.typeof(instance), ".", get_timestep,
-                "`: Expected `rt.TickStep`, got `",
-                meta.typeof(tick_step), "`"
-            )
-
-            tick_step = rt.TickStep.ANY
-        end
+    if tick_step == nil then
+        tick_step = rt.TickStep.DEFAULT
     end
+
+    if DEBUG then
+        meta.typecheck_arg_i(tick_step, rt.TickStep)
+        meta.typecheck_arg_i(callback, mt.Function)
+        meta.typecheck_arg_i(tick_priority, rt.TickPriority)
+    end
+
+    _next_hash = _next_hash + 1
+    local hash = _next_hash
 
     if self._update_depth > 0 then
         table.insert(self._pending_operations, {
             type = "register",
-            instance = instance,
+            hash = hash,
+            callback = callback,
             tick_priority = tick_priority,
             tick_step = tick_step
         })
-        return
+        return hash
     end
 
-    _register_now(self, instance, tick_priority, tick_step)
+    _register_now(self, hash, callback, tick_step, tick_priority)
+
+    return hash
 end
 
-function rt.TickManager:unregister(instance)
+--- @brief
+function rt.TickManager:unregister(hash)
     if self._update_depth > 0 then
         table.insert(self._pending_operations, {
             type = "unregister",
-            instance = instance
+            hash = hash
         })
         return
     end
 
-    _unregister_now(self, instance)
-end
-
-local _order = function(a, b)
-    local a_priority = meta.get(a, _last_priority) or rt.TickPriority.DEFAULT
-    local b_priority = meta.get(b, _last_priority) or rt.TickPriority.DEFAULT
-    return a_priority < b_priority
+    _unregister_now(self, hash)
 end
 
 local _tick_step_to_timestep = {
-    [rt.TickStep.STEP_30] = 1 / 30,
-    [rt.TickStep.STEP_60] = 1 / 60,
-    [rt.TickStep.STEP_120] = 1 / 120,
-    [rt.TickStep.STEP_240] = 1 / 240
+    [rt.TickStep.HZ_30] = 1 / 30,
+    [rt.TickStep.HZ_60] = 1 / 60,
+    [rt.TickStep.HZ_120] = 1 / 120,
+    [rt.TickStep.HZ_240] = 1 / 240
 }
 
 local _g_debug_traceback = debug.traceback
@@ -186,22 +153,23 @@ function rt.TickManager:update(delta)
         for tick_step, needs_update in pairs(self._tick_to_needs_update) do
             if needs_update then
                 local entry = self._tick_step_to_entry[tick_step]
-                table.stable_sort(entry.instances, function(a, b)
-                    local a_priority = meta.get(a, _last_priority) or rt.TickPriority.DEFAULT
-                    local b_priority = meta.get(b, _last_priority) or rt.TickPriority.DEFAULT
-                    return a_priority < b_priority
+
+                table.stable_sort(entry.callbacks, function(a, b)
+                    return a.tick_priority < b.tick_priority
                 end)
+
                 self._tick_to_needs_update[tick_step] = false
             end
         end
 
-        -- update instances that run every frame
+        -- update callbacks that run every frame
         local entries = self._tick_step_to_entry
-        for _, instance in ipairs(entries[rt.TickStep.ANY].instances) do
-            meta.call(instance, update, delta)
+
+        for _, record in ipairs(entries[rt.TickStep.DEFAULT].callbacks) do
+            record.callback(delta)
         end
 
-        -- update fixed-timestep instances
+        -- update fixed-timestep callbacks
         for tick_step, step in pairs(_tick_step_to_timestep) do
             local entry = entries[tick_step]
             entry.elapsed = entry.elapsed + delta
@@ -210,12 +178,13 @@ function rt.TickManager:update(delta)
             local max_steps = rt.settings.tick_manager.max_n_steps_per_frame * ((1 / 60) / step)
 
             while entry.elapsed >= step do
-                for _, instance in ipairs(entry.instances) do
-                    meta.call(instance, update, step)
+                for _, record in ipairs(entry.callbacks) do
+                    record.callback(step)
                 end
 
                 entry.elapsed = entry.elapsed - step
                 n_steps = n_steps + 1
+
                 if n_steps >= max_steps then
                     entry.elapsed = 0
                     break
@@ -233,9 +202,15 @@ function rt.TickManager:update(delta)
 
         for _, operation in ipairs(pending) do
             if operation.type == "register" then
-                _register_now(self, operation.instance, operation.tick_priority, operation.tick_step)
+                _register_now(
+                    self,
+                    operation.hash,
+                    operation.callback,
+                    operation.tick_step,
+                    operation.tick_priority
+                )
             else
-                _unregister_now(self, operation.instance)
+                _unregister_now(self, operation.hash)
             end
         end
     end
@@ -246,25 +221,16 @@ function rt.TickManager:update(delta)
 end
 
 --- @brief
-function rt.TickManager:interpolate_position(instance, previous_x, previous_y, x, y)
+function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, x, y)
     if DEBUG then
-        meta.typecheck_arg_i(previous_x, mt.Number)
-        meta.typecheck_arg_i(previous_y, mt.Number)
-        meta.typecheck_arg_i(x, mt.Number)
-        meta.typecheck_arg_i(y, mt.Number)
+        meta.typecheck(tick_step, rt.TickStep, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
     end
 
-    local tick_step = meta.get(instance, _last_step)
-    if tick_step == rt.TickStep.ANY then
+    if tick_step == rt.TickStep.DEFAULT then
         return x, y
     else
         local step = _tick_step_to_timestep[tick_step]
         local entry = self._tick_step_to_entry[tick_step]
-        if entry == nil then
-            rt.critical("In rt.TickManager.interpolate_position: instance `", meta.typeof(instance), "` was not registered")
-            return x, y
-        end
-
         local alpha = math.clamp(entry.elapsed / step, 0, 1)
         return
             previous_x + (x - previous_x) * alpha,
@@ -273,16 +239,45 @@ function rt.TickManager:interpolate_position(instance, previous_x, previous_y, x
 end
 
 --- @brief
+function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, x, y)
+    if DEBUG then
+        meta.typecheck(tick_step, rt.TickStep, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
+    end
+
+    if tick_step == rt.TickStep.DEFAULT then
+        return x, y
+    else
+        local step = _tick_step_to_timestep[tick_step]
+        local entry = self._tick_step_to_entry[tick_step]
+        local alpha = math.clamp(entry.elapsed / step, 0, 1)
+        return
+        previous_x + (x - previous_x) * alpha,
+        previous_y + (y - previous_y) * alpha
+    end
+end
+
+--- @brief
+function rt.TickManager:get_frame_interpolation(tick_step)
+    local step = _tick_step_to_timestep[tick_step]
+    local entry = self._tick_step_to_entry[tick_step]
+    if entry == nil then
+        rt.error("In rt.Tickmanager.get_frame_interpolation: expected `rt.TickStep`, got `", meta.typeof(tick_step), "`")
+        return 0
+    end
+
+    return math.clamp(entry.elapsed / step, 0, 1)
+end
+
+--- @brief
 function rt.TickManager:clear()
     for tick_step, entry in pairs(self._tick_step_to_entry) do
-        for _, instance in ipairs(entry.instances) do
-            for _, property in ipairs(_all_properties) do
-                meta.set(instance, property, nil)
-            end
+        for _, record in ipairs(entry.callbacks) do
+            self._hash_to_entry[record.hash] = nil
         end
 
-        entry.instances = {}
-        --entry.elapsed = 0
+        entry.callbacks = {}
+        -- entry.elapsed = 0
+
         self._tick_to_needs_update[tick_step] = false
     end
 end

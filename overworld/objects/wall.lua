@@ -53,7 +53,6 @@ function ow.Wall:instantiate(object, stage, scene)
     self._pattern = string.upper(pattern)
     rt.assert(meta.is_enum_value(self._pattern, ow.WallPatternType), "In ow.Wall: unhandled `texture` type `", self._pattern, "`")
 
-    dbg(_pattern_type_to_texture[self._pattern], self._pattern)
     local texture = _pattern_type_to_texture[self._pattern]
     local mesh = self._mesh
     mesh:set_texture(texture)

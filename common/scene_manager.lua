@@ -268,10 +268,11 @@ do
         rt.GameState:update(delta)
         rt.InputManager:update(delta)
 
-        -- use stable fps to avoid lag frames skipping fade animation
-        local now = love.timer.getTime()
-        self._fade:update(now - _last_frame_time)
-        _last_frame_time = now
+        do -- use stable fps to avoid lag frames skipping fade animation
+            local now = love.timer.getTime()
+            self._fade:update(now - _last_frame_time)
+            _last_frame_time = now
+        end
 
         local to_remove = {}
         for i, routine in ipairs(self._screenshot_jobs) do

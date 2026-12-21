@@ -106,3 +106,10 @@ function ow.Fireflies:set_velocity(vx, vy)
     self._stage.firefly_manager:notify_set_velocity(self._id, vx, vy)
     self._body:set_velocity(vx, vy)
 end
+
+--- @brief
+function ow.Fireflies:get_update_tick_speed()
+    if self.update ~= nil then
+        return rt.TickStep.HZ_60
+    end
+end

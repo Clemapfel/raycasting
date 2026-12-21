@@ -75,6 +75,7 @@ function ow.OverworldScene:instantiate(state)
         _state = _STATE_IDLE,
 
         _camera = rt.Camera(),
+        _tick_manager = rt.TickManager(),
 
         _player = state:get_player(),
         _stage = nil, -- rt.Stage
@@ -142,7 +143,6 @@ function ow.OverworldScene:instantiate(state)
         ),
 
         _player_recorder = ow.PlayerRecorder(self, 0, 0),
-
         _input = rt.InputSubscriber(-math.huge)
     })
 
@@ -426,6 +426,44 @@ function ow.OverworldScene:instantiate(state)
             ))
         end)
     end
+
+    -- register updates
+    local tick = self._tick_manager
+    tick:register(rt.TickStep.DEFAULT, function(delta)
+        if self._stage == nil then return end
+
+        self._stage:update(delta) -- has internal tick manager
+
+        if not self._stage:get_is_loading_done() then return end
+
+        for x in range(
+            self._title_card,
+            self._fade,
+            self._blur_motion,
+            self._fade_to_black_motion,
+            self._pause_menu,
+            self._control_indicator_offset_motion,
+            self._control_indicator_opacity_motion,
+            self._control_indicator_particle_effect
+        ) do
+            x:update(delta)
+        end
+
+        self._time_attack_mode_enter_dialog:update(delta)
+        self._time_attack_mode_exit_dialog:update(delta)
+    end)
+
+    tick:register(rt.TickStep.HZ_120, function(delta)
+        if self._stage == nil or self._stage:get_is_loading_done() == false then return end
+        if self._is_paused ~= true then
+            self._background:notify_camera_changed(self._camera)
+            self._background:update(delta)
+
+            self._screenshot_needs_update = true
+            self._player_canvas_needs_update = true
+            self._bloom_needs_update = true
+        end
+    end)
 end
 
 --- @brief
@@ -643,64 +681,7 @@ end
 --- @brief
 function ow.OverworldScene:update(delta)
     if self._stage == nil then return end
-
-    if self._stage:get_is_initialized() ~= true then
-        -- wait for stage loading to finish
-        self._title_card:update(delta)
-        self._fade:update(delta)
-        self._stage:update(delta)
-        return
-    end
-
-    -- title card
-    self._title_card_hold_elapsed = self._title_card_hold_elapsed + delta
-    if self._stage:get_is_initialized()
-        and self._queue_title_card_fade_out == true
-        and self._title_card_hold_elapsed >= rt.settings.overworld_scene.title_card_hold_duration
-    then
-        self._title_card:fade_out()
-        self._queue_title_card_fade_out = false
-        self._title_card_hold_elapsed = math.huge
-    end
-
-    -- if dialog active, pause everything
-    if self._time_attack_mode_enter_dialog:get_is_active() then
-        self._time_attack_mode_enter_dialog:update(delta)
-        return
-    elseif self._time_attack_mode_exit_dialog:get_is_active() then
-        self._time_attack_mode_exit_dialog:update(delta)
-        return
-    end
-
-    if self._is_paused ~= true and self._restart_active ~= true then
-        self._player:update(delta)
-        self._player_recorder:update(delta)
-
-        self._camera:update(delta)
-        self._stage:update(delta)
-        self._background:notify_camera_changed(self._camera)
-        self._background:update(delta)
-        self:_update_camera(delta)
-        -- order matters
-
-        self._stage:set_visible_area(self._camera:get_world_bounds())
-
-        self._screenshot_needs_update = true
-        self._player_canvas_needs_update = true
-        self._bloom_needs_update = true
-    end
-
-    for x in range(
-        self._blur_motion,
-        self._fade,
-        self._fade_to_black_motion,
-        self._pause_menu,
-        self._control_indicator_offset_motion,
-        self._control_indicator_opacity_motion,
-        self._control_indicator_particle_effect
-    ) do
-        x:update(delta)
-    end
+    self._tick_manager:update(delta)
 
     if not (self._state == _STATE_GAMEPLAY or self._state == _STATE_TIME_ATTACK) then
         self._player:request_is_movement_disabled(self, true)
@@ -722,11 +703,6 @@ function ow.OverworldScene:update(delta)
     if self._queue_timer_start and self._player:get_is_movement_disabled() == false and self._player:get_is_frozen() == false then
         self._timer:start()
         self._queue_timer_start = false
-    end
-
-    -- update light map
-    if self._stage ~= nil and (self._stage:get_should_draw_light() or self._stage:get_should_draw_darkness()) then
-        rt.SceneManager:get_light_map():update(self._stage, delta)
     end
 end
 
@@ -780,7 +756,6 @@ function ow.OverworldScene:draw()
         end
 
         self._camera:bind()
-
         self._stage:draw_above_bloom()
 
         if self._countdown:get_is_active() then
@@ -1211,4 +1186,9 @@ function ow.OverworldScene:_update_camera(delta)
 
     rt.SoundManager:set_player_position(self._camera:get_position())
 
+end
+
+--- @brief
+function ow.OverworldScene:get_background()
+    return self._background
 end

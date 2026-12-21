@@ -52,6 +52,7 @@ function ow.Stage:instantiate(scene, id)
         _is_initialized = false,
         _is_first_spawn = true,
 
+        _tick_manager = rt.TickManager(),
         _world = b2.World(),
 
         _wrapper_id_to_instance = {}, -- Table<Number, Any>
@@ -64,7 +65,7 @@ function ow.Stage:instantiate(scene, id)
         _bloom_objects = meta.make_weak({}),
 
         -- updatables
-        _to_update = meta.make_weak({}),
+        _tick_step_to_updatable = {},
         _to_reset = meta.make_weak({}),
 
         -- stage objects
@@ -149,11 +150,11 @@ function ow.Stage:instantiate(scene, id)
     render_priority_to_entry[hitbox_render_priority] = {
         priority = hitbox_render_priority,
         objects = { {
-            draw = function()
-                ow.Hitbox:draw_base()
-                self._normal_map:draw_shadow(self._scene:get_camera())
-            end
-        } }
+                        draw = function()
+                            ow.Hitbox:draw_base()
+                            self._normal_map:draw_shadow(self._scene:get_camera())
+                        end
+                    } }
     }
 
     -- checkpoint to checkpoint split
@@ -164,6 +165,7 @@ function ow.Stage:instantiate(scene, id)
     local n_time_attack_npcs = 0
 
     local all_objects = {}
+    local to_update = {} -- sorted by Hz later
 
     -- parse layers
     for layer_i = 1, self._config:get_n_layers() do
@@ -257,7 +259,7 @@ function ow.Stage:instantiate(scene, id)
                 end
 
                 if meta.is_function(instance.update) then
-                    table.insert(self._to_update, instance)
+                    table.insert(to_update, instance)
                 end
 
                 if meta.is_function(instance.reset) then
@@ -384,6 +386,75 @@ function ow.Stage:instantiate(scene, id)
         end
     end
 
+    -- register updates
+    self._tick_step_to_updatable = {}
+    for step in meta.instance(rt.TickStep) do
+        self._tick_step_to_updatable[step] = meta.make_weak({})
+    end
+
+    local name = "get_update_frequency"
+    for x in values(to_update) do
+        if meta.is_function(x, name) then
+            local speed = meta.call(x, name)
+            if speed == nil then speed = rt.TickStep.HZ_60 end
+            if not meta.is_enum_value(speed, rt.TickStep) then
+                rt.error("In Stage.initialize: object `", meta.typeof(x), "` has an `update` function, but `", name, "` does not return a `rt.TickSpeed`. Got: `", meta.typeof(speed), "`")
+            end
+
+            table.insert(self._tick_step_to_updatable[speed], x)
+        end
+    end
+
+    -- 60 hz globals
+    for x in range(
+        self._mirror,
+        self._shadow_cast,
+        self._scene:get_background(),
+        self._scene:get_camera()
+    ) do
+        table.insert(self._tick_step_to_updatable[rt.TickStep.HZ_60])
+    end
+
+    -- 120 hz globals
+    for x in range(
+        self._scene:get_player()
+        self._world,
+        self._paint_spatter,
+        self._contour_query
+end
+end
+    ) do
+
+    end
+    
+    local tick = self._tick_manager
+    tick:register(rt.TickStep.DEFAULT, function(delta)
+        local intensity = self._scene:get_player():get_flow()
+        self._mirror:set_intensity(intensity)
+
+        self._shadow_cast:set_intensity(intensity)
+        self._light_mask_needs_update = true
+
+        self:set_visible_area(self._scene:get_camera():get_world_bounds())
+
+        for x in values(self._tick_step_to_updatable[rt.TickStep.HZ_60]) do
+            x:update(delta)
+        end
+    end)
+
+    self._player_tick_group = tick:register(rt.TickStep.HZ_120, function(delta)
+        self._contour_query:update(self, delta)
+        self._paint_spatter:update(delta)
+
+        self._scene:get_player():update(delta)
+        self._scene:get_player_recorder():update(delta)
+        self._scene:get_background():notify_camera_changed(self._scene:get_camera())
+        self._scene:_update_camera(delta)
+
+        for x in values(self._tick_step_to_updatable[rt.TickStep.HZ_120]) do
+            x:update(delta)
+        end
+    end)
 
     self._is_initialized = true
 
@@ -458,88 +529,24 @@ local _last_frame_i = 0
 
 --- @brief
 function ow.Stage:update(delta)
+    self._tick_manager:update(delta)
+
+    for step in meta.instances(rt.TickStep) do
+        local t = self._tick_manager:get_frame_interpolation(step)
+        for x in values(self._tick_step_to_updatable[step]) do
+            if meta.is_function(x.set_frame_interpolation) then
+                x:set_frame_interpolation(t)
+            end
+        end
+    end
+
     if self._normal_map:get_is_done()
         and self._is_initialized
-        and self._signal_done_emitted == false
+        and self._signal_done_emitted ~= true
     then
         self:signal_emit("loading_done")
         self._signal_done_emitted = true
     end
-
-    self._world:update(delta)
-    self._contour_query:update(self, delta)
-
-    local world_bounds = self._scene:get_camera():get_world_bounds()
-
-    self._paint_spatter:update(delta)
-
-    local intensity = self._scene:get_player():get_flow()
-
-    self._mirror:update(delta)
-    self._mirror:set_intensity(intensity)
-
-    self._shadow_cast:update(delta)
-    self._shadow_cast:set_intensity(intensity)
-
-    -- update stage objects
-    for object in values(self._to_update) do
-        object:update(delta)
-    end
-
-    if self._flow_graph ~= nil then
-        --self._flow_fraction = self._flow_graph:update_player_position(self._scene:get_player():get_position())
-    end
-
-    rt.Animalese:update(delta) -- update global animalese playback
-
-    -- only update visual-only objects when a new render frame is required
-    if rt.SceneManager:get_frame_index() ~= _last_frame_i then
-        if self._normal_map_done and self._light_mask_needs_update == true then
-            -- collect light sources and visible bodies
-            local light_map = rt.SceneManager:get_light_map()
-            love.graphics.push("all")
-            love.graphics.reset()
-            love.graphics.setColor(1, 1, 1, 1)
-
-            local draw_masks = function(masks, tag, getter)
-                for body in values(masks) do
-                    local userdata = body:get_user_data()
-                    if userdata ~= nil and meta.is_function(userdata[getter]) then
-                        local strength = userdata[getter](userdata)
-                        if not meta.is_number(strength) then
-                            rt.error("In ow.Stage.draw: object of type `", meta.typeof(userdata), "` has `", tag, "` set, but `", getter, "` does not return a number, instead returning `", meta.typeof(strength), "`")
-                        end
-                        love.graphics.setColor(strength, strength, strength, strength)
-                    else
-                        love.graphics.setColor(1, 1, 1, 1)
-                    end
-                    body:draw(true) -- mask only
-                end
-            end
-
-            light_map:bind_mask()
-            self._scene:get_camera():bind()
-            draw_masks(self._light_mask_bodies, b2.Tag.USE_LIGHTING, "get_light_strength")
-            self._scene:get_camera():unbind()
-            light_map:unbind_mask()
-
-            light_map:bind_composite_mask()
-            self._scene:get_camera():bind()
-            draw_masks(self._darkness_mask_bodies, b2.Tag.USE_DARKNESS, "get_darkness_strength")
-            self._scene:get_camera():unbind()
-            light_map:unbind_composite_mask()
-
-            love.graphics.pop()
-
-            self._light_mask_needs_update = false
-        end
-    end -- get_frame_index ~= _last_frame_i
-
-    _last_frame_i = rt.SceneManager:get_frame_index()
-end
-
-local _error_no_userdata = function(scope, instance)
-    rt.error("In ow.Stage.", scope, " object `", meta.typeof(instance), "` is a point light source but, the body does not have a userdata pointing to an instance")
 end
 
 --- @brief

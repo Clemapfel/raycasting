@@ -77,7 +77,10 @@ function rt.Camera:instantiate()
         _world_bounds_need_update  = nil,
         _is_bound = false,
 
-        _resolve_needed = true
+        _resolve_needed = true,
+        _final_x = 0,
+        _final_y = 0,
+        _frame_interpolation_t = 1
     })
 
     self._angle_motion:set_is_periodic(true, 0, math.tau)
@@ -595,6 +598,37 @@ local _constrain = function(cx, cy, cw, ch, bounds)
     return rt.AABB(best_x, best_y, best_w, best_h)
 end
 
+function rt.Camera:_update_transform(x, y)
+    local screen_w, screen_h = rt.SceneManager:get_size()
+    local downscaling_factor = rt.SceneManager:get_downscaling_factor()
+    local current_scale = self._scale_motion:get()
+
+    x, y = math.interpolate2(
+        self._previous_x,
+        self._previous_y,
+        self._current_x,
+        self._current_y,
+        self._frame_interpolation_t
+    )
+
+    local t = self._transform:reset()
+    t:translate(0.5 * screen_w, 0.5 * screen_h, 0)
+    t:scale(current_scale, current_scale, 1)
+    t:scale(1 / downscaling_factor)
+
+    if self._scale_add ~= nil then
+        t:scale(1 + self._scale_add)
+    end
+
+    t:rotate_z(self._angle_motion:get())
+    t:translate(-x, -y, 0)
+
+    if self._is_bound then
+        self:unbind()
+        self:bind()
+    end
+end
+
 function rt.Camera:update(delta)
     meta.typecheck(delta, mt.Number)
 
@@ -684,23 +718,21 @@ function rt.Camera:update(delta)
     self._scale_motion:set_target(scale)
     self._position_motion:update(delta)
 
+    local previous_x, previous_y = self._position_motion:get()
+
+    self._position_motion:update(delta)
+
     local x, y = self._position_motion:get()
+
+    self._previous_x, self._previous_y = previous_x, previous_y
+    self._current_x, self._current_y = x, y
+
     local current_scale = self._scale_motion:get()
 
     self._final_x, self._final_y = x, y
     self._final_scale = scale
 
-    local t = self._transform:reset()
-    t:translate(0.5 * screen_w, 0.5 * screen_h, 0)
-    t:scale(current_scale, current_scale, 1)
-    t:scale(1 / downscaling_factor)
-
-    if self._scale_add ~= nil then
-        t:scale(1 + self._scale_add)
-    end
-
-    t:rotate_z(self._angle_motion:get())
-    t:translate(-x, -y, 0)
+    self:_update_transform(x, y)
 
     if self._is_bound then
         self:unbind()
@@ -871,4 +903,14 @@ function rt.Camera:get_rotation_request_count()
         n = n + requests:get_count()
     end
     return n
+end
+
+--- @brief
+function rt.Camera:set_frame_interpolation(t)
+    meta.typecheck(t, mt.Number)
+    if t ~= self._frame_interpolation_t then
+        self._resolve_needed = true
+    end
+
+    self._frame_interpolation_t = t
 end

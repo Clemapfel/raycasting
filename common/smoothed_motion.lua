@@ -184,15 +184,6 @@ local to = {}
 function rt.SmoothedMotion:update(delta)
     meta.typecheck(delta, mt.Number)
 
-    if rt.SceneManager ~= nil then
-        local i = rt.SceneManager:get_frame_index()
-        if self._dbg == nil then self._dbg = {} end
-        if self._dbg[i] == nil then self._dbg[i] = 0 end
-        self._dbg[i] = self._dbg[i] + 1
-
-        if self._dbg[i] > 100 then dbg(debug.traceback()) end
-    end
-
     local dimensions = self._dimensions
     local threshold = 0.001
 

@@ -293,7 +293,7 @@ function rt.Player:instantiate()
         _trail = nil, -- rt.PlayerTrail
         _graphics_body = nil, -- rt.PlayerBody
         _pulses = {}, -- Table<love.Timestamp>
-        _pulse_mesh = nil, -- rt.RenderTexture,
+        _pulse_mesh = nil, -- rt.RenderTexture
 
         _hue = 0,
         _hue_elapsed = 0,

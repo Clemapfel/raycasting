@@ -1,8 +1,7 @@
 require "common.widget"
+require "common.tick_manager"
 
 --- @class rt.Scene
---- @signal update (Scene) -> nil
---- @signal resize (Scene, x, y, width, height) -> nil
 rt.Scene = meta.abstract_class("Scene", rt.Widget)
 
 meta.add_signals(rt.Scene,
@@ -41,4 +40,5 @@ end
 function rt.Scene:get_debug_information()
     return ""
 end
+
 

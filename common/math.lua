@@ -133,6 +133,15 @@ function math.mix4(x1, y1, z1, w1, x2, y2, z2, w2, ratio)
     w1 * (1 - ratio) + w2 * ratio
 end
 
+function math.interpolate(previous, current, alpha)
+    return previous + (current - previous) * alpha
+end
+
+function math.interpolate2(previous_x, previous_y, current_x, current_y, alpha)
+    return previous_x + (current_x - previous_x) * alpha,
+    previous_y + (current_y - previous_y) * alpha
+end
+
 --- @brief
 math.mix = math.mix1
 

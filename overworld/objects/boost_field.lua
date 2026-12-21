@@ -58,7 +58,7 @@ ow.BoostField = meta.class("BoostField", ow.MovableObject)
 ow.BoostFieldAxis = meta.class("BoostFieldAxis")
 
 --- @class ow.BoostFieldPathNode
-ow.BoostFieldPathNode = meta.class("BoostFieldPath")
+ow.BoostFieldPath = meta.class("BoostFieldPath")
 
 local _mesh_shader = rt.Shader("overworld/objects/boost_field.glsl")
 local _particle_texture = nil
