@@ -1,242 +1,272 @@
+require "common.stable_sort"
+
 rt.settings.tick_manager = {
-    max_n_steps_per_update = 4 -- per instance, remaining time is dropped to avoid spiral of death
+    max_n_steps_per_frame = 4
 }
 
 --- @class rt.TickManager
 rt.TickManager = meta.class("TickManager")
 
 --- @enum rt.TickPriority
---- @brief lower value ticks first
 rt.TickPriority = {
-    HIGHEST = -3,
-    HIGHER = -2,
-    HIGH = -1,
-    DEFAULT = 0,
-    LOW = 1,
-    LOWER = 2,
-    LOWEST = 3
+    HIGHEST = 1,
+    HIGHER = 2,
+    HIGH = 3,
+    DEFAULT = 4,
+    LOW = 5,
+    LOWER = 6,
+    LOWEST = 7
 }
 rt.TickPriority = meta.enum("TickPriority", rt.TickPriority)
 
 --- @enum rt.TickStep
---- @brief ANY: tick once per manager update, with whatever delta the manager receives
 rt.TickStep = {
-    ANY = 0,
-    STEP_30 = 1 / 30,
-    STEP_60 = 1 / 60,
-    STEP_120 = 1 / 120
+    ANY = 1,
+    STEP_30 = 2,
+    STEP_60 = 3,
+    STEP_120 = 4,
+    STEP_240 = 5
 }
 rt.TickStep = meta.enum("TickStep", rt.TickStep)
 
---- @enum rt.TickGroup
---- @brief bitmask, instances tick if their group intersects the active groups
-rt.TickGroup = {
-    NONE = 0x0,
-    ALL = bit.bnot(0x0),
-    DEFAULT = 1,
-    GROUP_01 = bit.lshift(1, 0),
-    GROUP_02 = bit.lshift(1, 1),
-    GROUP_03 = bit.lshift(1, 2),
-    GROUP_04 = bit.lshift(1, 3),
-    GROUP_05 = bit.lshift(1, 4),
-    GROUP_06 = bit.lshift(1, 5),
-    GROUP_07 = bit.lshift(1, 6),
-    GROUP_08 = bit.lshift(1, 7),
-    GROUP_09 = bit.lshift(1, 8),
-    GROUP_10 = bit.lshift(1, 9),
-    GROUP_11 = bit.lshift(1, 10),
-    GROUP_12 = bit.lshift(1, 11),
-    GROUP_13 = bit.lshift(1, 12),
-    GROUP_14 = bit.lshift(1, 13),
-    GROUP_15 = bit.lshift(1, 14),
-    GROUP_16 = bit.lshift(1, 15),
-}
-rt.TickGroup = meta.enum("TickGroup", rt.TickGroup)
-
-local _update = "update"
-local _get_priority = "get_update_priority"
-local _get_timestep = "get_update_timestep"
-local _get_group = "get_update_group"
+local update = "update"
+local get_priority = "get_update_priority"
+local get_timestep = "get_update_timestep"
 
 rt.TickManager.Interface = meta.schema({
-    [_update] = meta.Function,
-    [_get_priority] = meta.Optional(meta.Function(rt.TickPriority)),
-    [_get_timestep] = meta.Optional(meta.Function(rt.TickStep)),
-    [_get_group] = meta.Optional(meta.Function(rt.TickGroup))
+    [update] = meta.Function,
+    [get_priority] = meta.Optional(meta.Function(rt.TickPriority)),
+    [get_timestep] = meta.Optional(meta.Function(rt.TickStep))
 })
 
---- @brief call optional getter, fall back to default if missing or invalid
-local function _query(instance, getter, is_valid, expected, default)
-    if not meta.is_function(meta.get(instance, getter)) then
-        return default
-    end
-
-    local value = meta.call(instance, getter)
-    if not is_valid(value) then
-        rt.error(
-            "In rt.TickManager: instance `",
-            meta.typeof(instance),
-            ".", getter, "`: expected `", expected, "`, got `",
-            meta.typeof(value),
-            "`"
-        )
-        return default
-    end
-
-    return value
-end
+local _last_step = "__tick_manager_last_step"
+local _last_priority = "__tick_manager_last_priority"
+local _is_registered = "__tick_manager_is_registered"
+local _all_properties = {
+    _last_step,
+    _last_priority,
+    _is_registered
+}
 
 --- @brief
 function rt.TickManager:instantiate()
-    meta.install(self, {
-        _registry = {},              -- Table<Instance, Entry>, source of truth for what is registered
-        _order = {},                 -- Array<Entry>, flat, sorted by priority then registration order, only read by update
-        _order_needs_rebuild = false,           -- registry changed, _order needs to be rebuilt
-        _registration_i = 0
-    })
+    self._tick_step_to_entry = {}
+    self._tick_to_needs_update = {}
+
+    for tick_step in values(meta.instance(rt.TickStep)) do
+        self._tick_step_to_entry[tick_step] = {
+            instances = {},
+            elapsed = 0
+        }
+
+        self._tick_to_needs_update[tick_step] = false
+    end
+
+    self._pending_operations = {}
+    self._update_depth = 0
 end
 
---- @brief
-function rt.TickManager:register(instance)
-    rt.TickManager.Interface:validate(instance)
-
-    if self._registry[instance] ~= nil then
-        rt.critical("In rt.TickManager.register: instance `", meta.typeof(instance), "` is already registered")
+local function _unregister_now(self, instance)
+    if not meta.get(instance, _is_registered) then
         return
     end
 
-    local priority = _query(instance, _get_priority,
-        function(x) return meta.is_enum_value(x, rt.TickPriority) end,
-        "rt.TickPriority", rt.TickPriority.DEFAULT
-    )
+    local tick_step = meta.get(instance, _last_step)
+    local entry = self._tick_step_to_entry[tick_step]
 
-    local step = _query(instance, _get_timestep,
-        function(x) return meta.is_enum_value(x, rt.TickStep) end,
-        "rt.TickStep", rt.TickStep.ANY
-    )
-
-    local group = _query(instance, _get_group,
-        function(x) return meta.is_enum_value(x, rt.TickGroup) end,
-        "rt.TickGroup", rt.TickGroup.ALL
-    )
-
-    self._registration_i = self._registration_i + 1
-
-    local entry = {
-        instance = instance,
-        priority = priority,
-        step = step,
-        group = group,
-        order = self._registration_i,
-
-        accumulator = 0,
-        n_ticks = 0,
-        is_removed = false,
-
-        -- interpolation state, see interpolate_position
-        x = nil,
-        y = nil,
-        previous_x = nil,
-        previous_y = nil,
-        sampled_n_ticks = 0
-    }
-
-    self._registry[instance] = entry
-    self._is_dirty = true
-end
-
---- @brief
-function rt.TickManager:unregister(instance)
-    local entry = self._registry[instance]
-    if entry == nil then return end
-
-    -- flag stays set so a removal from within update stops the entry for the rest of the loop
-    entry.is_removed = true
-    self._registry[instance] = nil
-    self._is_dirty = true
-end
-
---- @brief
-function rt.TickManager:_rebuild()
-    local order = {}
-    for _, entry in pairs(self._registry) do
-        table.insert(order, entry)
+    for i = #entry.instances, 1, -1 do
+        if entry.instances[i] == instance then
+            table.remove(entry.instances, i)
+        end
     end
 
-    -- table.sort is not stable, tie break on registration order
-    table.sort(order, function(a, b)
-        if a.priority ~= b.priority then
-            return a.priority < b.priority
-        else
-            return a.order < b.order
-        end
-    end)
+    for _, property in ipairs(_all_properties) do
+        meta.set(instance, property, nil)
+    end
 
-    self._order = order
-    self._is_dirty = false
+    self._tick_to_needs_update[tick_step] = true
 end
 
+local function _register_now(self, instance, tick_priority, tick_step)
+    _unregister_now(self, instance)
+
+    local entry = self._tick_step_to_entry[tick_step]
+    table.insert(entry.instances, instance)
+
+    -- inject per-instance properties
+    meta.set(instance, _last_step, tick_step)
+    meta.set(instance, _last_priority, tick_priority)
+    meta.set(instance, _is_registered, true)
+
+    self._tick_to_needs_update[tick_step] = true
+end
+
+function rt.TickManager:register(instance)
+    rt.TickManager.Interface:validate(instance)
+
+    local tick_priority = rt.TickPriority.DEFAULT
+    local tick_step = rt.TickStep.ANY
+
+    if meta.is_function(meta.get(instance, get_priority)) then
+        tick_priority = meta.call(instance, get_priority)
+
+        if not meta.isa(tick_priority, rt.TickPriority) then
+            rt.error(
+                "In rt.TickManager: instance `",
+                meta.typeof(instance), ".", get_priority,
+                "`: Expected `rt.TickPriority`, got `",
+                meta.typeof(tick_priority), "`"
+            )
+
+            tick_priority = rt.TickPriority.DEFAULT
+        end
+    end
+
+    if meta.is_function(meta.get(instance, get_timestep)) then
+        tick_step = meta.call(instance, get_timestep)
+
+        if not meta.isa(tick_step, rt.TickStep) then
+            rt.error(
+                "In rt.TickManager: instance `",
+                meta.typeof(instance), ".", get_timestep,
+                "`: Expected `rt.TickStep`, got `",
+                meta.typeof(tick_step), "`"
+            )
+
+            tick_step = rt.TickStep.ANY
+        end
+    end
+
+    if self._update_depth > 0 then
+        table.insert(self._pending_operations, {
+            type = "register",
+            instance = instance,
+            tick_priority = tick_priority,
+            tick_step = tick_step
+        })
+        return
+    end
+
+    _register_now(self, instance, tick_priority, tick_step)
+end
+
+function rt.TickManager:unregister(instance)
+    if self._update_depth > 0 then
+        table.insert(self._pending_operations, {
+            type = "unregister",
+            instance = instance
+        })
+        return
+    end
+
+    _unregister_now(self, instance)
+end
+
+local _order = function(a, b)
+    local a_priority = meta.get(a, _last_priority) or rt.TickPriority.DEFAULT
+    local b_priority = meta.get(b, _last_priority) or rt.TickPriority.DEFAULT
+    return a_priority < b_priority
+end
+
+local _tick_step_to_timestep = {
+    [rt.TickStep.STEP_30] = 1 / 30,
+    [rt.TickStep.STEP_60] = 1 / 60,
+    [rt.TickStep.STEP_120] = 1 / 120,
+    [rt.TickStep.STEP_240] = 1 / 240
+}
+
+local _g_debug_traceback = debug.traceback
+
 --- @brief
---- @param delta Number time since last update
---- @param groups Number? bitmask, only instances in these groups tick. Time does not accumulate for skipped instances
-function rt.TickManager:update(delta, groups)
-    if groups == nil then groups = rt.TickGroup.ALL end
-    if self._is_dirty then self:_rebuild() end
+function rt.TickManager:update(delta)
+    self._update_depth = self._update_depth + 1
 
-    local max_n_steps = rt.settings.tick_manager.max_n_steps_per_update
+    local success, error_maybe = xpcall(function()
+        -- reorder dirty caches
+        for tick_step, needs_update in pairs(self._tick_to_needs_update) do
+            if needs_update then
+                local entry = self._tick_step_to_entry[tick_step]
+                table.stable_sort(entry.instances, function(a, b)
+                    local a_priority = meta.get(a, _last_priority) or rt.TickPriority.DEFAULT
+                    local b_priority = meta.get(b, _last_priority) or rt.TickPriority.DEFAULT
+                    return a_priority < b_priority
+                end)
+                self._tick_to_needs_update[tick_step] = false
+            end
+        end
 
-    -- instances registered during this update are not in _order yet, they first tick on the next
-    local order = self._order
-    for i = 1, #order do
-        local entry = order[i]
-        if not entry.is_removed and bit.band(entry.group, groups) ~= 0 then
-            local instance = entry.instance
-            if entry.step == rt.TickStep.ANY then
-                instance:update(delta)
-                entry.n_ticks = entry.n_ticks + 1
-            else
-                entry.accumulator = entry.accumulator + delta
+        -- update instances that run every frame
+        local entries = self._tick_step_to_entry
+        for _, instance in ipairs(entries[rt.TickStep.ANY].instances) do
+            meta.call(instance, update, delta)
+        end
 
-                local n_steps = 0
-                while entry.accumulator >= entry.step and not entry.is_removed do
-                    instance:update(entry.step)
-                    entry.accumulator = entry.accumulator - entry.step
-                    entry.n_ticks = entry.n_ticks + 1
+        -- update fixed-timestep instances
+        for tick_step, step in pairs(_tick_step_to_timestep) do
+            local entry = entries[tick_step]
+            entry.elapsed = entry.elapsed + delta
 
-                    n_steps = n_steps + 1
-                    if n_steps >= max_n_steps then
-                        entry.accumulator = 0
-                        break
-                    end
+            local n_steps = 0
+            local max_steps = rt.settings.tick_manager.max_n_steps_per_frame * ((1 / 60) / step)
+
+            while entry.elapsed >= step do
+                for _, instance in ipairs(entry.instances) do
+                    meta.call(instance, update, step)
+                end
+
+                entry.elapsed = entry.elapsed - step
+                n_steps = n_steps + 1
+                if n_steps >= max_steps then
+                    entry.elapsed = 0
+                    break
                 end
             end
         end
+    end, _g_debug_traceback)
+
+    self._update_depth = self._update_depth - 1
+
+    -- flush pending operations
+    if self._update_depth == 0 then
+        local pending = self._pending_operations
+        self._pending_operations = {}
+
+        for _, operation in ipairs(pending) do
+            if operation.type == "register" then
+                _register_now(self, operation.instance, operation.tick_priority, operation.tick_step)
+            else
+                _unregister_now(self, operation.instance)
+            end
+        end
+    end
+
+    if not success then
+        rt.error(error_maybe, 0)
     end
 end
 
---- @brief get position to draw an instance at, blended between its last two ticks.
----        Call once per frame from draw, with the instance's current simulation position
---- @return Number, Number
-function rt.TickManager:interpolate_position(instance, x, y)
-    local entry = self._registry[instance]
-    if entry == nil or entry.step == rt.TickStep.ANY then
+function rt.TickManager:interpolate_position(instance, previous_x, previous_y, x, y)
+    if DEBUG then
+        meta.typecheck_arg_i(previous_x, mt.Number)
+        meta.typecheck_arg_i(previous_y, mt.Number)
+        meta.typecheck_arg_i(x, mt.Number)
+        meta.typecheck_arg_i(y, mt.Number)
+    end
+
+    local tick_step = meta.get(instance, _last_step)
+    if tick_step == rt.TickStep.ANY then
         return x, y
+    else
+        local step = _tick_step_to_timestep[tick_step]
+        local entry = self._tick_step_to_entry[tick_step]
+        if entry == nil then
+            rt.critical("In rt.TickManager.interpolate_position: instance `", meta.typeof(instance), "` was not registered")
+            return x, y
+        end
+
+        local alpha = math.clamp(entry.elapsed / step, 0, 1)
+        return
+            previous_x + (x - previous_x) * alpha,
+            previous_y + (y - previous_y) * alpha
     end
-
-    if entry.x == nil then
-        -- first query, nothing to interpolate from
-        entry.previous_x, entry.previous_y = x, y
-        entry.sampled_n_ticks = entry.n_ticks
-    elseif entry.sampled_n_ticks ~= entry.n_ticks then
-        -- ticked since last query, last known position becomes the previous one
-        entry.previous_x, entry.previous_y = entry.x, entry.y
-        entry.sampled_n_ticks = entry.n_ticks
-    end
-
-    entry.x, entry.y = x, y
-
-    local t = entry.accumulator / entry.step -- in [0, 1)
-    return
-        entry.previous_x + (x - entry.previous_x) * t,
-        entry.previous_y + (y - entry.previous_y) * t
 end
