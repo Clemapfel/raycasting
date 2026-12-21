@@ -245,6 +245,7 @@ function rt.TickManager:update(delta)
     end
 end
 
+--- @brief
 function rt.TickManager:interpolate_position(instance, previous_x, previous_y, x, y)
     if DEBUG then
         meta.typecheck_arg_i(previous_x, mt.Number)
@@ -268,5 +269,20 @@ function rt.TickManager:interpolate_position(instance, previous_x, previous_y, x
         return
             previous_x + (x - previous_x) * alpha,
             previous_y + (y - previous_y) * alpha
+    end
+end
+
+--- @brief
+function rt.TickManager:clear()
+    for tick_step, entry in pairs(self._tick_step_to_entry) do
+        for _, instance in ipairs(entry.instances) do
+            for _, property in ipairs(_all_properties) do
+                meta.set(instance, property, nil)
+            end
+        end
+
+        entry.instances = {}
+        --entry.elapsed = 0
+        self._tick_to_needs_update[tick_step] = false
     end
 end
