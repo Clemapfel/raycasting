@@ -94,6 +94,10 @@ function rt.PlayerBody:instantiate(position_x, position_y)
 
     self._position_x = position_x
     self._position_y = position_y
+    self._previous_position_x = position_x
+    self._previous_position_y = position_y
+    self._frame_interpolation_t = 1
+    self._snap_next_position = true
     self._gravity_x = 0
     self._gravity_y = 200
 
@@ -164,6 +168,35 @@ function rt.PlayerBody:relax()
     ) do
         body:relax()
     end
+
+    self:reset_interpolation()
+end
+
+--- @brief don't blend across a discontinuity (teleport, reset, pause)
+function rt.PlayerBody:reset_interpolation()
+    self._previous_position_x = self._position_x
+    self._previous_position_y = self._position_y
+    self._snap_next_position = true
+end
+
+--- @brief
+function rt.PlayerBody:set_frame_interpolation(t)
+    self._frame_interpolation_t = t
+end
+
+--- @brief anchor position to render at this frame
+function rt.PlayerBody:get_render_position()
+    return math.interpolate2(
+        self._previous_position_x, self._previous_position_y,
+        self._position_x, self._position_y,
+        self._frame_interpolation_t
+    )
+end
+
+--- @brief offset from the simulated anchor to the rendered anchor
+function rt.PlayerBody:_get_render_offset()
+    local x, y = self:get_render_position()
+    return x - self._position_x, y - self._position_y
 end
 
 --- @brief
@@ -174,7 +207,7 @@ function rt.PlayerBody:update(delta)
     ) do
         body:update(delta)
     end
-    
+
     local t = self._global_contraction_motion:get()
     self._body_body:set_stretch(t * self._body_contraction_motion:get())
     self._core_body:set_stretch(t * self._core_contraction_motion:get())
@@ -311,6 +344,7 @@ function rt.PlayerBody:draw_body()
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
 
     self:_apply_transform()
+    love.graphics.translate(self:_get_render_offset())
 
     rt.Palette.BLACK:bind()
 
@@ -346,6 +380,7 @@ function rt.PlayerBody:draw_core()
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
 
     self:_apply_transform()
+    love.graphics.translate(self:_get_render_offset())
 
     love.graphics.setLineWidth(rt.settings.player_body.outline_width)
     love.graphics.setLineJoin("miter")
@@ -373,6 +408,14 @@ end
 --- @brief
 function rt.PlayerBody:set_position(x, y)
     meta.typecheck(x, mt.Number, y, mt.Number)
+    if self._snap_next_position then
+        self._previous_position_x, self._previous_position_y = x, y
+        self._snap_next_position = false
+    else
+        self._previous_position_x = self._position_x
+        self._previous_position_y = self._position_y
+    end
+
     self._position_x = x
     self._position_y = y
 
@@ -450,9 +493,12 @@ function rt.PlayerBody:draw_bloom()
     love.graphics.setLineJoin("bevel")
     self._color:bind()
 
+    love.graphics.push()
+    love.graphics.translate(self:_get_render_offset())
     for body in range(self._core_body, self._body_body) do
         body:draw_outline()
     end
+    love.graphics.pop()
 
     rt.graphics.set_stencil_mode(nil)
 end

@@ -239,24 +239,6 @@ function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, 
 end
 
 --- @brief
-function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, x, y)
-    if DEBUG then
-        meta.typecheck(tick_step, rt.TickFrequency, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
-    end
-
-    if tick_step == rt.TickFrequency.DEFAULT then
-        return x, y
-    else
-        local step = _tick_step_to_timestep[tick_step]
-        local entry = self._tick_step_to_entry[tick_step]
-        local alpha = math.clamp(entry.elapsed / step, 0, 1)
-        return
-        previous_x + (x - previous_x) * alpha,
-        previous_y + (y - previous_y) * alpha
-    end
-end
-
---- @brief
 function rt.TickManager:get_frame_interpolation(tick_step)
     meta.typecheck(tick_step, rt.TickFrequency)
 

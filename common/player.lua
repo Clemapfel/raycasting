@@ -289,6 +289,7 @@ function rt.Player:instantiate()
         _use_bubble_mesh_delay_n_steps = 0,
 
         -- animation
+        _frame_interpolation_t = 0,
         _trail = nil, -- rt.PlayerTrail
         _graphics_body = nil, -- rt.PlayerBody
         _pulses = {}, -- Table<love.Timestamp>
@@ -556,7 +557,10 @@ end
 --- @brief
 function rt.Player:update(delta)
     if self._body == nil then return end
-    if self._should_update == false then return end
+    if self._should_update == false then
+        self._graphics_body:reset_interpolation()
+        return
+    end
 
     local is_bubble = self:get_is_bubble()
     local time_dilation = self:get_time_dilation()
@@ -571,9 +575,9 @@ function rt.Player:update(delta)
             local platform_dx, platform_dy = 0, 0
 
             if is_bubble then
-                center_x, center_y = self._bubble_body:get_predicted_position()
+                center_x, center_y = self._bubble_body:get_position()
             else
-                local body_x, body_y = self._body:get_predicted_position()
+                local body_x, body_y = self._body:get_position()
                 platform_dx = delta * self._platform_velocity_x
                 platform_dy = delta * self._platform_velocity_y
                 center_x = body_x + platform_dx
@@ -590,7 +594,7 @@ function rt.Player:update(delta)
                 end
             else
                 for _, body in ipairs(self._spring_bodies) do
-                    local x, y = body:get_predicted_position()
+                    local x, y = body:get_position()
                     table.insert(positions, x + platform_dx - center_x)
                     table.insert(positions, y + platform_dy - center_y)
                 end
@@ -1233,8 +1237,8 @@ function rt.Player:update(delta)
 
             if is_sliding or (
                 (self._bottom_wall and self._bottom_wall_body:has_tag(b2.Tag.NO_FRICTION))
-                or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag(b2.Tag.NO_FRICTION))
-                or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag(b2.Tag.NO_FRICTION))
+                    or (self._bottom_left_wall and self._bottom_left_wall_body:has_tag(b2.Tag.NO_FRICTION))
+                    or (self._bottom_right_wall and self._bottom_right_wall_body:has_tag(b2.Tag.NO_FRICTION))
             )
             then
                 -- do not decay
@@ -2130,6 +2134,7 @@ function rt.Player:move_to_world(world)
 
     local x, y = 0, 0
 
+    self._graphics_body:reset_interpolation()
     self._trail:clear()
     self._last_flow_fraction = 0
 
@@ -2330,7 +2335,7 @@ function rt.Player:draw_core()
     if self:get_is_visible() == false then return end
 
     local radius = self._core_radius
-    local x, y = self:get_position()
+    local x, y = self:get_render_position()
 
     if #self._pulses > 0 then
         local time = love.timer.getTime()
@@ -2448,6 +2453,7 @@ function rt.Player:teleport_to(x, y, relax_body)
         self._graphics_body:set_position(self:get_position())
         self._graphics_body:relax()
     end
+    self._graphics_body:reset_interpolation()
 
     self._last_top_left_x, self._last_top_left_y = x, y
     self._last_top_x, self._last_top_y = x, y
@@ -2940,6 +2946,7 @@ function rt.Player:reset()
     self._graphics_body:set_is_disabled(self:get_is_disabled())
     self._graphics_body:relax()
     self._graphics_body:set_position(self:get_position())
+    self._graphics_body:reset_interpolation()
 
     self._graphics_body:set_down_squish(false)
     self._graphics_body:set_left_squish(false)
@@ -2949,7 +2956,7 @@ function rt.Player:reset()
     self._trail:clear()
 
     self._pulses = {}
-    end
+end
 
 --- @brief
 function rt.Player:relax()
@@ -3544,7 +3551,7 @@ end
 --- @brief
 function rt.Player:collect_point_lights(callback)
     if self:get_is_visible() and self:get_is_trail_enabled() then
-        local px, py = self:get_position()
+        local px, py = self:get_render_position()
         local radius = self._core_radius
         local opacity = self:get_color().a
         do
@@ -3667,4 +3674,15 @@ end
 --- @brief
 function rt.Player:get_squish_state()
     return self._graphics_body:get_squish_state()
+end
+
+--- @brief
+function rt.Player:set_frame_interpolation(t)
+    self._frame_interpolation_t = t
+    self._graphics_body:set_frame_interpolation(t)
+end
+
+--- @brief position for drawing only, physics keeps using get_position
+function rt.Player:get_render_position()
+    return self._graphics_body:get_render_position()
 end

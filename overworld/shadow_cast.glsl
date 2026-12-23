@@ -23,10 +23,10 @@ vec4 effect(vec4 color, sampler2D _1, vec2 _2, vec2 frag_position) {
 
     float dist = clamp(1.0 - d, 0.0, 1.0);
 
-    // subtract a gaussian centered on the player; steepness controls
-    // how sharply the hole falls off with distance
-    float hole = gaussian(d / r, 1.0 / 8.0);
-    dist = clamp(dist - hole, 0.0, 1.0);
+    const float RIM_WIDTH = 8.0; // total rim width in screen pixels
+    float rim_width = RIM_WIDTH / love_ScreenSize.y;
+    float hole = smoothstep(r - rim_width * 0.5, r + rim_width * 0.5, d);
 
+    dist *= hole;
     return texture(mask, frag_position / love_ScreenSize.xy).rrrr * vec4(color.rgb * dist, color.a);
 }

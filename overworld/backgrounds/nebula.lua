@@ -62,7 +62,8 @@ local _data_mesh_format = {
     { location = 3, name = "offset", format = "floatvec3" },
     { location = 4, name = "scale", format = "float" },
     { location = 5, name = "rotation", format = "floatvec4"}, -- quaternion
-    { location = 6, name = "color", format = "floatvec4" }
+    { location = 6, name = "color", format = "floatvec4" },
+    { location = 7, name = "spin", format = "floatvec4" } -- rotation axis, radians multiplier
 }
 
 --- @brief
@@ -96,8 +97,14 @@ function ow.NebulaBackground:realize()
     self._camera_scale = 1
     self._camera_offset = { 0, 0 }
 
-    self._particle_bounds = nil
-    self._particle_bounds_dirty = true
+    self._particle_transform = nil -- cached, see _get_particle_transform
+
+    self._camera_world_offset_x, self._camera_world_offset_y = 0, 0
+    self._rotation_time = 0
+
+    -- shader uniforms, preallocated
+    self._wrap_min = { 0, 0 }
+    self._wrap_size = { 1, 1 }
 end
 
 --- @brief
@@ -107,7 +114,13 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
     self._projection = rt.Projection3D()
     self._projection:set_fov(rt.settings.overworld.nebula.fov)
 
+    -- free previous meshes before dropping the references
+    for entry in values(self._particles) do
+        free(entry.instance_mesh, entry.data_mesh)
+    end
+
     self._particles = {}
+    self._particle_transform = nil
     rt.random.push(1234)
 
     local id_tetrahedron, id_octahedron, id_cube, id_icosahedron, id_dodecahedron = 1, 2, 3, 4, 5
@@ -136,13 +149,8 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
             should_rotate = true,
             data_mesh = nil,
             data_mesh_data = {},
-            data_mesh_data_aux = {},
             n_particles = nil
         }
-    end
-
-    for entry in values(self._particles) do
-        free(entry.instance_mesh, entry.data_mesh)
     end
 
     local to_sample = {}
@@ -183,8 +191,8 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
             min_z, max_z
         }
 
-        self._particle_bounds_dirty = true
-        self:_update_particle_bounds()
+        self._wrap_size[1] = max_x - min_x
+        self._wrap_size[2] = max_y - min_y
 
         local cell_size = rt.settings.overworld.nebula.cell_size
         local shape_probability = rt.settings.overworld.nebula.cell_occupancy_chance
@@ -224,31 +232,26 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
             local hue = rt.random.number(0, 1)
             local r, g, b, a = rt.lcha_to_rgba(0.8, 1, hue, 1)
 
-            table.insert(entry.data_mesh_data, {
-                x, y, z,
-                scale,
-                qx, qy, qz, qw,
-                r, g, b, a
-            })
-
+            local axis_x, axis_y, axis_z, rotation_speed = 0, 0, 0, 0
             if entry.should_rotate then
-                local rotation_speed = rt.random.choose(-1, 1) * rt.random.number(
+                rotation_speed = rt.random.choose(-1, 1) * rt.random.number(
                     settings.min_rotation_speed,
                     settings.max_rotation_speed
                 )
-                local rotation_axis_x, rotation_axis_y, rotation_axis_z = math.normalize3(
+                axis_x, axis_y, axis_z = math.normalize3(
                     rt.random.number(-1, 1),
                     rt.random.number(-1, 1),
                     rt.random.number(-1, 1)
                 )
-
-                table.insert(entry.data_mesh_data_aux, {
-                    rotation_speed = rotation_speed,
-                    rotation_axis_x = rotation_axis_x,
-                    rotation_axis_y = rotation_axis_y,
-                    rotation_axis_z = rotation_axis_z
-                })
             end
+
+            table.insert(entry.data_mesh_data, {
+                x, y, z,
+                scale,
+                qx, qy, qz, qw,
+                r, g, b, a,
+                axis_x, axis_y, axis_z, rotation_speed
+            })
         end
 
         local small_cell_size = 0.5 * cell_size
@@ -311,7 +314,7 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
                 entry.data_mesh_data,
                 rt.MeshDrawMode.POINTS,
                 _data_mesh_format,
-                rt.GraphicsBufferUsage.STREAM
+                rt.GraphicsBufferUsage.STATIC
             )
 
             for format in values(_data_mesh_format) do
@@ -321,6 +324,8 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
                     rt.MeshAttributeAttachmentMode.PER_INSTANCE
                 )
             end
+
+            entry.data_mesh_data = nil -- lives on the GPU from here on
         end
     end
 
@@ -360,29 +365,49 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
     self:update(0, true) -- override GameState:get_is_background_animated
 end
 
+--- @brief rebuilt only after a resize or camera change
+function ow.NebulaBackground:_get_particle_transform()
+    if self._particle_transform == nil then
+        local scale = self:_get_scale_factor()
+        local transform = self._view_transform:clone()
+        transform:scale(scale, scale, 1)
+        transform:apply(self._scale_transform)
+        transform:translate(0, 0, rt.settings.overworld.nebula.z_zoom)
+        transform:apply(self._offset_transform)
+        self._particle_transform = transform
+    end
+
+    return self._particle_transform
+end
+
+--- @brief
+function ow.NebulaBackground:_draw_particles(shader, is_bloom)
+    shader:send("wrap_min", self._wrap_min)
+    shader:send("wrap_size", self._wrap_size)
+
+    for entry in values(self._particles) do
+        if entry.is_bloom == is_bloom then
+            entry.instance_mesh:draw_instanced(entry.n_particles)
+        end
+    end
+end
+
 --- @brief
 function ow.NebulaBackground:_draw()
-    local intensity = rt.settings.overworld.nebula.intensity
+    local settings = rt.settings.overworld.nebula
+    local intensity = settings.intensity
     love.graphics.setColor(intensity, intensity, intensity, 1)
 
     local scale = self:_get_scale_factor()
-
-    local particle_transform = self._view_transform:clone()
-    particle_transform:scale(scale, scale, 1)
-    particle_transform:apply(self._scale_transform)
-    particle_transform:translate(0, 0, rt.settings.overworld.nebula.z_zoom)
-    particle_transform:apply(self._offset_transform)
+    local particle_transform = self:_get_particle_transform()
     self._projection:set_view_transform(particle_transform)
 
     love.graphics.setDepthMode("less", true) -- write
 
     _particle_shader_no_bloom:bind()
-    _particle_shader_no_bloom:send("intensity", rt.settings.overworld.nebula.no_bloom_particle_intensity)
-    for entry in values(self._particles) do
-        if entry.is_bloom == false then
-            entry.instance_mesh:draw_instanced(entry.n_particles)
-        end
-    end
+    _particle_shader_no_bloom:send("intensity", settings.no_bloom_particle_intensity)
+    _particle_shader_no_bloom:send("rotation_time", self._rotation_time)
+    self:_draw_particles(_particle_shader_no_bloom, false)
     _particle_shader_no_bloom:unbind()
 
     love.graphics.setDepthMode("less", false) -- do not write
@@ -392,7 +417,7 @@ function ow.NebulaBackground:_draw()
     clouds_transform:translate(
         self._clouds_offset_x,
         self._clouds_offset_y,
-        rt.settings.overworld.nebula.z_zoom
+        settings.z_zoom
     )
 
     self._projection:set_view_transform(clouds_transform)
@@ -405,12 +430,8 @@ function ow.NebulaBackground:_draw()
     self._projection:set_view_transform(particle_transform)
 
     _particle_shader_bloom:bind()
-    _particle_shader_bloom:send("intensity", rt.settings.overworld.nebula.bloom_particle_intensity)
-    for entry in values(self._particles) do
-        if entry.is_bloom == true then
-            entry.instance_mesh:draw_instanced(entry.n_particles)
-        end
-    end
+    _particle_shader_bloom:send("intensity", settings.bloom_particle_intensity)
+    self:_draw_particles(_particle_shader_bloom, true)
     _particle_shader_bloom:unbind()
 end
 
@@ -425,21 +446,12 @@ end
 function ow.NebulaBackground:draw_bloom()
     self._projection:bind()
     love.graphics.setColor(1, 1, 1, 1)
+    self._projection:set_view_transform(self:_get_particle_transform())
 
-    local particle_transform = self._view_transform:clone()
-    local scale = self:_get_scale_factor()
-    particle_transform:scale(scale, scale, 1)
-    particle_transform:apply(self._scale_transform)
-    particle_transform:translate(0, 0, rt.settings.overworld.nebula.z_zoom)
-    particle_transform:apply(self._offset_transform)
-    self._projection:set_view_transform(particle_transform)
     _particle_shader_bloom:bind()
-    for entry in values(self._particles) do
-        if entry.is_bloom == true then
-            entry.instance_mesh:draw_instanced(entry.n_particles)
-        end
-    end
+    self:_draw_particles(_particle_shader_bloom, true)
     _particle_shader_bloom:unbind()
+
     self._projection:unbind()
 end
 
@@ -465,9 +477,9 @@ function ow.NebulaBackground:notify_camera_changed(camera)
     self._offset_transform:reset()
     self._offset_transform:translate(world_offset_x, world_offset_y, 0)
 
-    if self._room_bounds ~= nil then
-        self:_update_particle_bounds()
-    end
+    self._camera_world_offset_x = world_offset_x
+    self._camera_world_offset_y = world_offset_y
+    self._particle_transform = nil
 
     -- Parallax offsets for clouds
     self._clouds_offset_x = world_offset_x * rt.settings.overworld.nebula.cloud_x_offset_weight
@@ -531,33 +543,7 @@ function ow.NebulaBackground:_get_scale_factor()
     return math.max(sx, sy)
 end
 
---- @brief cache particle bounds in camera-local coordinates
-function ow.NebulaBackground:_update_particle_bounds()
-    local min_x, max_x, min_y, max_y, min_z, max_z = table.unpack(self._room_bounds)
-
-    local transform = self._offset_transform:clone()
-    min_x, min_y, min_z = transform:inverse_transform_point(min_x, min_y, min_z)
-    max_x, max_y, max_z = transform:inverse_transform_point(max_x, max_y, max_z)
-
-    local bounds = self._particle_bounds
-    if bounds == nil
-        or bounds[1] ~= min_x or bounds[2] ~= max_x
-        or bounds[3] ~= min_y or bounds[4] ~= max_y
-        or bounds[5] ~= min_z or bounds[6] ~= max_z
-    then
-        self._particle_bounds = {
-            min_x, max_x,
-            min_y, max_y,
-            min_z, max_z,
-            max_x - min_x,
-            max_y - min_y,
-            max_z - min_z
-        }
-        self._particle_bounds_dirty = true
-    end
-end
-
---- @brief
+--- @brief wrapping and rotation happen in the vertex shader, this only advances their inputs
 function ow.NebulaBackground:update(delta, override)
     if override ~= nil then
         if override == false then
@@ -570,125 +556,12 @@ function ow.NebulaBackground:update(delta, override)
     end
 
     self._projection_needs_update = true
+    self._rotation_time = self._rotation_time + delta * math.tau
 
-    local bounds_changed = self._particle_bounds_dirty
-    local bounds = self._particle_bounds
-    local min_x, max_x = bounds[1], bounds[2]
-    local min_y, max_y = bounds[3], bounds[4]
-    local min_z, max_z = bounds[5], bounds[6]
-    local width, height, depth = bounds[7], bounds[8], bounds[9]
-
-    local angle_scale = delta * math.tau
-    local quaternion_normalize = math.quaternion.normalize
-    local quaternion_multiply = math.quaternion.multiply
-    local quaternion_from_axis_angle = math.quaternion.from_axis_angle
-
-    if bounds_changed then
-        local mix = math.mix
-        local noise = rt.random.noise
-
-        for entry in values(self._particles) do
-            local should_rotate = entry.should_rotate
-            local data_mesh_data = entry.data_mesh_data
-            local data_mesh_data_aux = entry.data_mesh_data_aux
-            local entry_needs_upload = false
-
-            for data_i = 1, #data_mesh_data do
-                local data = data_mesh_data[data_i]
-                local x, y, z = data[1], data[2], data[3]
-                local x_wrapped, y_wrapped = false, false
-                local position_changed = false
-
-                -- wrap when moving out of visible box
-                if x > max_x then
-                    x = min_x + (x - max_x) % width
-                    x_wrapped = true
-                    position_changed = true
-                elseif x < min_x then
-                    x = max_x - (min_x - x) % width
-                    x_wrapped = true
-                    position_changed = true
-                end
-
-                if y > max_y then
-                    y = min_y + (y - max_y) % height
-                    y_wrapped = true
-                    position_changed = true
-                elseif y < min_y then
-                    y = max_y - (min_y - y) % height
-                    y_wrapped = true
-                    position_changed = true
-                end
-
-                if z > max_z then
-                    z = min_z + (z - max_z) % depth
-                    position_changed = true
-                elseif z < min_z then
-                    z = max_z - (min_z - z) % depth
-                    position_changed = true
-                end
-
-                if x_wrapped then
-                    y = mix(min_y, max_y, noise(x, y))
-                end
-
-                if y_wrapped then
-                    x = mix(min_x, max_x, noise(y, x))
-                end
-
-                if position_changed then
-                    data[1], data[2], data[3] = x, y, z
-                    entry_needs_upload = true
-                end
-
-                if should_rotate and angle_scale ~= 0 then
-                    local aux_data = data_mesh_data_aux[data_i]
-                    local angle = angle_scale * aux_data.rotation_speed
-                    data[5], data[6], data[7], data[8] = quaternion_normalize(quaternion_multiply(
-                        data[5], data[6], data[7], data[8],
-                        quaternion_from_axis_angle(
-                            aux_data.rotation_axis_x,
-                            aux_data.rotation_axis_y,
-                            aux_data.rotation_axis_z,
-                            angle
-                        )
-                    ))
-                    entry_needs_upload = true
-                end
-            end
-
-            if entry_needs_upload then
-                entry.data_mesh:replace_data(data_mesh_data)
-            end
-        end
-
-        self._particle_bounds_dirty = false
-    elseif angle_scale ~= 0 then
-        -- Positions cannot leave an unchanged camera-local box. Only update rotation.
-        for entry in values(self._particles) do
-            if entry.should_rotate then
-                local data_mesh_data = entry.data_mesh_data
-                local data_mesh_data_aux = entry.data_mesh_data_aux
-
-                for data_i = 1, #data_mesh_data do
-                    local data = data_mesh_data[data_i]
-                    local aux_data = data_mesh_data_aux[data_i]
-                    local angle = angle_scale * aux_data.rotation_speed
-                    data[5], data[6], data[7], data[8] = quaternion_normalize(quaternion_multiply(
-                        data[5], data[6], data[7], data[8],
-                        quaternion_from_axis_angle(
-                            aux_data.rotation_axis_x,
-                            aux_data.rotation_axis_y,
-                            aux_data.rotation_axis_z,
-                            angle
-                        )
-                    ))
-                end
-
-                entry.data_mesh:replace_data(data_mesh_data)
-            end
-        end
-    end
+    -- camera-local min corner of the box particles wrap inside of
+    local room_bounds = self._room_bounds
+    self._wrap_min[1] = room_bounds[1] - self._camera_world_offset_x
+    self._wrap_min[2] = room_bounds[3] - self._camera_world_offset_y
 end
 
 function ow.NebulaBackground:_init_cube_particle()
@@ -1187,6 +1060,7 @@ function ow.NebulaBackground:_init_glow_particle()
     _glow_particle_texture_shader:bind()
     love.graphics.rectangle("fill", 0, 0, canvas:get_size())
     canvas:unbind()
+    love.graphics.pop()
 
     local instance_mesh = rt.Mesh(
         mesh_data,

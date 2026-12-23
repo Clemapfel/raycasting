@@ -1063,7 +1063,7 @@ end
 
 --- @brief
 function ow.BoostField:get_contour_tags()
-    return ow.ContourTag.CAST_SHADOW
+    return ow.ContourTag.NOTHING --ow.ContourTag.CAST_SHADOW
 end
 
 --- @brief

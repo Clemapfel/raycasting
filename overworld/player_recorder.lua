@@ -170,6 +170,10 @@ function ow.PlayerRecorder:set_state(state)
 
         self._path_elapsed = 0
 
+        -- playback starts somewhere new, don't blend into it
+        self._body:reset_interpolation()
+        self._is_visible = true
+
     elseif state == ow.PlayerRecorderState.RECORDING then
         table.clear(self._data)
 
@@ -205,6 +209,7 @@ function ow.PlayerRecorder:update(delta)
             if self._should_loop then
                 self._path_elapsed = math.fmod(self._path_elapsed, path_duration)
                 self._queue_trail_reset = true -- next frame
+                self._body:reset_interpolation() -- don't blend from end to start
             else
                 math.min(self._path_elapsed, path_duration)
             end
@@ -220,6 +225,7 @@ function ow.PlayerRecorder:update(delta)
         local x, y = self._body:get_position()
         local r = self._body:get_radius()
         local is_visible = bounds:overlaps_circle(x, y, r)
+        self._is_visible = is_visible
 
         local t = 1
         if path_duration > 0 then
@@ -816,6 +822,22 @@ function ow.PlayerRecorder:get_position()
 end
 
 --- @brief
+function ow.PlayerRecorder:set_frame_interpolation(t)
+    self._body:set_frame_interpolation(t)
+end
+
+--- @brief position for drawing only, used by the trail
+function ow.PlayerRecorder:get_render_position()
+    -- off-screen the trail is not updated, so leave its head where it is
+    if self._is_visible == false then
+        local history = self._trail._position_history
+        return history[#history - 1], history[#history]
+    end
+
+    return self._body:get_render_position()
+end
+
+--- @brief
 function ow.PlayerRecorder:get_radius()
     return rt.settings.player.radius -- core
 end
@@ -893,7 +915,7 @@ end
 
 --- @brief
 function ow.PlayerRecorder:collect_point_lights(callback)
-    local x, y = self:get_position()
+    local x, y = self._body:get_render_position()
     local radius = self:get_radius()
     local r, g, b, a = self:get_color():unpack()
     callback(x, y, radius, r, g, b, a)

@@ -34,6 +34,8 @@ function rt.PlayerTrail:instantiate(host)
     self._trail_mesh = nil
     self._trail_mesh_visible = false
     self._trail_mesh_data = {}
+    self._head_vertex_i = nil -- first of the two newest vertices
+    self._head_vertices = {}
 
     self._vertex_buffer = {}
     self._strip_bounds = {}
@@ -276,6 +278,23 @@ function rt.PlayerTrail:update(delta)
     self:_reformat_trail()
 end
 
+--- @brief move the newest point of the trail to where the body is drawn
+function rt.PlayerTrail:_interpolate_head()
+    local i = self._head_vertex_i
+    if i == nil or self._trail_mesh == nil then return end
+
+    local n = rt.settings.player_trail.history_n_samples
+    local x, y = self._player:get_render_position()
+    local dx = x - self._position_history[n * 2 - 1]
+    local dy = y - self._position_history[n * 2]
+
+    local head = self._head_vertices
+    local a, b = self._trail_mesh_data[i], self._trail_mesh_data[i + 1]
+    a[1], a[2] = head[1] + dx, head[2] + dy
+    b[1], b[2] = head[3] + dx, head[4] + dy
+    self._trail_mesh:replace_data(self._trail_mesh_data)
+end
+
 --- @brief
 function rt.PlayerTrail:draw_below()
     love.graphics.push("all")
@@ -284,6 +303,7 @@ function rt.PlayerTrail:draw_below()
     local r, g, b, a = self._player:get_color():unpack()
     if self._trail_mesh ~= nil and self._trail_mesh_visible == true then
         love.graphics.setColor(r * a, g * a, b * a, a * self._trail_intensity)
+        self:_interpolate_head()
         self._trail_mesh:draw()
     end
 
@@ -297,7 +317,7 @@ function rt.PlayerTrail:draw_above()
     love.graphics.push("all")
     love.graphics.setBlendMode("add")
 
-    local px, py = self._player:get_position()
+    local px, py = self._player:get_render_position()
     local r, g, b, opacity = self._player:get_color():unpack()
 
     local glow_alpha = self._glow_intensity * rt.settings.player_trail.glow_intensity
@@ -523,6 +543,16 @@ function rt.PlayerTrail:_reformat_trail()
     end
 
     rt.PlayerTrail._reformat_trail_easing_value = weight_easing_value
+
+    -- remember the un-interpolated head, if the newest sample is drawn
+    self._head_vertex_i = nil
+    local last = strip_bounds[strip_bounds_i - 1]
+    if last ~= nil and last[2] == n_points_history and last[2] - last[1] >= 1 then
+        self._head_vertex_i = vertex_data_i - 2
+        local a, b = vertex_data[vertex_data_i - 2], vertex_data[vertex_data_i - 1]
+        local head = self._head_vertices
+        head[1], head[2], head[3], head[4] = a[1], a[2], b[1], b[2]
+    end
 
     for i = vb_i, #vertex_buffer do
         vertex_buffer[i] = nil

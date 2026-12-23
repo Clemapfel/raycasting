@@ -645,7 +645,6 @@ function ow.Stage:draw_below_player()
 
     self._paint_spatter:draw()
     self._shadow_cast:draw()
-    
     self._camera:unbind()
 end
 

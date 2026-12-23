@@ -81,7 +81,7 @@ local function _print(channel, message_t, prefix, config)
         message_t[i] = tostring(x)
     end
 
-    local message = table.concat(message_t, " ")
+    local message = table.concat(message_t, "")
 
     -- colors
     if config ~= nil then

@@ -75,8 +75,11 @@ function ow.ShadowCast:draw_bloom()
 
     _shader:bind()
     _shader:send("player_position", { px, py })
-    _shader:send("player_radius", rt.settings.player.bubble_radius_factor * rt.settings.player.radius * camera:get_final_scale())
-    _shader:send("mask", rt.SceneManager:get_light_map():get_mask())
+
+    -- cast is drawn to lightmap bloom, so it will always be drawn above player
+    -- Stencil native player bloom
+    _shader:send("player_radius", player:get_radius() * camera:get_final_scale())
+    --_shader:send("mask", rt.SceneManager:get_light_map():get_mask())
 
     do
         love.graphics.push()
