@@ -99,7 +99,7 @@ function ow.Stage:instantiate(scene, id)
 
     self._background:realize()
     self._background:reformat(self._scene:get_bounds())
-    self._scene:signal_connect(self._background, "reformat", function(scene)
+    self._scene:signal_connect(self._background, ow.Scene.SIGNAL_REFORMAT, function(scene)
         self._background:reformat(scene:get_bounds())
     end)
 
@@ -502,7 +502,7 @@ function ow.Stage:instantiate(scene, id)
     self._scene:get_player_recorder():set_contour_query(self._contour_query)
 
     self._is_first_spawn = true
-    self:signal_connect(self, "respawn", function()
+    self:signal_connect(self, ow.Stage.SIGNAL_RESPAWN, function()
         self._is_first_spawn = false
     end)
 

@@ -1054,6 +1054,14 @@ function meta.add_signals(type, ...)
         local id = select(i, ...)
         meta.typecheck_arg_i(id, meta.String, 1 + i)
         table.insert(metatable.__signals, id)
+
+        -- register "foo" as SIGNAL_FOO constant
+        local constant_name = "SIGNAL_" .. string.upper(id)
+        if type[constant_name] ~= nil then
+            rt.error("In meta.add_signals: type already has a constant named `", constant_name, "`")
+        end
+
+        type[constant_name] = id
     end
 end
 meta.add_signal = meta.add_signals
