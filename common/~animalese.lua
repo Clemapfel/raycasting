@@ -42,10 +42,10 @@ function rt.Animalese:instantiate()
     end
 
     local data = self._data
-    for gender in values(meta.instances(rt.AnimaleseGender)) do
+    for gender in values(meta.get_enum_values(rt.AnimaleseGender)) do
         if data[gender] == nil then data[gender] = {} end
 
-        for emotion in values(meta.instances(rt.AnimaleseEmotion)) do
+        for emotion in values(meta.get_enum_values(rt.AnimaleseEmotion)) do
             if data[gender][emotion] == nil then data[gender][emotion] = {} end
 
             for phoneme in values(phonemes) do

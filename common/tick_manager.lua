@@ -2,7 +2,7 @@
 require "common.stable_sort"
 
 rt.settings.tick_manager = {
-    max_n_steps_per_frame = 4
+    max_n_steps_per_frame = 2
 }
 
 --- @class rt.TickManager
@@ -20,15 +20,15 @@ rt.TickPriority = {
 }
 rt.TickPriority = meta.enum("TickPriority", rt.TickPriority)
 
---- @enum rt.TickStep
-rt.TickStep = {
+--- @enum rt.TickFrequency
+rt.TickFrequency = {
     DEFAULT = 1,
     HZ_30 = 2,
     HZ_60 = 3,
     HZ_120 = 4,
     HZ_240 = 5
 }
-rt.TickStep = meta.enum("TickStep", rt.TickStep)
+rt.TickFrequency = meta.enum("TickFrequency", rt.TickFrequency)
 
 local _next_hash = 0
 
@@ -38,7 +38,7 @@ function rt.TickManager:instantiate()
     self._tick_to_needs_update = {}
     self._hash_to_entry = {}
 
-    for tick_step in values(meta.instances(rt.TickStep)) do
+    for tick_step in values(meta.get_enum_values(rt.TickFrequency)) do
         self._tick_step_to_entry[tick_step] = {
             callbacks = {},
             elapsed = 0
@@ -94,11 +94,11 @@ function rt.TickManager:register(tick_step, callback, tick_priority)
     end
 
     if tick_step == nil then
-        tick_step = rt.TickStep.DEFAULT
+        tick_step = rt.TickFrequency.DEFAULT
     end
 
     if DEBUG then
-        meta.typecheck_arg_i(tick_step, rt.TickStep)
+        meta.typecheck_arg_i(tick_step, rt.TickFrequency)
         meta.typecheck_arg_i(callback, mt.Function)
         meta.typecheck_arg_i(tick_priority, rt.TickPriority)
     end
@@ -136,10 +136,10 @@ function rt.TickManager:unregister(hash)
 end
 
 local _tick_step_to_timestep = {
-    [rt.TickStep.HZ_30] = 1 / 30,
-    [rt.TickStep.HZ_60] = 1 / 60,
-    [rt.TickStep.HZ_120] = 1 / 120,
-    [rt.TickStep.HZ_240] = 1 / 240
+    [rt.TickFrequency.HZ_30] = 1 / 30,
+    [rt.TickFrequency.HZ_60] = 1 / 60,
+    [rt.TickFrequency.HZ_120] = 1 / 120,
+    [rt.TickFrequency.HZ_240] = 1 / 240
 }
 
 local _g_debug_traceback = debug.traceback
@@ -165,7 +165,7 @@ function rt.TickManager:update(delta)
         -- update callbacks that run every frame
         local entries = self._tick_step_to_entry
 
-        for _, record in ipairs(entries[rt.TickStep.DEFAULT].callbacks) do
+        for _, record in ipairs(entries[rt.TickFrequency.DEFAULT].callbacks) do
             record.callback(delta)
         end
 
@@ -223,10 +223,10 @@ end
 --- @brief
 function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, x, y)
     if DEBUG then
-        meta.typecheck(tick_step, rt.TickStep, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
+        meta.typecheck(tick_step, rt.TickFrequency, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
     end
 
-    if tick_step == rt.TickStep.DEFAULT then
+    if tick_step == rt.TickFrequency.DEFAULT then
         return x, y
     else
         local step = _tick_step_to_timestep[tick_step]
@@ -241,10 +241,10 @@ end
 --- @brief
 function rt.TickManager:interpolate_position(tick_step, previous_x, previous_y, x, y)
     if DEBUG then
-        meta.typecheck(tick_step, rt.TickStep, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
+        meta.typecheck(tick_step, rt.TickFrequency, previous_x, mt.Number, previous_y, mt.Number, x, mt.Number, y, mt.Number)
     end
 
-    if tick_step == rt.TickStep.DEFAULT then
+    if tick_step == rt.TickFrequency.DEFAULT then
         return x, y
     else
         local step = _tick_step_to_timestep[tick_step]
@@ -258,10 +258,14 @@ end
 
 --- @brief
 function rt.TickManager:get_frame_interpolation(tick_step)
+    meta.typecheck(tick_step, rt.TickFrequency)
+
+    if tick_step == rt.TickFrequency.DEFAULT then return 1 end
+
     local step = _tick_step_to_timestep[tick_step]
     local entry = self._tick_step_to_entry[tick_step]
     if entry == nil then
-        rt.error("In rt.Tickmanager.get_frame_interpolation: expected `rt.TickStep`, got `", meta.typeof(tick_step), "`")
+        rt.error("In rt.Tickmanager.get_frame_interpolation: expected `rt.TickFrequency`, got `", meta.typeof(tick_step), "`")
         return 0
     end
 

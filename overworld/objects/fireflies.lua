@@ -110,6 +110,6 @@ end
 --- @brief
 function ow.Fireflies:get_update_tick_speed()
     if self.update ~= nil then
-        return rt.TickStep.HZ_60
+        return rt.TickFrequency.HZ_60
     end
 end

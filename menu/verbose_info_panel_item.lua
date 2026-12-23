@@ -182,7 +182,7 @@ function mn.VerboseInfoPanel.Item:create_from_enum(which)
     if _titles == nil or _descriptions == nil then
         _titles = {}
         _descriptions = {}
-        for item in values(meta.instances(mn.VerboseInfoObject)) do
+        for item in values(meta.get_enum_values(mn.VerboseInfoObject)) do
             if not string.contains(item, "widget") then -- exclude WIDGET items
                 _titles[item] = format_title(translation[item .. "_title"])
                 _descriptions[item] = format_description(translation[item .. "_description"])

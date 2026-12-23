@@ -348,7 +348,7 @@ function ow.ContourQuery:initialize(objects)
     return self
 end
 
-function ow.ContourQuery:update(stage)
+function ow.ContourQuery:notify_update(stage)
     local bvh = self._bvh
     local bounds = stage:get_scene():get_camera():get_world_bounds()
 

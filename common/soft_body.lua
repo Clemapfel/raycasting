@@ -1737,48 +1737,59 @@ do -- update
             end
 
             if enforce_collision then
+                local reach = collision_end_cap_radius + self._max_particle_radius
+
                 for _ = 1, collision_n_constraint_iterations do
                     for segment_i = 1, n_segments do
                         local si = _segment_i_to_data_offset(segment_i)
-                        local line_ax, line_ay, line_bx, line_by, nx, ny =
-                        segments[si + _segment_ax_offset],
-                        segments[si + _segment_ay_offset],
-                        segments[si + _segment_bx_offset],
-                        segments[si + _segment_by_offset],
-                        segments[si + _segment_nx_offset],
-                        segments[si + _segment_ny_offset]
+                        local line_ax, line_ay = segments[si + _segment_ax_offset], segments[si + _segment_ay_offset]
+                        local line_bx, line_by = segments[si + _segment_bx_offset], segments[si + _segment_by_offset]
+                        local nx, ny = segments[si + _segment_nx_offset], segments[si + _segment_ny_offset]
 
-                        for edge_i = 1, n_particles do
-                            local next_i = (edge_i == n_particles) and 1 or edge_i + 1
-                            local ai = _particle_i_to_data_offset(edge_i)
-                            local bi = _particle_i_to_data_offset(next_i)
+                        local length = magnitude(line_bx - line_ax, line_by - line_ay)
+                        if length >= eps then
+                            local tx, ty = (line_bx - line_ax) / length, (line_by - line_ay) / length
 
-                            local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
-                            local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-                            local lambda_i = _get_collision_lambda_i(edge_i, segment_i, n_particles)
+                            -- same normal the collision function derives
+                            local d = nx * tx + ny * ty
+                            local px, py = nx - d * tx, ny - d * ty
+                            local pl = magnitude(px, py)
+                            if pl < eps then px, py = -ty, tx else px, py = px / pl, py / pl end
 
-                            local correction_ax, correction_ay,
-                            correction_bx, correction_by, lambda_new =
-                            rt.SoftBody._enforce_segment_line_collision(
-                                ax, ay,
-                                data[ai + _inverse_mass_offset],
-                                data[ai + _radius_offset],
-                                bx, by,
-                                data[bi + _inverse_mass_offset],
-                                data[bi + _radius_offset],
-                                line_ax, line_ay,
-                                line_bx, line_by,
-                                nx, ny,
-                                collision_end_cap_radius,
-                                collision_alpha,
-                                collision_lambdas[lambda_i] or 0
-                            )
+                            for edge_i = 1, n_particles do
+                                local next_i = (edge_i == n_particles) and 1 or edge_i + 1
+                                local ai = _particle_i_to_data_offset(edge_i)
+                                local bi = _particle_i_to_data_offset(next_i)
+                                local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
+                                local bx, by = data[bi + _x_offset], data[bi + _y_offset]
 
-                            data[ai + _x_offset] = ax + correction_ax
-                            data[ai + _y_offset] = ay + correction_ay
-                            data[bi + _x_offset] = bx + correction_bx
-                            data[bi + _y_offset] = by + correction_by
-                            collision_lambdas[lambda_i] = lambda_new
+                                -- u: along the segment, v: along its normal
+                                local rax, ray = ax - line_ax, ay - line_ay
+                                local rbx, rby = bx - line_ax, by - line_ay
+                                local ua, ub = rax * tx + ray * ty, rbx * tx + rby * ty
+                                local va, vb = rax * px + ray * py, rbx * px + rby * py
+                                local lambda_i = _get_collision_lambda_i(edge_i, segment_i, n_particles)
+
+                                if (va > reach and vb > reach)
+                                    or (ua < -reach and ub < -reach)
+                                    or (ua > length + reach and ub > length + reach)
+                                then
+                                    collision_lambdas[lambda_i] = 0
+                                else
+                                    local cax, cay, cbx, cby, lambda_new =
+                                    rt.SoftBody._enforce_segment_line_collision(
+                                        ax, ay, data[ai + _inverse_mass_offset], data[ai + _radius_offset],
+                                        bx, by, data[bi + _inverse_mass_offset], data[bi + _radius_offset],
+                                        line_ax, line_ay, line_bx, line_by,
+                                        nx, ny,
+                                        collision_end_cap_radius, collision_alpha,
+                                        collision_lambdas[lambda_i] or 0
+                                    )
+                                    data[ai + _x_offset], data[ai + _y_offset] = ax + cax, ay + cay
+                                    data[bi + _x_offset], data[bi + _y_offset] = bx + cbx, by + cby
+                                    collision_lambdas[lambda_i] = lambda_new
+                                end
+                            end
                         end
                     end
                 end

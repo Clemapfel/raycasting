@@ -402,7 +402,7 @@ function ow.ResultScreenScene:size_allocate(x, y, width, height)
     do -- preallocate grades
         self._grade_to_grade_label = {}
         local max_w, max_h = -math.huge, -math.huge
-        for grade in values(meta.instances(rt.StageGrade)) do
+        for grade in values(meta.get_enum_values(rt.StageGrade)) do
             local label = mn.StageGradeLabel(grade, rt.settings.overworld.result_screen_scene.grade_font_size)
             label:realize()
             local w, h = label:measure()

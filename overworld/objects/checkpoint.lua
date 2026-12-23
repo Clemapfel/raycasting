@@ -794,3 +794,8 @@ function ow.Checkpoint:get_is_visible()
         return false
     end
 end
+
+--- @brief
+function ow.Checkpoint:get_update_frequency()
+    return rt.TickFrequency.HZ_120
+end

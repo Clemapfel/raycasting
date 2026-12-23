@@ -12,7 +12,7 @@ do -- generate enum for all input buttons
         ALL_DIRECTIONS = "ALL_DIRECTIONS"
     }
 
-    for key, button in pairs(meta.instances(rt.InputAction)) do
+    for key, button in pairs(meta.get_enum_values(rt.InputAction)) do
         enum_values[key] = button
     end
 

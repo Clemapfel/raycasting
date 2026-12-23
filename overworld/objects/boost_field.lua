@@ -30,8 +30,8 @@ rt.settings.overworld.boost_field = {
         max_radius = 12,
         min_lifetime = 0.5,
         max_lifetime = 1.5,
-        attack_fraction = 0.2, -- in [0, 0.5)
-        release_fraction = 0.2 -- in [0, 0.5)
+        attack_fraction = 0.35, -- in [0, 0.5)
+        release_fraction = 0.35 -- in [0, 0.5)
     }
 }
 
@@ -77,6 +77,28 @@ end
 --- @brief
 function ow.BoostField:instantiate(object, stage, scene)
     object:validate_schema(schema, ow.ShapeType.NOT_A_POINT)
+
+    if _particle_texture == nil then
+        do -- particle texture
+            local w =  2 * rt.settings.overworld.boost_field.particles.max_radius
+            local h = w
+            _particle_texture = rt.RenderTexture(w, h)
+
+            love.graphics.push("all")
+            love.graphics.reset()
+            _particle_texture:bind()
+            _particle_texture_shader:bind()
+
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.rectangle("fill",
+                0, 0, w, h
+            )
+
+            _particle_texture_shader:unbind()
+            _particle_texture:unbind()
+            love.graphics.pop()
+        end
+    end
 
     self._scene = scene
     self._stage = stage
@@ -252,7 +274,7 @@ function ow.BoostField:instantiate(object, stage, scene)
             for i = 1, #tri, 2 do
                 local x, y = tri[i+0], tri[i+1]
                 local t = particle_path:get_fraction(x, y)
-                local tx, ty = particle_path:get_derivative_at(t)
+                local tx, ty = particle_path:get_unit_tangent_at(t)
                 table.insert(mesh_data, {
                     x, y,
                     tx, ty, -- uv: flow direction
@@ -319,28 +341,6 @@ function ow.BoostField:instantiate(object, stage, scene)
     if self._is_visible then
         self._particles_need_update = true
         self:_init_particles()
-    end
-
-    if _particle_texture == nil then
-        do -- particle texture
-            local w =  2 * rt.settings.overworld.boost_field.particles.max_radius
-            local h = w
-            _particle_texture = rt.RenderTexture(w, h)
-
-            love.graphics.push("all")
-            love.graphics.reset()
-            _particle_texture:bind()
-            _particle_texture_shader:bind()
-
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.rectangle("fill",
-                0, 0, w, h
-            )
-
-            _particle_texture_shader:unbind()
-            _particle_texture:unbind()
-            love.graphics.pop()
-        end
     end
 end
 
@@ -441,7 +441,7 @@ function ow.BoostField:draw(priority)
         _mesh_shader:send("velocity_factor", self._velocity_factor)
         _mesh_shader:send("opacity", rt.settings.overworld.boost_field.opacity)
         _mesh_shader:send("screen_to_world_transform", self._scene:get_camera():get_transform():translate(
-            -- apply physics translation before inverse
+        -- apply physics translation before inverse
             self._body:get_position()
         ):inverse())
 
@@ -591,7 +591,7 @@ do
             local cell_x = (i - i_offset) * cell_size + 0.5 * cell_size
             local cell_y = (j - j_offset) * cell_size + 0.5 * cell_size
             local t = particle_path:get_fraction(cell_x, cell_y)
-            local dx, dy = particle_path:get_derivative_at(t)
+            local dx, dy = particle_path:get_unit_tangent_at(t)
             entry = { t, dx, dy }
             row[j] = entry
         end
@@ -732,7 +732,7 @@ do
             particle_data[pi + _hue_offset] = particle_path:get_fraction(x, y)
             particle_data[pi + _opacity_offset] = 0
 
-            local lifetime = settings.max_lifetime
+            local lifetime = rt.random.number(settings.min_lifetime, settings.max_lifetime)
             particle_data[pi + _lifetime_elapsed_offset] = rt.random.number(0, lifetime)
             particle_data[pi + _lifetime_offset] = lifetime
             particle_i = particle_i + 1
@@ -956,11 +956,13 @@ do
 
             local lifetime_t = elapsed / lifetime
             if lifetime_t > 1 then
-                data[i + _opacity_offset] = 0
                 local new_x, new_y = get_seed()
+                local new_lifetime = rt.random.number(settings.min_lifetime, settings.max_lifetime)
+
                 data[i + _x_offset] = new_x
                 data[i + _y_offset] = new_y
                 data[i + _opacity_offset] = 0
+                data[i + _lifetime_offset] = new_lifetime
                 data[i + _lifetime_elapsed_offset] = 0
                 data[i + _hue_offset] = _HUE_UPDATE_NEEDED
             else
@@ -1026,7 +1028,11 @@ do
             end
         end
 
-        self._instance_data_buffer:replace_data(self._instance_data_buffer_data:get_native())
+        if ffi ~= nil then
+            self._instance_data_buffer:replace_data(self._instance_data_buffer_data:get_native())
+        else
+            self._instance_data_buffer:replace_data(self._instance_data_buffer_data)
+        end
     end
 
     function ow.BoostField:_draw_particles()
@@ -1043,9 +1049,10 @@ do
         love.graphics.setColor(1, 1, 1, 1)
         self._instance_mesh:draw_instanced(self._n_particles)
         _particle_draw_shader:unbind()
-        love.graphics.pop()
 
         rt.graphics.set_stencil_mode(nil)
+
+        love.graphics.pop()
     end
 end -- particles
 
@@ -1068,4 +1075,9 @@ end
 --- @brief
 function ow.BoostField:get_contour_type()
     return self._body:get_type()
+end
+
+--- @brief
+function ow.BoostField:get_update_frequency()
+    return rt.TickFrequency.DEFAULT
 end

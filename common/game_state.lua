@@ -427,7 +427,7 @@ function rt.GameState:_validate_input_binding()
     local unused_actions = {}
 
     local input_actions = {} -- Set
-    for action in values(meta.instances(rt.InputAction)) do
+    for action in values(meta.get_enum_values(rt.InputAction)) do
         input_actions[action] = true
     end
 
@@ -526,7 +526,7 @@ function rt.GameState:_update_reverse_binding()
     self._controller_button_to_input_action = {}
 
     local input_actions = {}
-    for action in values(meta.instances(rt.InputAction)) do input_actions[action] = true end
+    for action in values(meta.get_enum_values(rt.InputAction)) do input_actions[action] = true end
 
     for action in keys(input_actions) do
         local keyboard_binding = self._input_action_to_keyboard_key[action]

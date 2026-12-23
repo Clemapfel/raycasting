@@ -21,7 +21,7 @@ function ow.ControlIndicatorTrigger:instantiate(object, stage, scene)
     if _types == nil then
         require "overworld.overworld_scene"
         _types = {}
-        for type in values(meta.instances(ow.ControlIndicatorType)) do
+        for type in values(meta.get_enum_values(ow.ControlIndicatorType)) do
             table.insert(_types, "`" .. tostring(type) .. "`")
             table.insert(_types, ", ")
         end

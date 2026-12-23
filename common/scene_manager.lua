@@ -704,7 +704,6 @@ love.run = function()
 
         local skip_update = false
         if not (_was_active == false and is_active == true) then -- skip on windows gaining focus to prevent lag spike
-
             local before = love.timer.getTime()
             if love.update then love.update(delta) end
 
@@ -753,14 +752,15 @@ love.run = function()
         end
 
         rt.ScreenRecorder:notify_end_of_frame()
-        rt.Profiler:notify_end_of_frame()
-        rt.SceneManager:notify_end_of_frame()
 
         rt.DebugInformationManager:draw(state)
 
         if drawn then
             love.graphics.present()
             _should_draw = false
+
+            rt.Profiler:notify_end_of_frame()
+            rt.SceneManager:notify_end_of_frame()
         end
 
         -- safeguard when vsync is off to avoid burning 100% CPU

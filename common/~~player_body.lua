@@ -86,7 +86,7 @@ local _core_type_to_shader = {
     [rt.PlayerBodyCoreType.DEFAULT] = rt.Shader("common/player_body_core_default.glsl"),
     [rt.PlayerBodyCoreType.SOLID] = rt.Shader("common/player_body_core_solid.glsl")
 }
-for x in values(meta.instances(rt.PlayerBodyCoreType)) do
+for x in values(meta.get_enum_values(rt.PlayerBodyCoreType)) do
     if _core_type_to_shader[x] == nil then
         rt.error("In rt.PlayerBody: not shader is associated with `PlayerBodyCoreType` `", x, "`")
         _core_type_to_shader[x] = _core_type_to_shader[rt.PlayerBodyCoreType.DEFAULT]

@@ -252,7 +252,7 @@ function ow.OverworldScene:instantiate(state)
         self._control_indicator_type_to_control_indicator[which]:set_has_frame(false)
     end
 
-    for type in values(meta.instances(ow.ControlIndicatorType)) do
+    for type in values(meta.get_enum_values(ow.ControlIndicatorType)) do
         if self._control_indicator_type_to_control_indicator[type] == nil
         then
             rt.error("In ow.OverworldScene:instantiate: no control indicator for type `", type, "` allocated")
@@ -429,7 +429,7 @@ function ow.OverworldScene:instantiate(state)
 
     -- register updates
     local tick = self._tick_manager
-    tick:register(rt.TickStep.DEFAULT, function(delta)
+    tick:register(rt.TickFrequency.DEFAULT, function(delta)
         if self._stage == nil then return end
 
         self._stage:update(delta) -- has internal tick manager
@@ -453,7 +453,7 @@ function ow.OverworldScene:instantiate(state)
         self._time_attack_mode_exit_dialog:update(delta)
     end)
 
-    tick:register(rt.TickStep.HZ_120, function(delta)
+    tick:register(rt.TickFrequency.HZ_120, function(delta)
         if self._stage == nil or self._stage:get_is_loading_done() == false then return end
         if self._is_paused ~= true then
             self._background:notify_camera_changed(self._camera)

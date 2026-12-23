@@ -209,7 +209,7 @@ do
         elseif math.equals(aspect, 1 / 1, _max_eps) then
             to_check = _resolutions_1_1
         else
-            to_check = meta.instances(rt.InternalResolution) -- all
+            to_check = meta.get_enum_values(rt.InternalResolution) -- all
         end
 
         local valid = {}

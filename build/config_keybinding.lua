@@ -56,7 +56,7 @@ bd.config.parse_keybind_from_string = function(str)
         end
     end
 
-    for input_action in values(meta.instances(rt.InputAction)) do
+    for input_action in values(meta.get_enum_values(rt.InputAction)) do
         if keyboard[input_action] == nil then
             throw("no keyboard key present for input action `", input_action, "`, is `", input_action .. "_keyboard", "` assigned?")
         end

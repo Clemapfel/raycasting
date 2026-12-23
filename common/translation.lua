@@ -35,8 +35,8 @@ do
     local success, translation_or_error = pcall(bd.load, path, true, {
         math = { huge = math.huge },
         rt = {
-            InputAction = meta.instances(rt.InputAction),
-            StageGrade = meta.instances(rt.StageGrade)
+            InputAction = meta.get_enum_values(rt.InputAction),
+            StageGrade = meta.get_enum_values(rt.StageGrade)
         }
     }) -- sandboxed fenv
 

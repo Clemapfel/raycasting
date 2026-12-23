@@ -1055,10 +1055,10 @@ function meta.hash(instance)
 end
 
 --- @return Table
-function meta.instances(enum)
+function meta.get_enum_values(enum)
     local out = _enum_to_instances[enum]
     if out == nil then
-        rt.error("In meta.instances: object of type `", meta.typeof(enum), "` is not an enum")
+        rt.error("In meta.get_enum_values: object of type `", meta.typeof(enum), "` is not an enum")
         return {}
     else
         return out

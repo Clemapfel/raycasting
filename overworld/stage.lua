@@ -388,21 +388,22 @@ function ow.Stage:instantiate(scene, id)
 
     -- register updates
     self._tick_step_to_updatable = {}
-    for step in meta.instance(rt.TickStep) do
+    for step in values(meta.get_enum_values(rt.TickFrequency)) do
         self._tick_step_to_updatable[step] = meta.make_weak({})
     end
 
     local name = "get_update_frequency"
     for x in values(to_update) do
+        local speed
         if meta.is_function(x, name) then
-            local speed = meta.call(x, name)
-            if speed == nil then speed = rt.TickStep.HZ_60 end
-            if not meta.is_enum_value(speed, rt.TickStep) then
-                rt.error("In Stage.initialize: object `", meta.typeof(x), "` has an `update` function, but `", name, "` does not return a `rt.TickSpeed`. Got: `", meta.typeof(speed), "`")
+            speed = meta.call(x, name)
+            if not meta.is_enum_value(speed, rt.TickFrequency) then
+                rt.error("In Stage.initialize: object `", meta.typeof(x), "` has an `update` function, but `", name, "` does not return a `rt.TickFrequency`. Got: `", meta.typeof(speed), "`")
             end
-
-            table.insert(self._tick_step_to_updatable[speed], x)
         end
+
+        if speed == nil then speed = rt.TickFrequency.HZ_60 end
+        self._tick_step_to_updatable[speed][x] = true
     end
 
     -- 60 hz globals
@@ -412,48 +413,72 @@ function ow.Stage:instantiate(scene, id)
         self._scene:get_background(),
         self._scene:get_camera()
     ) do
-        table.insert(self._tick_step_to_updatable[rt.TickStep.HZ_60])
+        self._tick_step_to_updatable[rt.TickFrequency.HZ_60][x] = true
     end
 
     -- 120 hz globals
     for x in range(
-        self._scene:get_player()
+        self._scene:get_player(),
+        self._scene:get_player_recorder(),
         self._world,
-        self._paint_spatter,
-        self._contour_query
-end
-end
+        self._paint_spatter
     ) do
-
+        self._tick_step_to_updatable[rt.TickFrequency.HZ_120][x] = true
     end
-    
+
     local tick = self._tick_manager
-    tick:register(rt.TickStep.DEFAULT, function(delta)
+    tick:register(rt.TickFrequency.DEFAULT, function(delta)
+        for x in keys(self._tick_step_to_updatable[rt.TickFrequency.HZ_60]) do
+            x:update(delta)
+        end
+
         local intensity = self._scene:get_player():get_flow()
         self._mirror:set_intensity(intensity)
-
         self._shadow_cast:set_intensity(intensity)
-        self._light_mask_needs_update = true
-
         self:set_visible_area(self._scene:get_camera():get_world_bounds())
+        self._contour_query:notify_update(self)
 
-        for x in values(self._tick_step_to_updatable[rt.TickStep.HZ_60]) do
-            x:update(delta)
+        if self._normal_map_done then
+            -- collect light sources and visible bodies
+            local light_map = rt.SceneManager:get_light_map()
+            love.graphics.push("all")
+            love.graphics.reset()
+            love.graphics.setColor(1, 1, 1, 1)
+
+            local draw_masks = function(masks, tag, getter)
+                for body in values(masks) do
+                    local userdata = body:get_user_data()
+                    if userdata ~= nil and meta.is_function(userdata[getter]) then
+                        local strength = userdata[getter](userdata)
+                        if not meta.is_number(strength) then
+                            rt.error("In ow.Stage.draw: object of type `", meta.typeof(userdata), "` has `", tag, "` set, but `", getter, "` does not return a number, instead returning `", meta.typeof(strength), "`")
+                        end
+                        love.graphics.setColor(strength, strength, strength, strength)
+                    else
+                        love.graphics.setColor(1, 1, 1, 1)
+                    end
+                    body:draw(true) -- mask only
+                end
+            end
+
+            light_map:bind_mask()
+            self._scene:get_camera():bind()
+            love.graphics.clear(1, 1, 1, 1)
+            --draw_masks(self._light_mask_bodies, b2.Tag.USE_LIGHTING, "get_light_strength")
+            self._scene:get_camera():unbind()
+            light_map:unbind_mask()
+
+            love.graphics.pop()
         end
     end)
 
-    self._player_tick_group = tick:register(rt.TickStep.HZ_120, function(delta)
-        self._contour_query:update(self, delta)
-        self._paint_spatter:update(delta)
-
-        self._scene:get_player():update(delta)
-        self._scene:get_player_recorder():update(delta)
-        self._scene:get_background():notify_camera_changed(self._scene:get_camera())
-        self._scene:_update_camera(delta)
-
-        for x in values(self._tick_step_to_updatable[rt.TickStep.HZ_120]) do
+    self._player_tick_group = tick:register(rt.TickFrequency.HZ_120, function(delta)
+        for x in keys(self._tick_step_to_updatable[rt.TickFrequency.HZ_120]) do
             x:update(delta)
         end
+
+        self._scene:get_background():notify_camera_changed(self._scene:get_camera())
+        self._scene:_update_camera(delta)
     end)
 
     self._is_initialized = true
@@ -531,9 +556,9 @@ local _last_frame_i = 0
 function ow.Stage:update(delta)
     self._tick_manager:update(delta)
 
-    for step in meta.instances(rt.TickStep) do
+    for step in values(meta.get_enum_values(rt.TickFrequency)) do
         local t = self._tick_manager:get_frame_interpolation(step)
-        for x in values(self._tick_step_to_updatable[step]) do
+        for x in keys(self._tick_step_to_updatable[step]) do
             if meta.is_function(x.set_frame_interpolation) then
                 x:set_frame_interpolation(t)
             end

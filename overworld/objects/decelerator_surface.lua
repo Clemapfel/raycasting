@@ -123,4 +123,9 @@ function ow.DeceleratorSurface:reset()
     player:request_gravity_multiplier(self, nil)
 end
 
+--- @brief
+function ow.DeceleratorSurface:get_update_frequency()
+    return rt.TickFrequency.HZ_120
+end
+
 -- TODO: contour?

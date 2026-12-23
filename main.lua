@@ -14,6 +14,8 @@ require "common.log"
 require "common.profiler"
 rt.Log.start_worker()
 
+require "common.functional"
+
 
 meta.typecheck({
     x = 1,

@@ -1,331 +1,181 @@
-io.stdout:setvbuf("no")
-io.stderr:setvbuf("no")
+--- @class Series
+local Series
 
-local _is_muted = false
+--- @class Boolean
+local Boolean
 
-local _values = "values"
-local _dims = "dims"
-local _type = "type"
-local _bounds = "bounds"
+--- @class String
+local String
 
-local _tensor_t = "Tensor"
-local _series_t = "Series"
+--- @class Scalar
+local Scalar
 
-local _g_setmetatable = setmetatable
-local _type_to_metatable = {}
+--- @class Array
+local Array
 
-local _new_object = function(type, ...)
-    local mt = _type_to_metatable[type]
-    return _g_setmetatable({
-        [_values] = { ... },
-        [_type] = type
-    }, mt)
-end
-
-local _select = _G.select
-local _unpack = table.unpack or _G.unpack
-
-local _vararg_i = function(i, ...)
-    return _select(i, ...)
-end
-
-local _vararg_n = function(...)
-    return _select("#", ...)
-end
-
-local _vararg_apply = function(f, ...)
-    local values = {}
-
-    for i = 1, _vararg_n(...) do
-        values[i] = f(_vararg_i(i, ...))
-    end
-
-    return _unpack(values)
-end
-
-local _to_string = _G.tostring
-
--- ### ERRORS ###
-
-local _paste, _paste_sep
+--- @class Tensor
+local Tensor
 
 do
-    _paste = function(...)
-        local count = _vararg_n(...)
-        if count == 0 then return "" end
 
-        local result = _to_string(_select(1, ...))
+    io.stdout:setvbuf("no")
+    io.stderr:setvbuf("no")
 
-        for i = 2, count do
-            result = result .. _to_string(_select(i, ...))
-        end
-
-        return result
-    end
-
-    _paste_sep = function(sep, ...)
-        local count = _vararg_n(...)
-        if count == 0 then return "" end
-
-        local separator = _to_string(sep)
-        local result = _to_string(_select(1, ...))
-
-        for i = 2, count do
-            result = result .. separator .. _to_string(_select(i, ...))
-        end
-
-        return result
-    end
-end
-
-local _error
-do
+    local _g_setmetatable = _G.setmetatable
+    local _g_rawset = _G.rawset
     local _g_error = _G.error
+    local _g_assert = _G.assert
+    local _g_typeof = _G.type
+    local _g_select = _G.select
+    local _g_unpack = table.unpack or _G.unpack
+    local _g_tonumber = _G.tonumber
+    local _g_tostring = _G.tostring
+    local _g_pcall = _G.pcall
+    local _g_call = function(f, ...) return f(...) end
+    local _g_string_match = string.match
+    local _g_string_sub = string.sub
+    local _g_string_gsub = string.gsub
+    local _g_string_reverse = string.reverse
+    local _g_string_find = string.find
+    local _g_string_upper = string.upper
+    local _g_string_lower = string.lower
 
-    _error = function(...)
-        _g_error("[ERROR] " .. _paste(...), 2)
-    end
-end
+    local _g_utf8_len = utf8.len
+    local _g_utf8_codes = utf8.codes
+    local _g_utf8_offset = utf8.offset
+    local _g_utf8_char = utf8.char
 
-local _warning
-do
-    local _g_stderr = io.stderr
+    local _g_table_insert = table.insert
+    local _g_table_remove = table.remove
+    local _g_concat = table.concat
 
-    _warning = function(...)
-        if not _is_muted then
-            _g_stderr:write("[WARNING] ", _paste(...), "\n")
-        end
-    end
-end
+    local _has_table_new, _table_new = _g_pcall(require, "table.new")
+    local _g_table_new = _has_table_new and _table_new or function() return {} end
 
-local _throw_type_error = function(scope, i, expected, got)
-    _error("In functional-lua: ", scope, ": wrong argument type for argument #", i, ": expected `", expected, "`, got `", got, "`")
-end
+    local _g_abs = math.abs
+    local _g_min = math.min
+    local _g_max = math.max
+    local _g_floor = math.floor
+    local _g_ceil = math.ceil
+    local _g_sin = math.sin
+    local _g_cos = math.cos
 
-local _throw_vararg_n_error = function(scope, expected, got)
-    _error("In functional-lua: ", scope, ": incorrect number of arguments, expected `", expected, "`, got `", got, "`")
-end
+    local _g_pi = math.pi
+    local _g_tau = 2 * math.pi
+    local _g_eps = 1 / 10e7
 
-local _throw_argument_type_error = function(scope, i, from, to)
-    _error("In functional-lua: ", scope, ": unable to convert argument #", i, " of type `", from, "` to `", to, "`")
-end
-
-local _throw_coercion_error = function(value, to)
-    _error("In functional-lua: unable to convert `", value, "` to `", to, "`")
-end
-
-
--- ### TABLE ###
-
-local _sizeof = function(x)
-    return #x
-end
-
-local _g_table_insert = table.insert
-
-local _push_back = function(t, to_push)
-    _g_table_insert(t, to_push)
-end
-
-local _push_front = function(t, to_push)
-    _g_table_insert(t, 1, to_push)
-end
-
-local _insert_at = function(t, at, to_insert)
-    _g_table_insert(t, at, to_insert)
-end
-
-local _g_concat = table.concat
-
-local _concat = function(t, sep)
-    return _g_concat(t, sep)
-end
-
-
--- ### TYPE COERCION ###
-
-local _typeof = _G.type
-
-local _native_nil_t = _typeof(nil)
-local _native_table_t = _typeof({})
-local _native_function_t = _typeof(function() end)
-local _native_string_t = _typeof("")
-local _native_number_t = _typeof(0)
-local _native_boolean_t = _typeof(true)
-
-local _is_nil = function(x)
-    return _typeof(x) == _native_nil_t
-end
-
-local _is_native_table = function(x)
-    return _typeof(x) == _native_table_t
-end
-
-local _is_native_number = function(x)
-    return _typeof(x) == _native_number_t
-end
-
-local _is_native_integer = function(x)
-    return _typeof(x) == _native_number_t and x % 1 == 0
-end
-
-local _is_native_boolean = function(x)
-    return _typeof(x) == _native_boolean_t
-end
-
-local _is_native_string = function(x)
-    return _typeof(x) == _native_string_t
-end
-
-local _is_object = function(x)
-    return _typeof(x) == _native_table_t
-        and _typeof(x[_type]) == _native_string_t
-end
-
-local _is_tensor = function(x)
-    return _is_native_table(x) and x[_type] == _tensor_t
-end
-
-local _is_series = function(x)
-    return _is_native_table(x) and x[_type] == _series_t
-end
-
-local _is_scalar = function(x)
-    if not _is_tensor(x) then
-        return false
-    end
-
-    local dims = x[_dims]
-
-    return (#dims == 1 and dims[1] == 1)
-        or (#dims == 2 and dims[1] == 1 and dims[2] == 1)
-end
-
-local _tensor_element_count = function(x)
-    local dims = x[_dims]
-    local count = 1
-
-    for i = 1, #dims do
-        count = count * dims[i]
-    end
-
-    return count
-end
-
-local _g_tonumber = tonumber
-
-local function _coerce_number(x)
-    if _is_native_number(x) then
-        return x
-    elseif _is_native_boolean(x) then
-        if x == true then
-            return 1
-        else
-            return 0
-        end
-    elseif _is_nil(x) then
-        return 0
-    elseif _is_native_string(x) then
-        local res = _g_tonumber(x)
-
-        if res == nil then
-            _throw_coercion_error(x, _native_number_t)
-            return nil
-        end
-
-        return res
-    elseif _is_scalar(x) then
-        return _coerce_number(x[_values][1])
-    else
-        _throw_coercion_error(x, _native_number_t)
-        return nil
-    end
-end
-
-local _g_tostring = tostring
-
-local function _coerce_string(x)
-    if _is_native_string(x) then
-        return x
-    elseif _is_native_boolean(x) then
-        if x == true then
-            return "true"
-        else
-            return "false"
-        end
-    elseif _is_nil(x) then
-        return "nil"
-    elseif _is_native_number(x) then
-        local res = _g_tostring(x)
-
-        if res == nil then
-            _throw_coercion_error(x, _native_string_t)
-            return nil
-        end
-
-        return res
-    elseif _is_scalar(x) then
-        return _coerce_string(x[_values][1])
-    else
-        _throw_coercion_error(x, _native_string_t)
-        return nil
-    end
-end
-
-local function _coerce_boolean(x)
-    if _is_native_boolean(x) then
-        return x
-    elseif _is_native_number(x) then
-        if x == 1 then
-            return true
-        elseif x == 0 then
-            return false
-        else
-            _throw_coercion_error(x, _native_boolean_t)
-            return nil
-        end
-    elseif _is_nil(x) then
-        return false
-    elseif _is_native_string(x) then
-        if x == "true" then
-            return true
-        elseif x == "false" then
-            return false
-        else
-            _throw_coercion_error(x, _native_boolean_t)
-            return nil
-        end
-    elseif _is_scalar(x) then
-        return _coerce_boolean(x[_values][1])
-    else
-        _throw_coercion_error(x, _native_boolean_t)
-        return nil
-    end
-end
-
-local _new_scalar, _new_array, _new_tensor
-
-local function _coerce_tensor(x)
-    if _is_tensor(x) then
-        return x
-    elseif _is_native_number(x) then
-        return _new_scalar(x)
-    elseif _is_native_boolean(x) then
-        return _new_scalar(_coerce_number(x))
-    elseif _is_native_string(x) then
-        return _new_scalar(_coerce_number(x))
-    else
-        _throw_coercion_error(x, _tensor_t)
-    end
-end
-
-local _print
-do
     local _g_stdout = io.stdout
+    local _g_stderr = io.stderr
     local _g_write = io.write
     local _g_flush = io.flush
 
-    _print = function(...)
+    local _g_positive_infinity = math.huge
+    local _g_negative_infinity = -math.huge
+    local _g_nan = 0 / 0
+    local _g_random = math.random
+
+    local _native_nil_t = _g_typeof(nil)
+    local _native_table_t = _g_typeof({})
+    local _native_function_t = _g_typeof(function() end)
+    local _native_string_t = _g_typeof("")
+    local _native_number_t = _g_typeof(0)
+    local _native_boolean_t = _g_typeof(true)
+
+    local _object_type = "type"
+
+    local _series_t = "Series"
+    local _series_start = "from"
+    local _series_end = "to"
+    local _series_step = "step"
+    local _series_iterator = "it"
+
+    local _boolean_t = "Boolean"
+    local _boolean_value = "value"
+
+    local _string_t = "String"
+    local _string_value = "value"
+    local _string_index = "index"
+    local _string_iterator = "it"
+
+    local _tensor_t = "Tensor"
+    local _tensor_data = "data"
+    local _tensor_dim = "dim"
+    local _tensor_n_rows = "n_rows"
+    local _tensor_n_columns = "n_columns"
+
+    local _tensor_type = function(tensor)
+        local dims = tensor[_tensor_dim]
+        local n_dims = #dims
+
+        local shape = {}
+        for i = 1, n_dims do
+            shape[i] = _g_tostring(dims[i])
+        end
+        shape = _g_concat(shape, "x")
+
+        if n_dims == 1 then
+            return dims[1] == 1 and "Scalar" or "Array (" .. shape .. ")"
+        elseif n_dims == 2 then
+            if dims[1] == 1 or dims[2] == 1 then
+                return "Array (" .. shape .. ")"
+            end
+
+            return "Matrix (" .. shape .. ")"
+        end
+
+        return "Tensor (" .. shape .. ")"
+    end
+
+    local _vararg_i = function(i, ...)
+        return _g_select(i, ...)
+    end
+
+    local _vararg_n = function(...)
+        return _g_select("#", ...)
+    end
+
+    local _vararg_apply = function(f, ...)
+        local n = _vararg_n(...)
+        local values = {}
+
+        for i = 1, n do
+            values[i] = f((_vararg_i(i, ...)))
+        end
+
+        return _g_unpack(values, 1, n)
+    end
+
+    local _paste, _paste_sep
+    do
+        _paste = function(...)
+            local count = _vararg_n(...)
+            if count == 0 then return "" end
+
+            local result = _g_tostring((_g_select(1, ...)))
+
+            for i = 2, count do
+                result = result .. _g_tostring((_g_select(i, ...)))
+            end
+
+            return result
+        end
+
+        _paste_sep = function(sep, ...)
+            local count = _vararg_n(...)
+            if count == 0 then return "" end
+
+            local separator = _g_tostring(sep)
+            local result = _g_tostring((_g_select(1, ...)))
+
+            for i = 2, count do
+                result = result .. separator .. _g_tostring((_g_select(i, ...)))
+            end
+
+            return result
+        end
+    end
+
+    local _print = function(...)
         local n = _vararg_n(...)
 
         if n == 0 then
@@ -334,440 +184,952 @@ do
         end
 
         for i = 1, n do
-            local value = _vararg_i(i, ...)
-            _g_write(_coerce_string(value))
+            _g_write(_g_tostring((_vararg_i(i, ...))))
         end
 
         _g_write("\n")
-        _g_flush(_g_stdout)
-    end
-end
-
-
--- ### TENSOR ###
-
-local _pi = math.pi
-local _tau = 2 * math.pi
-
-local _tensor_cleartext_t = function(x, y, ...)
-    if y == nil or (x == 1 and y == 1) then
-        return "Scalar"
-    elseif x == 1 then
-        return _concat({ "Vector<", y, ">" })
-    else
-        local dims = { x, y, ... }
-        local dim_strings = {}
-
-        for i = 1, #dims do
-            dim_strings[i] = _coerce_string(dims[i])
-        end
-
-        return "Tensor<" .. _concat(dim_strings, ", ") .. ">"
-    end
-end
-
-local _tensor_dimensions_match = function(a, b)
-    local a_dims, b_dims = a[_dims], b[_dims]
-
-    if #a_dims ~= #b_dims then
-        return false
+        _g_flush()
     end
 
-    for i = 1, #a_dims do
-        if a_dims[i] ~= b_dims[i] then
-            return false
+    local _error = function(...)
+        _g_error("[ERROR] " .. _paste(...), 2)
+    end
+
+    local _warning = function(...)
+        _g_stderr:write("[WARNING] ", _paste(...), "\n")
+    end
+
+    local _assert = function(condition, ...)
+        if condition ~= true then
+            _g_stderr:write("[ERROR] assertion failed: ", _paste(...), "\n")
         end
     end
 
-    return true
-end
+    local function _coerce_number(x)
+        local x_type = _g_typeof(x)
 
-local _g_pcall = _G.pcall
-
-local _assert_apply_result = function(value, scope)
-    local ok, result = _g_pcall(_coerce_tensor, value)
-
-    if not ok then
-        local got = _is_object(value) and value[_type] or _typeof(value)
-
-        _error(
-            "In ",
-            scope,
-            ": function returned `",
-            got,
-            "`, which cannot be coerced to `Scalar`"
-        )
-    end
-
-    if not _is_scalar(result) then
-        _error(
-            "In ",
-            scope,
-            ": function returned `",
-            _tensor_cleartext_t(_unpack(result[_dims])),
-            "`, expected `Scalar`"
-        )
-    end
-
-    return result[_values][1]
-end
-
-local function _apply_recursive(value, f, scope, ...)
-    if _is_tensor(value) then
-        local values = value[_values]
-        local count = _tensor_element_count(value)
-
-        for i = 1, count do
-            values[i] = _apply_recursive(values[i], f, scope, ...)
+        if x_type == _native_number_t then
+            return x
+        elseif x_type == _native_boolean_t then
+            return x and 1 or 0
+        elseif x_type == _native_string_t then
+            local res = _g_tonumber(x)
+            if res ~= nil then return res end
+        elseif x_type == _native_function_t then
+            return _coerce_number(_g_call(x))
+        elseif x_type == _native_table_t and x[_object_type] == _tensor_t then
+            if x[_tensor_dim] == 1 then
+                return _coerce_number(x[_tensor_data][1])
+            end
         end
 
-        return value
-    elseif _is_native_table(value) then
-        for i = 1, _sizeof(value) do
-            value[i] = _apply_recursive(value[i], f, scope, ...)
+        _error("In _coerce_number: unable to convert `", _g_tostring(x), "` to `Number`")
+        return nil
+    end
+
+    local function _coerce_boolean(x)
+        local x_type = _g_typeof(x)
+
+        if x_type == _native_boolean_t then
+            return x
+        elseif x_type == _native_number_t then
+            if x == 1 then return true end
+            if x == 0 then return false end
+        elseif x_type == _native_string_t then
+            if x == "true" or x == "1" then return true end
+            if x == "false" or x == "0" then return false end
+        elseif x_type == _native_function_t then
+            return _coerce_boolean(_g_call(x))
+        elseif x_type == _native_table_t and x[_object_type] == _boolean_t then
+            return x[_boolean_value]
+        elseif x_type == _native_table_t and x[_object_type] == _tensor_t then
+            if x[_tensor_dim] == 1 then
+                return _coerce_boolean(x[_tensor_data][1])
+            end
         end
 
-        return value
-    else
-        return _assert_apply_result(f(value, ...), scope)
+        _error("In _coerce_boolean: unable to convert `", _g_tostring(x), "` to `Boolean`")
+        return nil
     end
-end
 
-local function recurse_mutate(x, to_call, ...)
-    local function recurse_inner(value, ...)
-        if _is_tensor(value) then
-            local values = value[_values]
-            local count = _tensor_element_count(value)
+    local function _coerce_string(x)
+        local x_type = _g_typeof(x)
 
-            for i = 1, count do
-                values[i] = recurse_inner(values[i], ...)
+        if x_type == _native_string_t then
+            return x
+        elseif x_type == _native_number_t or x_type == _native_boolean_t then
+            return _g_tostring(x)
+        elseif x_type == _native_function_t then
+            return _coerce_string(_g_call(x))
+        elseif x_type == _native_table_t and x[_object_type] == _string_t then
+            return x[_string_value]
+        elseif x_type == _native_table_t and x[_object_type] == _boolean_t then
+            return _g_tostring(x[_boolean_value])
+        elseif x_type == _native_table_t and x[_object_type] == _tensor_t and #x[_tensor_dim] == 1 then
+            return x[_tensor_data][1]
+        end
+
+        _error("In _coerce_string: unable to convert `", _g_tostring(x), "` to `String`")
+        return nil
+    end
+
+    local _assert_arg_is_nil = function(scope, i, got)
+        if _g_typeof(got) == nil then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Nil`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_number = function(scope, i, got)
+        if _g_typeof(got) ~= _native_number_t or got ~= got then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Number`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_boolean = function(scope, i, got)
+        if _g_typeof(got) ~= _native_boolean_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Boolean`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_string = function(scope, i, got)
+        if _g_typeof(got) ~= _native_string_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `String`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_function = function(scope, i, got)
+        if _g_typeof(got) ~= _native_function_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Function`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_table = function(scope, i, got)
+        if _g_typeof(got) ~= _native_table_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Table`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_series = function(scope, i, got)
+        if _g_typeof(got) ~= _native_table_t or got[_object_type] ~= _series_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Series`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    local _assert_arg_is_tensor = function(scope, i, got)
+        if _g_typeof(got) ~= _native_table_t or got[_object_type] ~= _tensor_t then
+            _error("In ", scope, ": wrong type for argument #", i, " expected `Tensor`, got `", _g_typeof(got), "`")
+        end
+    end
+
+    do
+        local _series_last_index = function(self)
+            local from, to, step = self:unpack()
+            if step == 0 then
+                _error("In Series: step is `0`, this series is infinitely long")
             end
 
+            local span = (to - from) / step
+            if span < 0 then return -1 end
+            return _g_floor(span + _g_eps) -- tolerate float rounding
+        end
+
+        local _series_value_at = function(self, index)
+            if index < 0 or index > _series_last_index(self) then return nil end
+            local from, to, step = self:unpack()
+            local value = from + index * step
+            if (step > 0 and value > to) or (step < 0 and value < to) then
+                return to
+            end
             return value
-        elseif _is_native_table(value) then
-            for i = 1, _sizeof(value) do
-                value[i] = recurse_inner(value[i], ...)
+        end
+
+        Series = {
+            -- generic `for`: stateless, so nested and repeated loops work
+            __call = function(self, _, previous)
+                local index = 0
+                if previous ~= nil then
+                    local from, _, step = self:unpack()
+                    index = _g_floor((previous - from) / step + 0.5) + 1
+                end
+                return _series_value_at(self, index)
+            end,
+
+            __newindex = function(self, key, value)
+                _error("In Series: trying to modify property `", key, "` of `", self:serialize(), "`, but no such property exists")
+            end,
+
+            __tostring = function(self)
+                return self:serialize()
+            end,
+
+            reset = function(self)
+                self[_series_iterator] = -1
+                return self
+            end,
+
+            skip = function(self)
+                self[_series_iterator] = _series_last_index(self) + 1
+                return self
+            end,
+
+            next = function(self)
+                local index = _g_min(self[_series_iterator] + 1, _series_last_index(self) + 1)
+                self[_series_iterator] = index
+                return _series_value_at(self, index)
+            end,
+
+            previous = function(self)
+                local index = _g_max(self[_series_iterator] - 1, -1)
+                self[_series_iterator] = index
+                return _series_value_at(self, index)
+            end,
+
+            serialize = function(self)
+                local from, to, step = self:unpack()
+                return _g_concat({
+                    _series_t,
+                    "(",
+                    _g_tostring(from),
+                    ", ",
+                    _g_tostring(to),
+                    ", ",
+                    _g_tostring(step),
+                    ")"
+                })
+            end,
+
+            deserialize = function(self, str)
+                _assert_arg_is_string("Series.deserialize", 1, str)
+
+                local from_text, to_text, step_text = _g_string_match(str, "^%s*" .. _series_t .. "%s*%(%s*([^,]+)%s*,%s*([^,]+)%s*,%s*([^,]+)%s*%)%s*$")
+
+                if from_text == nil then
+                    _error("In Series.deserialize: invalid format `", str, "`, expected `Series(from, to, step)`")
+                end
+
+                local from = _g_tonumber(from_text)
+                local to = _g_tonumber(to_text)
+                local step = _g_tonumber(step_text)
+
+                if from == nil or to == nil or step == nil then
+                    _error("In Series.deserialize: unable to parse numeric bounds from `", str, "`")
+                end
+
+                _g_rawset(self, _series_start, from)
+                _g_rawset(self, _series_end, to)
+                _g_rawset(self, _series_step, step)
+
+                return self:reset()
+            end,
+
+            print = function(self)
+                _print(self:serialize())
+                return self
+            end,
+
+            unpack = function(self)
+                return self[_series_start], self[_series_end], self[_series_step]
+            end,
+
+            clone = function(self)
+                local out = Series(self)
+                out[_series_iterator] = self[_series_iterator]
+                return out
+            end,
+
+            equals = function(self, other)
+                _assert_arg_is_table("Series.equals", 1, other)
+                return Boolean(self[_series_start] == other[_series_start]
+                    and self[_series_end] == other[_series_end]
+                    and self[_series_step] == other[_series_step]
+                )
+            end,
+
+            -- returns a plain table, since `Array` is not implemented yet
+            collect = function(self)
+                local n = _series_last_index(self) + 1
+                if n > 10e9 then
+                    _warning("In Series.collect: series has `", n, "` steps, the resulting array may be very large")
+                end
+
+                local values = _g_table_new(n, 0)
+                for i = 1, n do values[i] = _series_value_at(self, i - 1) end
+                return values
+            end,
+
+            apply = function(self, f)
+                _assert_arg_is_function("Series.apply", 1, f)
+                self[_series_start] = _coerce_number(_g_call(f, self[_series_start]))
+                self[_series_end] = _coerce_number(_g_call(f, self[_series_end]))
+                return self
+            end,
+
+            get_start = function(self)
+                return self[_series_start]
+            end,
+
+            set_start = function(self, x)
+                self[_series_start] = _coerce_number(x)
+                return self
+            end,
+
+            get_end = function(self)
+                return self[_series_end]
+            end,
+
+            set_end = function(self, x)
+                self[_series_end] = _coerce_number(x)
+                return self
+            end,
+
+            get_step = function(self)
+                return self[_series_step]
+            end,
+
+            set_step = function(self, x)
+                self[_series_step] = _coerce_number(x)
+                return self
+            end,
+
+            add = function(self, x)
+                x = _coerce_number(x)
+                self[_series_start] = self[_series_start] + x
+                self[_series_end] = self[_series_end] + x
+                return self
+            end,
+
+            subtract = function(self, x)
+                x = _coerce_number(x)
+                self[_series_start] = self[_series_start] - x
+                self[_series_end] = self[_series_end] - x
+                return self
+            end,
+
+            -- scales the bounds, keeps the step size; a negative factor flips direction
+            multiply = function(self, x)
+                x = _coerce_number(x)
+                self[_series_start] = self[_series_start] * x
+                self[_series_end] = self[_series_end] * x
+                if x < 0 then self[_series_step] = -self[_series_step] end
+                return self
+            end,
+
+            divide = function(self, x)
+                x = _coerce_number(x)
+                self[_series_start] = self[_series_start] / x
+                self[_series_end] = self[_series_end] / x
+                if x < 0 then self[_series_step] = -self[_series_step] end
+                return self
+            end,
+        }
+        Series.__index = Series
+
+        _g_setmetatable(Series, {
+            __call = function(_, ...)
+                local from, to, step = ...
+
+                if _g_typeof(from) == _native_table_t
+                    and from[_object_type] == _series_t
+                then
+                    from, to, step = from:unpack()
+                else
+                    from = from == nil and 0 or _coerce_number(from)
+                    if to == nil then to = from else to = _coerce_number(to) end
+                    if step == nil then
+                        step = from <= to and 1 or -1
+                    else
+                        step = _coerce_number(step)
+                    end
+                end
+
+                local self = {}
+                self[_object_type] = _series_t
+                self[_series_start] = from
+                self[_series_end] = to
+                self[_series_step] = step
+                self[_series_iterator] = -1
+                return _g_setmetatable(self, Series)
             end
-
-            return value
-        else
-            return to_call(value, ...)
-        end
-    end
-
-    recurse_inner(x, ...)
-    return x
-end
-
-local function recurse_constant(x, to_call, ...)
-    local function recurse_inner(value, ...)
-        if _is_tensor(value) then
-            local values = value[_values]
-            local count = _tensor_element_count(value)
-
-            for i = 1, count do
-                recurse_inner(values[i], ...)
-            end
-        elseif _is_native_table(value) then
-            for i = 1, _sizeof(value) do
-                recurse_inner(value[i], ...)
-            end
-        else
-            to_call(value, ...)
-        end
-    end
-
-    recurse_inner(x, ...)
-    return x
-end
-
-_type_to_metatable[_tensor_t] = {
-    __call = function(self)
-        local values = self[_values]
-        local count = _tensor_element_count(self)
-        local index = 0
-
-        return function()
-            index = index + 1
-
-            if index <= count then
-                return values[index]
-            end
-        end
-    end,
-
-    __tostring = function(self)
-        local dim_list = {}
-        local dims = self[_dims]
-
-        for i = 1, #dims do
-            _push_back(dim_list, _coerce_string(dims[i]))
-        end
-
-        if #dim_list == 0 then
-            dim_list = { "0" }
-        end
-
-        local values = {}
-        local tensor_values = self[_values]
-        local count = _tensor_element_count(self)
-
-        for i = 1, count do
-            values[i] = _g_tostring(tensor_values[i])
-        end
-
-        return _concat({
-            "Tensor<",
-            _concat(dim_list, ","),
-            ">(",
-            _concat(values, ", "),
-            ")"
         })
-    end,
+    end -- Series
 
-    typename = function(self)
-        return _tensor_cleartext_t(_unpack(self[_dims]))
-    end,
+    do
+        Boolean = {
+            __tostring = function(self)
+                return self:serialize()
+            end,
 
-    print = function(self)
-        _print(_g_tostring(self))
-    end,
+            serialize = function(self)
+                return _boolean_t .. "(" .. _g_tostring(self[_boolean_value]) .. ")"
+            end,
 
-    apply = function(self, f, ...)
-        _apply_recursive(self, f, "Tensor.apply", ...)
-        return self
-    end,
+            deserialize = function(self, str)
+                _assert_arg_is_string("Boolean.deserialize", 1, str)
 
-    apply_at = function(self, index, f, ...)
-        if not _is_native_integer(index) then
-            _throw_type_error("Tensor.apply_at", 1, "Integer")
+                local text = _g_string_match(str, "^%s*" .. _boolean_t .. "%s*%(%s*(%w+)%s*%)%s*$")
+                if text == nil then
+                    _error("In Boolean.deserialize: invalid format `", str, "`, expected `Boolean(value)`")
+                end
+
+                self[_boolean_value] = _coerce_boolean(text)
+                return self
+            end,
+
+            print = function(self)
+                _print(self:serialize())
+                return self
+            end,
+
+            unpack = function(self)
+                return self[_boolean_value]
+            end,
+
+            apply = function(self, f)
+                _assert_arg_is_function("Boolean.apply", 1, f)
+                self[_boolean_value] = _coerce_boolean(f(self[_boolean_value]))
+                return self
+            end,
+
+            bif = function(self, if_true, if_false)
+                _assert_arg_is_function("Boolean.if_true", 1, if_true)
+                if self[_boolean_value] == true then
+                    _g_call(if_true)
+                else
+                    _assert_arg_is_function("Boolean.if_true", 2, if_false)
+                    _g_call(if_false)
+                end
+            end,
+
+            flip = function(self)
+                self[_boolean_value] = not self[_boolean_value]
+                return self
+            end,
+
+            bor = function(self, x)
+                x = _coerce_boolean(x)
+                self[_boolean_value] = self[_boolean_value] or x
+                return self
+            end,
+
+            band = function(self, x)
+                x = _coerce_boolean(x)
+                self[_boolean_value] = self[_boolean_value] and x
+                return self
+            end,
+
+            bxor = function(self, x)
+                x = _coerce_boolean(x)
+                self[_boolean_value] = self[_boolean_value] ~= x
+                return self
+            end,
+        }
+        Boolean.__index = Boolean
+
+        _g_setmetatable(Boolean, {
+            __call = function(_, x)
+                x = _coerce_boolean(x)
+
+                local self = _g_setmetatable({}, Boolean)
+                self[_object_type] = _boolean_t
+                self[_boolean_value] = x
+                return self
+            end
+        })
+    end -- Boolean
+
+    do
+        local _characters = function(str)
+            local out = {}
+            for _, codepoint in _g_utf8_codes(str) do
+                out[#out + 1] = _g_utf8_char(codepoint)
+            end
+            return out
         end
 
-        local values = self[_values]
-        local count = _tensor_element_count(self)
-
-        if index < 1 or index > count then
-            _error(
-                "In Tensor.apply_at: no element exists at index `",
-                index,
-                "` (valid range: 1..",
-                count,
-                ")"
-            )
+        local _character_count = function(str)
+            return _g_utf8_len(str)
         end
 
-        values[index] = _apply_recursive(
-            values[index],
-            f,
-            "Tensor.apply_at",
-            ...
+        local _character_at = function(str, index)
+            local count = _character_count(str)
+            if index < 0 then index = count + index + 1 end
+            if index < 1 or index > count then return nil end
+
+            local first = _g_utf8_offset(str, index)
+            local last = _g_utf8_offset(str, index + 1)
+            return _g_string_sub(str, first, last and last - 1 or -1)
+        end
+
+        String = {
+            -- generic `for`: shares the cursor with `next`, `previous`, `reset` and `skip`
+            __call = function(self, _, previous)
+                if previous == nil then self:reset() end
+                return self:next()
+            end,
+
+            __newindex = function(self, key, value)
+                _error("In String: trying to modify property `", key, "` of `", self:serialize(), "`, but no such property exists")
+            end,
+
+            __tostring = function(self)
+                return self:serialize()
+            end,
+
+            reset = function(self)
+                self[_string_iterator] = 0
+                return self
+            end,
+
+            skip = function(self)
+                self[_string_iterator] = _character_count(self[_string_value]) + 1
+                return self
+            end,
+
+            next = function(self)
+                local i = _g_min(self[_string_iterator] + 1, _character_count(self[_string_value]) + 1)
+                self[_string_iterator] = i
+                return self:at(i)
+            end,
+
+            previous = function(self)
+                -- the value may have shrunk since the cursor last moved
+                local i = _g_max(_g_min(self[_string_iterator], _character_count(self[_string_value]) + 1) - 1, 0)
+                self[_string_iterator] = i
+                return self:at(i)
+            end,
+
+            serialize = function(self)
+                return _string_t .. "(" .. self[_string_value] .. ")"
+            end,
+
+            deserialize = function(self, str)
+                _assert_arg_is_string("String.deserialize", 1, str)
+
+                -- greedy capture, so parentheses inside the value survive a round trip
+                local text = _g_string_match(str, "^%s*" .. _string_t .. "%s*%((.*)%)%s*$")
+                if text == nil then
+                    _error("In String.deserialize: invalid format `", str, "`, expected `String(value)`")
+                end
+
+                self[_string_value] = text
+                return self:reset()
+            end,
+
+            print = function(self)
+                _print(self:serialize())
+                return self
+            end,
+
+            unpack = function(self)
+                return self[_string_value]
+            end,
+
+            clone = function(self)
+                local out = String(self[_string_value])
+                out[_string_iterator] = self[_string_iterator]
+                return out
+            end,
+
+            equals = function(self, other)
+                return Boolean(self[_string_value] == _coerce_string(other))
+            end,
+
+            apply = function(self, f)
+                _assert_arg_is_function("String.apply", 1, f)
+                local cache = _characters(self[_string_value])
+                for i = 1, #cache do cache[i] = _coerce_string(f(cache[i])) end
+                self[_string_value] = _g_concat(cache)
+                return self
+            end,
+
+            append = function(self, x)
+                self[_string_value] = self[_string_value] .. _coerce_string(x)
+                return self
+            end,
+
+            prepend = function(self, x)
+                self[_string_value] = _coerce_string(x) .. self[_string_value]
+                return self
+            end,
+
+            interlace = function(self, x)
+                x = _coerce_string(x)
+
+                local left = _characters(self[_string_value])
+                local right = _characters(x)
+                local out = {}
+                for i = 1, _g_max(#left, #right) do
+                    out[i] = (left[i] or "") .. (right[i] or "")
+                end
+
+                self[_string_value] = _g_concat(out)
+                return self
+            end,
+
+            shuffle = function(self)
+                local out = _characters(self[_string_value])
+                for i = #out, 2, -1 do
+                    local j = _g_random(i)
+                    out[i], out[j] = out[j], out[i]
+                end
+
+                self[_string_value] = _g_concat(out)
+                return self
+            end,
+
+            reverse = function(self)
+                local out = _characters(self[_string_value])
+                local reversed = {}
+                for i = #out, 1, -1 do
+                    reversed[#reversed + 1] = out[i]
+                end
+                self[_string_value] = _g_concat(reversed)
+                return self
+            end,
+
+            contains = function(self, pattern)
+                pattern = _coerce_string(pattern)
+                return Boolean(_g_string_find(self[_string_value], pattern) ~= nil)
+            end,
+
+            replace = function(self, pattern, replacement)
+                pattern = _coerce_string(pattern)
+                replacement = _coerce_string(replacement)
+
+                self[_string_value] = (_g_string_gsub(self[_string_value], pattern, replacement))
+                return self
+            end,
+
+            at = function(self, i)
+                i = _coerce_number(i)
+                local character = _character_at(self[_string_value], i)
+                if character == nil then return nil end
+                return String(character)
+            end,
+
+            sub = function(self, from, to)
+                local value = self[_string_value]
+                local count = _character_count(value)
+                from = _coerce_number(from)
+                to = to == nil and count or _coerce_number(to)
+                if from < 0 then from = count + from + 1 end
+                if to < 0 then to = count + to + 1 end
+                if from < 1 then from = 1 end
+                if to > count then to = count end
+                if from > to or from > count then return String("") end
+
+                local first = _g_utf8_offset(value, from)
+                local after = _g_utf8_offset(value, to + 1)
+                return String(_g_string_sub(value, first, after and after - 1 or -1))
+            end,
+
+            upper = function(self)
+                self[_string_value] = _g_string_upper(self[_string_value])
+                return self
+            end,
+
+            lower = function(self)
+                self[_string_value] = _g_string_lower(self[_string_value])
+                return self
+            end,
+
+            as_number = function(self)
+                return _coerce_number(self[_string_value])
+            end,
+
+            as_boolean = function(self)
+                return Boolean(self[_string_value])
+            end,
+
+            as_tensor = function(self)
+                local characters = _characters(self[_string_value])
+                return Tensor(characters, 1, #characters)
+            end,
+
+            as_ascii = function(self)
+                local value = self[_string_value]
+                local out = {}
+                for codepoint in _g_utf8_codes(value) do
+                    if codepoint > 127 then
+                        _error("In String.as_ascii: character `", _g_utf8_char(codepoint), "` is not ASCII")
+                    end
+                    out[#out + 1] = codepoint
+                end
+                return Tensor(out, 1, #out)
+            end,
+
+            from_ascii = function(self, tensor)
+                _assert_arg_is_tensor("String.from_ascii", 1, tensor)
+                local dim = tensor[_tensor_dim]
+                if #dim ~= 2 or dim[1] ~= 1 or dim[2] < 1 then
+                    _error("In String.from_ascii: wrong type for argument #1: expected `Scalar` or `Array`, got `", _tensor_type(tensor), "`")
+                end
+
+                local out = {}
+                for i = 1, dim[2] do
+                    local codepoint = tensor[_tensor_data][i]
+                    if _g_typeof(codepoint) ~= _native_number_t
+                        or codepoint ~= _g_floor(codepoint)
+                        or codepoint < 0 or codepoint > 127
+                    then
+                        _error("In String.from_ascii: value at index ", i, " is not an ASCII code")
+                    end
+                    out[i] = _g_utf8_char(codepoint)
+                end
+
+                self[_string_value] = _g_concat(out)
+                return self:reset()
+            end,
+        }
+        String.__index = String
+
+        _g_setmetatable(String, {
+            __call = function(_, x)
+                local self = {}
+                self[_object_type] = _string_t
+                self[_string_value] = x == nil and "" or _coerce_string(x)
+                self[_string_iterator] = 0
+                return _g_setmetatable(self, String)
+            end
+        })
+    end -- String
+
+    do
+        Tensor = {
+
+        }
+
+        _g_setmetatable(Tensor, {
+            __call = function(_, data, ...)
+                _assert_arg_is_table(data, "Tensor", 1)
+                for i = 1, _vararg_n(...) do
+                    _assert_arg_is_number(_vararg_i, 1 + i, ...)
+                end
+
+                local self = _g_setmetatable({}, Tensor)
+                self[_tensor_data] = data
+                self[_tensor_dim] = { ... }
+                return self
+            end
+        })
+
+        Scalar = function(x)
+            local x_t = _g_typeof(x)
+            if x_t == _native_function_t or x_t == _native_table_t then
+                if x[_object_type] == _boolean_t then
+                    x = x[_boolean_value]
+                elseif x[_object_type] == _tensor_t and #x[_tensor_dim] == 1 then
+                    x = x[_tensor_data][1]
+                elseif x[_object_type] == _string_t then
+                    x = x[_string_value]
+                else
+                    _error("In Scalar: wrong type for argument #1, expected `Scalar`, got `", x, "`")
+                end
+            end
+
+            Tensor({ x }, 1)
+        end
+
+        Array = function(...)
+            Tensor({ ... }, _vararg_n(...))
+        end
+    end -- Tensor
+end -- cache
+
+do
+    local _test = function(id, x)
+        assert(type(id) == "string")
+
+        if type(x) == "function" then
+            x = x()
+        end
+
+        if type(x) == "table" and x.type == "Boolean" then
+            x = x.value
+        end
+
+        assert(type(x) == "boolean", "In _test: condition does not evaluate to boolean")
+        io.write(x and "[PASSED] " or "[FAILED] ", id, "\n")
+    end
+
+    do
+        local a = Series("-1", "+1", 1 / 100):multiply(10)
+        local b = Series():deserialize("Series(-10, 10, 0.01)")
+        _test("series serialization", a:equals(b))
+    end
+
+    local function run(s)
+        local out = {}
+        for x in s do out[#out + 1] = x end
+        return table.concat(out, " ")
+    end
+
+    local s = Series(1, 10)
+    _test("iteration", run(s) == "1 2 3 4 5 6 7 8 9 10")
+    _test("repeated iteration", run(s) == "1 2 3 4 5 6 7 8 9 10")
+    _test("descending", run(Series(3, 1)) == "3 2 1")
+    _test("wrong direction is empty", run(Series(1, 3, -1)) == "")
+    _test("float end included", #Series(0, 0.3, 0.1):collect() == 4)
+    _test("skip then previous", Series(1, 10):skip():previous() == 10)
+    _test("arithmetic", run(Series(1, 3):add(1):multiply(-1)) == "-2 -3 -4")
+    _test("clone", Series(1, 3):clone():equals(Series(1, 3)))
+
+    _test("boolean coercion",
+        Boolean(1):unpack() == true
+            and Boolean(0):unpack() == false
+            and Boolean("true"):unpack() == true
+            and Boolean("1"):unpack() == true
+            and Boolean("false"):unpack() == false
+            and Boolean("0"):unpack() == false
+            and Boolean(function() return false end):unpack() == false)
+
+    for _, a in ipairs({ false, true }) do
+        _test("boolean flip " .. tostring(a), Boolean(a):flip():unpack() == not a)
+
+        local selected
+        Boolean(a):bif(
+            function() selected = true end,
+            function() selected = false end
         )
+        _test("boolean branch " .. tostring(a), selected == a)
 
-        return self
-    end,
-
-    add = function(self, x)
-        x = _coerce_number(x)
-
-        return recurse_mutate(self, function(v)
-            return v + x
-        end)
-    end
-}
-
-_new_scalar = function(x)
-    local self = _new_object(_tensor_t, x)
-    self[_dims] = { 1, 1 }
-
-    return self
-end
-
-_new_array = function(...)
-    local values = {}
-
-    for i = 1, _vararg_n(...) do
-        values[i] = _coerce_tensor(_vararg_i(i, ...))
-    end
-
-    local self = _new_object(_tensor_t, _unpack(values))
-    self[_dims] = { 1, #values }
-
-    return self
-end
-
-
--- ### SERIES ###
-
-_type_to_metatable[_series_t] = {
-    __call = function(self)
-        local from, to, step = _unpack(self[_bounds])
-
-        from = _coerce_number(from)
-        to = _coerce_number(to)
-        step = _coerce_number(step)
-
-        local current = from - step
-
-        return function()
-            current = current + step
-
-            if (step > 0 and current <= to)
-                or (step < 0 and current >= to) then
-                return current
+        for _, b in ipairs({ false, true }) do
+            for _, other in ipairs({ b, Boolean(b) }) do
+                local input_kind = type(other) == "table" and "wrapped" or "native"
+                local case = tostring(a) .. ", " .. tostring(b) .. " (" .. input_kind .. ")"
+                _test("boolean or " .. case, Boolean(a):bor(other):unpack() == (a or b))
+                _test("boolean and " .. case, Boolean(a):band(other):unpack() == (a and b))
+                _test("boolean xor " .. case, Boolean(a):bxor(other):unpack() == (a ~= b))
             end
         end
     end
-}
 
-local _new_series = function(from, to, step)
-    local self = _new_object(_series_t, nil)
-    self[_bounds] = { from, to, step }
+    _test("boolean apply", Boolean(false):apply(function(value) return not value end):unpack())
+    for _, value in ipairs({ false, true }) do
+        local serialized = Boolean(value):serialize()
+        _test("boolean round trip " .. tostring(value),
+            serialized == "Boolean(" .. tostring(value) .. ")"
+                and Boolean(not value):deserialize(serialized):unpack() == value
+                and tostring(Boolean(value)) == serialized)
+    end
+    _test("boolean deserialize whitespace",
+        Boolean(false):deserialize(" Boolean ( true ) "):unpack() == true)
+    _test("boolean rejects invalid values",
+        not pcall(function() Boolean(2) end)
+            and not pcall(function() Boolean(true):deserialize("Boolean(maybe)") end))
 
-    return self
-end
+    local function collect_string(value)
+        local out = {}
+        for character in value do out[#out + 1] = character:unpack() end
+        return table.concat(out)
+    end
 
+    _test("string coercion",
+        String():unpack() == ""
+            and String(12):unpack() == "12"
+            and String(false):unpack() == "false"
+            and String(Boolean(true)):unpack() == "true"
+            and String(String("nested")):unpack() == "nested"
+            and String(function() return "computed" end):unpack() == "computed")
 
--- ### STRING ###
+    local original = " leading (text) ) trailing "
+    local serialized = String(original):serialize()
+    _test("string serialization round trip",
+        String():deserialize(serialized):unpack() == original
+            and String():deserialize("String()"):unpack() == ""
+            and tostring(String(original)) == serialized)
 
-local _string_t = "String"
+    local text = String("abc")
+    _test("string iteration", collect_string(text) == "abc")
+    _test("string repeated iteration", collect_string(text) == "abc")
 
-_type_to_metatable[_string_t] = {
+    local cursor = String("abc")
+    local first = cursor:next():unpack()
+    local second = cursor:next():unpack()
+    local previous = cursor:previous():unpack()
+    cursor:skip()
+    local skipped = cursor:next() == nil
+    cursor:reset()
+    local reset = cursor:next():unpack()
+    _test("string cursor navigation",
+        first == "a" and second == "b" and previous == "a" and skipped and reset == "a")
 
-}
+    local source = String("abc")
+    source:next()
+    local clone = source:clone()
+    _test("string clone preserves cursor",
+        clone:next():unpack() == "b" and source:next():unpack() == "b")
 
-local _new_string = function(str)
-    local self = _new_object(_string_t, str)
+    _test("string mutations",
+        String("ab"):append("c"):prepend("!"):replace("b", "B"):reverse():unpack() == "cBa!")
+    _test("string interlace", String("abc"):interlace("X"):unpack() == "aXbc")
+    _test("string case conversion",
+        String("MiXeD"):upper():unpack() == "MIXED"
+            and String("MiXeD"):lower():unpack() == "mixed")
+    _test("string apply",
+        String("ab"):apply(function(character)
+            return character == "a" and "A" or "b"
+        end):unpack() == "Ab")
 
-    return self
-end
+    local function sort_characters(value)
+        local out = {}
+        for i = 1, #value do out[i] = _g_string_sub(value, i, i) end
+        table.sort(out)
+        return _g_concat(out)
+    end
 
+    local shuffled_input = "aabccde"
+    local shuffled_output = String(shuffled_input):shuffle():unpack()
+    _test("string shuffle preserves characters",
+        #shuffled_output == #shuffled_input
+            and sort_characters(shuffled_output) == sort_characters(shuffled_input))
 
--- ### MODULE ###
+    local searchable = String("aabcc")
+    _test("string contains pattern",
+        searchable:contains("a+"):unpack() == true
+            and searchable:contains("^b"):unpack() == false)
+    _test("string indexing",
+        String("abc"):at(2):unpack() == "b"
+            and String("abc"):at(-1):unpack() == "c"
+            and String("abc"):at(0) == nil
+            and String("abc"):at(4) == nil)
+    _test("string substring",
+        String("abcdef"):sub(2, 4):unpack() == "bcd"
+            and String("abcdef"):sub(4):unpack() == "def")
+    _test("string conversions and equality",
+        String("12.5"):as_number() == 12.5
+            and String("true"):as_boolean():unpack() == true
+            and String("false"):as_boolean():unpack() == false
+            and String("same"):equals("same"):unpack() == true
+            and String("same"):equals("other"):unpack() == false)
+    _test("string unicode character operations",
+        String("aé水"):at(2):unpack() == "é"
+            and String("aé水"):at(-1):unpack() == "水"
+            and String("aé水"):sub(2, 3):unpack() == "é水"
+            and String("aé水"):reverse():unpack() == "水éa"
+            and String("aé"):interlace("XY"):unpack() == "aXéY"
+            and collect_string(String("aé水")) == "aé水")
 
-for type, metatable in pairs(_type_to_metatable) do
-    metatable.__type = type
-    metatable.__index = metatable
-end
+    local ascii_tensor = String("A~"):as_ascii()
+    _test("string ascii tensor round trip",
+        ascii_tensor.dim[1] == 1
+            and ascii_tensor.dim[2] == 2
+            and ascii_tensor.data[1] == 65
+            and ascii_tensor.data[2] == 126
+            and String():from_ascii(ascii_tensor):unpack() == "A~")
+    _test("string ascii single element tensor",
+        String():from_ascii(Tensor({ 65 }, 1, 1)):unpack() == "A")
+    _test("string ascii rejects non-ascii and invalid tensor",
+        not pcall(function() String("é"):as_ascii() end)
+            and not pcall(function() String():from_ascii(Tensor({ 128 }, 1, 1)) end)
+            and not pcall(function() String():from_ascii(Tensor({ 65, 66 }, 2, 1)) end))
+
+    _test("string rejects invalid input",
+        not pcall(function() String():deserialize("not a string") end)
+            and not pcall(function() String("maybe"):as_boolean() end))
+end -- test
 
 return {
-    install = function(self)
-        for k, v in pairs(self) do
-            if not _is_nil(_G[k]) and _G[k] ~= v then
-                _warning(
-                    "when trying to call `install`. `",
-                    k,
-                    "` is already assigned in the global environment. It will be overridden"
-                )
-            end
-
-            _G[k] = v
-        end
-    end,
-
-    mute = function()
-        _is_muted = true
-    end,
-
-    unmute = function()
-        _is_muted = false
-    end,
-
-    Nil = function(...)
-        if not _is_muted then
-            if _vararg_n(...) ~= 0 then
-                _throw_vararg_n_error("Nil", 0, _vararg_n(...))
-                return nil
-            end
-        end
-
-        return _new_scalar(nil)
-    end,
-
-    Pi = function(...)
-        if not _is_muted then
-            if _vararg_n(...) ~= 0 then
-                _throw_vararg_n_error("Pi", 0, _vararg_n(...))
-                return nil
-            end
-        end
-
-        return _new_scalar(_pi)
-    end,
-
-    Scalar = function(...)
-        local count = _vararg_n(...)
-        local first = _vararg_i(1, ...)
-
-        if not _is_muted then
-            if count ~= 1 then
-                _throw_vararg_n_error("Scalar", 1, count)
-                return nil
-            end
-        end
-
-        return _new_scalar(first)
-    end,
-
-    Array = function(...)
-        return _new_array(...)
-    end,
-
-    Matrix = function(n_rows, n_columns, ...)
-        local count = _vararg_n(...)
-        local expected = n_rows * n_columns
-
-        if not _is_muted and count ~= expected then
-            _throw_vararg_n_error("Matrix", expected, count)
-        end
-
-        local values = {}
-
-        for i = 1, count do
-            values[i] = _coerce_tensor(_vararg_i(i, ...))
-        end
-
-        local self = _new_object(_tensor_t, _unpack(values))
-        self[_dims] = { n_rows, n_columns }
-
-        return self
-    end,
-
-    RGBA = function(r, g, b, a)
-        if r == nil then r = 0 end
-        if g == nil then g = 0 end
-        if b == nil then b = 0 end
-        if a == nil then a = 1 end
-
-        return _new_array(
-            _new_scalar(r),
-            _new_scalar(g),
-            _new_scalar(b),
-            _new_scalar(a)
-        )
-    end,
-
-    Series = function(from, to, step)
-        if from == nil then
-            from = 0
-        end
-
-        if to == nil then
-            to = from
-        end
-
-        if step == nil then
-            step = from <= to and 1 or -1
-        end
-
-        if step == 0 then
-            _error("In functional-lua: Series: step cannot be zero")
-            return nil
-        end
-
-        return _new_series(
-            _new_scalar(from),
-            _new_scalar(to),
-            _new_scalar(step)
-        )
-    end
+    Series = Series,
+    Boolean = Boolean
 }

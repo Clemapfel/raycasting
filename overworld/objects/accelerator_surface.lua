@@ -405,7 +405,7 @@ function ow.AcceleratorSurface:draw(priority)
         _particle_shader:send("screen_to_world_transform", transform)
         _particle_shader:send("lch_texture", _lch_texture)
         love.graphics.setColor(1, 1, 1, 1)
-        --love.graphics.draw(self._particle_spritebatch)
+        love.graphics.draw(self._particle_spritebatch)
         _particle_shader:unbind()
     end
 end
@@ -490,4 +490,9 @@ end
 function ow.AcceleratorSurface:get_contour_offset()
     local x, y = self._body:get_position()
     return x - self._start_x, y - self._start_y
+end
+
+--- @brief
+function ow.AcceleratorSurface:get_update_frequency()
+    return rt.TickFrequency.DEFAULT
 end

@@ -304,7 +304,7 @@ local _format_to_normalization_constant = {
     [rt.GraphicsBufferDataFormat.UNORM16_VEC4] = _type_to_normalization_constant.unorm16,
 }
 
-for other in values(meta.instances(rt.GraphicsBufferDataFormat)) do
+for other in values(meta.get_enum_values(rt.GraphicsBufferDataFormat)) do
     if _format_to_normalization_constant[other] == nil then
         _format_to_normalization_constant[other] = _type_to_normalization_constant.other
     end

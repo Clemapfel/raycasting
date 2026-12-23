@@ -186,7 +186,7 @@ end
 function mn.StageSelectPageIndicator:draw()
     if self._circle_mapping_upgrade_needed == true then
         self._grade_to_circles = meta.make_weak({})
-        for grade in values(meta.instances(rt.StageGrade)) do
+        for grade in values(meta.get_enum_values(rt.StageGrade)) do
             self._grade_to_circles[grade] = {}
         end
 

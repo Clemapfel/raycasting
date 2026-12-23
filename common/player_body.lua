@@ -6,11 +6,9 @@ require "common.player_body_core_type"
 
 rt.settings.player_body = {
     outline_darkening = 0.5,
-    texture_scale = 4,
-    msaa = 2,
 
-    core_n_particles = 9,
-    body_n_particles = 19,
+    core_n_particles = 7,
+    body_n_particles = 17,
 
     core_radius_offset = -3,
     body_radius_offset = 10,
@@ -21,7 +19,7 @@ rt.settings.player_body = {
     },
 
     core_non_bubble_config = {
-        enforce_collision = false,
+        enforce_collision = true,
         enforce_self_collision = false
     },
 
@@ -37,7 +35,8 @@ rt.settings.player_body = {
         volume_compliance = 1e-3,
         distance_compliance = 2e-4,
         damping = 0.95,
-        gravity = 1
+        gravity = 1,
+        enforce_self_collision = true
     },
 
     bubble_stretch = math.sqrt(2),
@@ -65,7 +64,7 @@ local _core_type_to_shader = {
     [rt.PlayerBodyCoreType.DEFAULT] = rt.Shader("common/player_body_core_default.glsl"),
     [rt.PlayerBodyCoreType.SOLID] = rt.Shader("common/player_body_core_solid.glsl")
 }
-for x in values(meta.instances(rt.PlayerBodyCoreType)) do
+for x in values(meta.get_enum_values(rt.PlayerBodyCoreType)) do
     if _core_type_to_shader[x] == nil then
         rt.error("In rt.PlayerBody: not shader is associated with `PlayerBodyCoreType` `", x, "`")
         _core_type_to_shader[x] = _core_type_to_shader[rt.PlayerBodyCoreType.DEFAULT]

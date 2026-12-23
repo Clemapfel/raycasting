@@ -371,7 +371,7 @@ do
         local result = {}
 
         local phoneme_used = {}
-        for syllable in values(meta.instances(rt.AnimalesePhoneme)) do
+        for syllable in values(meta.get_enum_values(rt.AnimalesePhoneme)) do
             phoneme_used[syllable] = false
         end
 
@@ -566,15 +566,15 @@ function rt.Animalese:_initialize()
 
     local seen_paths = {}
 
-    for gender in values(meta.instances(rt.AnimaleseGender)) do
+    for gender in values(meta.get_enum_values(rt.AnimaleseGender)) do
         if data[gender] == nil then data[gender] = {} end
-        for emotion in values(meta.instances(rt.AnimaleseEmotion)) do
+        for emotion in values(meta.get_enum_values(rt.AnimaleseEmotion)) do
             if data[gender][emotion] == nil then data[gender][emotion] = {} end
 
             local path = bd.join_path(prefix, gender, emotion)
             if not bd.exists(path) then path = fallback end
 
-            for phoneme in values(meta.instances(rt.AnimalesePhoneme)) do
+            for phoneme in values(meta.get_enum_values(rt.AnimalesePhoneme)) do
                 local beat = is_beat[phoneme] == true
                 local entry = {
                     phoneme = phoneme,
@@ -582,7 +582,7 @@ function rt.Animalese:_initialize()
                 }
 
                 if not beat then
-                    for pronounciation in values(meta.instances(rt.AnimalesePronounciation)) do
+                    for pronounciation in values(meta.get_enum_values(rt.AnimalesePronounciation)) do
                         local full_path = bd.join_path(prefix, gender, emotion, phoneme .. pronounciation .. extension)
                         entry[pronounciation] = {
                             is_initialized = false,
@@ -848,7 +848,7 @@ end
 --- @brief
 function rt.Animalese:free()
     for entry in values(self._all_entries) do
-        for pronounciation in values(meta.instances(rt.AnimalesePronounciation)) do
+        for pronounciation in values(meta.get_enum_values(rt.AnimalesePronounciation)) do
             local current = entry[pronounciation]
             if current ~= nil and current.is_initialized then
                 current.is_initialized = false

@@ -314,10 +314,6 @@ function ow.BubbleField:update(delta)
             contour_i = contour_i + 2
         end
 
-        if math.distance(contour[1], contour[2], contour[#contour-1], contour[#contour]) > 1 then
-            contour[1], contour[2] = contour[#contour-1], contour[#contour]
-        end
-
         self._wave.previous, self._wave.current, self._wave.next = wave_current, wave_next, wave_previous
         self._data_mesh:replace_data(self._data_mesh_data)
 
@@ -390,4 +386,9 @@ end
 --- @brief
 function ow.BubbleField:get_contour_tags()
     return ow.ContourTag.CAST_SHADOW
+end
+
+--- @brief
+function ow.BubbleField:get_update_frequency()
+    return rt.TickFrequency.HZ_120
 end
