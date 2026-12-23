@@ -50,7 +50,7 @@ function ow.Coin:instantiate(object, stage, scene)
         require "overworld.coin_particle_texture_atlas"
         stage.coin_texture_atlas = ow.CoinParticleTextureAtlas(hues)
 
-        stage:signal_connect("reset", function(_)
+        stage:signal_connect(self, "reset", function(_)
             stage.coin_texture_atlas = nil
         end)
     end
@@ -71,7 +71,7 @@ function ow.Coin:instantiate(object, stage, scene)
     self._already_collected = false
 
     self._index = nil -- set by stage
-    self._stage:signal_connect("initialized", function()
+    self._stage:signal_connect(self, "initialized", function()
         if self._index == nil then
             rt.error("In ow.Coin: `set_index` was not called before initialization")
         end
@@ -87,7 +87,7 @@ function ow.Coin:instantiate(object, stage, scene)
         self._color = rt.RGBA(rt.lcha_to_rgba(0.8, 1, self._hue, 1))
 
         -- recheck each respawn, since checkpoint uncollect coins
-        self._stage:signal_connect("respawn", function(stage)
+        self._stage:signal_connect(self, "respawn", function(stage)
             self:set_is_collected(stage:get_coin_is_collected(self._index))
         end)
 
@@ -115,7 +115,7 @@ function ow.Coin:instantiate(object, stage, scene)
     self._body:set_collides_with(rt.settings.player.bounce_collision_group)
     self._body:set_collision_group(rt.settings.player.bounce_collision_group)
 
-    self._body:signal_connect("collision_start", function(self_body, player_body)
+    self._body:signal_connect(self, "collision_start", function(self_body, player_body)
         if not player_body:has_tag(b2.Tag.PLAYER) then return end
 
         if self._is_collected then return end

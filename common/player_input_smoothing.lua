@@ -56,13 +56,15 @@ function rt.PlayerInputSmoothing:instantiate()
 
     self._sprint_down, self._jump_down = false, false
 
+    local signal_handler = self
+
     self._joystick_x, self._joystick_y = 0, 0
-    self._input:signal_connect("left_joystick_moved", function(_, x, y)
+    self._input:signal_connect(signal_handler, "left_joystick_moved", function(_, x, y)
         self._joystick_x, self._joystick_y = x, y
     end)
 
     self._dpad_x, self._dpad_y = 0, 0
-    self._input:signal_connect("controller_button_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_pressed", function(_, which)
         if which == rt.ControllerButton.DPAD_LEFT then
             self._dpad_x = self._dpad_x - 1
         elseif which == rt.ControllerButton.DPAD_RIGHT then
@@ -74,7 +76,7 @@ function rt.PlayerInputSmoothing:instantiate()
         end
     end)
 
-    self._input:signal_connect("controller_button_released", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_released", function(_, which)
         if which == rt.ControllerButton.DPAD_LEFT then
             self._dpad_x = self._dpad_x + 1
         elseif which == rt.ControllerButton.DPAD_RIGHT then
@@ -87,7 +89,7 @@ function rt.PlayerInputSmoothing:instantiate()
     end)
 
     self._digital_x, self._digital_y = 0, 0
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "pressed", function(_, which)
         if which == rt.InputAction.LEFT then
             self._digital_x = self._digital_x - 1
         elseif which == rt.InputAction.RIGHT then
@@ -103,7 +105,7 @@ function rt.PlayerInputSmoothing:instantiate()
         end
     end)
 
-    self._input:signal_connect("released", function(_, which)
+    self._input:signal_connect(signal_handler, "released", function(_, which)
         if which == rt.InputAction.LEFT then
             self._digital_x = self._digital_x + 1
         elseif which == rt.InputAction.RIGHT then

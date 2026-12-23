@@ -170,9 +170,9 @@ function mn.MenuScene:instantiate(state)
         quit_item.activate = function()
             love.event.push("close")
         end
-
+        
         title_screen.input = rt.InputSubscriber()
-        title_screen.input:signal_connect("pressed", function(_, which)
+        title_screen.input:signal_connect(self, "pressed", function(_, which)
             if self._initialized == false or self._input_blocked == true then return end
 
             local offset = nil
@@ -221,7 +221,7 @@ function mn.MenuScene:instantiate(state)
         stage_select.scroll_direction = 0 -- -1 up, 1 down, 0 no scroll
 
         stage_select.input = rt.InputSubscriber()
-        stage_select.input:signal_connect("pressed", function(_, which)
+        stage_select.input:signal_connect(self, "pressed", function(_, which)
             if self._initialized == false or self._input_blocked == true or not stage_select.item_reveal_animation:get_is_done() then return end
             if self._state == mn.MenuSceneState.FALLING then
                 return
@@ -232,7 +232,7 @@ function mn.MenuScene:instantiate(state)
                 stage_select.waiting_for_exit = true
             elseif which == rt.InputAction.BACK then
                 self._fade:start()
-                self._fade:signal_connect("hidden", function()
+                self._fade:signal_connect(self, "hidden", function()
                     stage_select.debris_emitter:reset()
                     stage_select.debris_emitter_initialized = false
                     stage_select.coin_particle_swarm:reset()
@@ -250,7 +250,7 @@ function mn.MenuScene:instantiate(state)
             end
         end)
 
-        stage_select.input:signal_connect("released", function(_, which)
+        stage_select.input:signal_connect(self, "released", function(_, which)
             if which == rt.InputAction.UP or which == rt.InputAction.DOWN then
                 stage_select.scroll_direction = 0
             end
@@ -383,7 +383,7 @@ function mn.MenuScene:size_allocate(x, y, width, height)
                 body:set_collides_with(rt.settings.player.bounce_collision_group)
                 body:set_collision_group(rt.settings.player.bounce_collision_group)
                 body:set_use_continuous_collision(true)
-                body:signal_connect("collision_start", function(self_body, other_body, normal_x, normal_y)
+                body:signal_connect(self, "collision_start", function(self_body, other_body, normal_x, normal_y)
                     local current_vx, current_vy = self._player_velocity_x, self._player_velocity_y
                     self._player_velocity_x, self._player_velocity_y = math.reflect(current_vx, current_vy, normal_x, normal_y)
                 end)
@@ -611,7 +611,7 @@ function mn.MenuScene:update(delta)
     if self._initialized == false then
         if self._fade:get_is_active() == false then
             self._fade:start(false)
-            self._fade:signal_connect("hidden", function()
+            self._fade:signal_connect(self, "hidden", function()
                 self._initialized = true
                 return meta.DISCONNECT_SIGNAL
             end)
@@ -782,7 +782,7 @@ function mn.MenuScene:update(delta)
                 -- wait for player to exit screen, then fade out
                 if select(2, self._camera:world_xy_to_screen_xy(self._player:get_position())) > rt.settings.menu_scene.stage_select.exititing_fraction * love.graphics.getHeight() then
                     stage_select.exit_fade:start(true, false)
-                    stage_select.exit_fade:signal_connect("hidden", function()
+                    stage_select.exit_fade:signal_connect(self, "hidden", function()
                         require "overworld.overworld_scene"
                         rt.SceneManager:push(ow.OverworldScene, rt.GameState:list_stage_ids()[stage_select.selected_item_i], true) -- with titlecard
                     end)

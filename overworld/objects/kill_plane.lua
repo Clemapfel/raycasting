@@ -69,7 +69,7 @@ function ow.KillPlane:instantiate(object, stage, scene)
     self._should_explode = object:get_boolean("should_explode", false)
     if self._should_explode == nil then self._should_explode = true end
 
-    self._body:signal_connect("collision_start", function(_, other_body)
+    self._body:signal_connect(self, "collision_start", function(_, other_body)
         local player = self._scene:get_player()
         if not player:get_is_disabled() and not player:get_is_ghost() then
             player:kill(self._should_explode)

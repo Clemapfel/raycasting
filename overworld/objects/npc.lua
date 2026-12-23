@@ -83,7 +83,7 @@ function ow.NPC:instantiate(object, stage, scene)
     )
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if self._sensor_active and which == rt.InputAction.INTERACT then
             self._dialog_emitter:present()
         end

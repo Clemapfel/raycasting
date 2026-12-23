@@ -187,6 +187,7 @@ function mn.SettingsScene:instantiate()
     require "build.config"
     local defaults = bd.get_default_config()
 
+    local signal_handler = self
     local init_functions = {}
 
     init_functions[SettingsItem.VSYNC] = function()
@@ -203,7 +204,7 @@ function mn.SettingsScene:instantiate()
             vsync_to_label[rt.VSyncMode.ON]
         })
         vsync_button:set_option(vsync_to_label[rt.GameState:get_vsync_mode()])
-        vsync_button:signal_connect("selection", function(_, label)
+        vsync_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_vsync_mode(label_to_vsync[label])
         end)
 
@@ -213,7 +214,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SHOW_FPS_WIDGET
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             vsync_button:set_option(vsync_to_label[defaults.vsync])
         end)
     end
@@ -230,7 +231,7 @@ function mn.SettingsScene:instantiate()
             fullscreen_to_label[true]
         })
         fullscreen_button:set_option(fullscreen_to_label[rt.GameState:get_is_fullscreen()])
-        fullscreen_button:signal_connect("selection", function(_, label)
+        fullscreen_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_fullscreen(label_to_fullscreen[label])
         end)
 
@@ -239,14 +240,14 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.FULLSCREEN
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             fullscreen_button:set_option(fullscreen_to_label[defaults.is_fullscreen])
         end)
     end
 
     init_functions[SettingsItem.MUSIC_LEVEL] = function() -- music
         local music_level_scale = new_scale(rt.GameState:get_music_level())
-        music_level_scale:signal_connect("value_changed", function(_, value)
+        music_level_scale:signal_connect(signal_handler, "value_changed", function(_, value)
             rt.GameState:set_music_level(value)
         end)
 
@@ -257,14 +258,14 @@ function mn.SettingsScene:instantiate()
 
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             music_level_scale:set_value(defaults.music_level)
         end)
     end
 
     init_functions[SettingsItem.SOUND_EFFECT_LEVEL] = function() -- sound effect
         local sound_effect_level_scale = new_scale(rt.GameState:get_sound_effect_level())
-        sound_effect_level_scale:signal_connect("value_changed", function(_, value)
+        sound_effect_level_scale:signal_connect(signal_handler, "value_changed", function(_, value)
             rt.GameState:set_sound_effect_level(value)
         end)
 
@@ -274,7 +275,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SOUND_EFFECT_LEVEL_WIDGET
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             sound_effect_level_scale:set_value(defaults.sound_effect_level)
         end)
     end
@@ -296,7 +297,7 @@ function mn.SettingsScene:instantiate()
         })
 
         msaa_button:set_option(msaa_to_label[rt.GameState:get_msaa_quality()])
-        msaa_button:signal_connect("selection", function(_, label)
+        msaa_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_msaa_quality(label_to_msaa[label])
         end)
 
@@ -306,7 +307,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SHOW_FPS_WIDGET,
             mn.VerboseInfoObject.MSAA_WIDGET
         )
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             msaa_button:set_option(msaa_to_label[defaults.msaa])
         end)
     end
@@ -332,7 +333,7 @@ function mn.SettingsScene:instantiate()
         })
 
         bloom_button:set_option(bloom_to_label[rt.GameState:get_bloom_quality()])
-        bloom_button:signal_connect("selection", function(_, label)
+        bloom_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_bloom_quality(label_to_bloom[label])
         end)
 
@@ -341,7 +342,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.BLOOM
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             bloom_button:set_option(bloom_to_label[defaults.bloom_quality])
         end)
     end
@@ -359,7 +360,7 @@ function mn.SettingsScene:instantiate()
         })
 
         hdr_button:set_option(hdr_to_label[rt.GameState:get_is_hdr_enabled()])
-        hdr_button:signal_connect("selection", function(_, label)
+        hdr_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_hdr_enabled(label_to_hdr[label])
         end)
 
@@ -369,7 +370,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SHOW_FPS_WIDGET
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             hdr_button:set_option(hdr_to_label[defaults.is_hdr_enabled])
         end)
     end
@@ -391,7 +392,7 @@ function mn.SettingsScene:instantiate()
         })
 
         downscaling_button:set_option(downscaling_to_label[rt.GameState:get_internal_resolution_scaling()])
-        downscaling_button:signal_connect("selection", function(_, label)
+        downscaling_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_internal_resolution_scaling(label_to_downscaling[label])
         end)
 
@@ -400,7 +401,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.RESOLUTION_DOWNSCALING
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             downscaling_button:set_option(downscaling_to_label[defaults.internal_resolution_scaling])
         end)
     end
@@ -418,7 +419,7 @@ function mn.SettingsScene:instantiate()
         })
 
         dynamic_lighting_button:set_option(dynamic_lighting_to_label[rt.GameState:get_is_dynamic_lighting_enabled()])
-        dynamic_lighting_button:signal_connect("selection", function(_, label)
+        dynamic_lighting_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_dynamic_lighting_enabled(label_to_dynamic_lighting[label])
         end)
 
@@ -427,7 +428,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.DYNAMIC_LIGHTING
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             dynamic_lighting_button:set_option(dynamic_lighting_to_label[defaults.is_dynamic_lighting_enabled])
         end)
     end
@@ -445,7 +446,7 @@ function mn.SettingsScene:instantiate()
         })
 
         dynamic_shadows_button:set_option(dynamic_shadows_to_label[rt.GameState:get_are_dynamic_shadows_enabled()])
-        dynamic_shadows_button:signal_connect("selection", function(_, label)
+        dynamic_shadows_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_are_dynamic_shadows_enabled(label_to_dynamic_shadows[label])
         end)
 
@@ -454,7 +455,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.DYNAMIC_SHADOWS
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             dynamic_shadows_button:set_option(dynamic_shadows_to_label[defaults.are_dynamic_shadows_enabled])
         end)
     end
@@ -472,7 +473,7 @@ function mn.SettingsScene:instantiate()
         })
 
         reflections_button:set_option(reflections_to_label[rt.GameState:get_are_reflections_enabled()])
-        reflections_button:signal_connect("selection", function(_, label)
+        reflections_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_are_reflections_enabled(label_to_reflections[label])
         end)
 
@@ -481,7 +482,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.REFLECTIONS
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             reflections_button:set_option(reflections_to_label[defaults.are_reflections_enabled])
         end)
     end
@@ -499,7 +500,7 @@ function mn.SettingsScene:instantiate()
         })
 
         background_animated_button:set_option(background_animated_to_label[rt.GameState:get_is_background_animated()])
-        background_animated_button:signal_connect("selection", function(_, label)
+        background_animated_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_background_animated(label_to_background_animated[label])
         end)
 
@@ -508,14 +509,14 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.BACKGROUND_ANIMATION
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             background_animated_button:set_option(background_animated_to_label[defaults.is_background_animated])
         end)
     end
 
     init_functions[SettingsItem.JOYSTICK_DEADZONE] = function() -- dead zone
         local deadzone_scale = new_scale(rt.GameState:get_joystick_deadzone())
-        deadzone_scale:signal_connect("value_changed", function(_, value)
+        deadzone_scale:signal_connect(signal_handler, "value_changed", function(_, value)
             rt.GameState:set_joystick_deadzone(value)
         end)
 
@@ -525,14 +526,14 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.JOYSTICK_DEADZONE_WIDGET
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             deadzone_scale:set_value(defaults.joystick_deadzone)
         end)
     end
 
     init_functions[SettingsItem.TEXT_SPEED] = function() -- text speed
         local text_speed_scale = new_scale(rt.GameState:get_text_speed())
-        text_speed_scale:signal_connect("value_changed", function(_, value)
+        text_speed_scale:signal_connect(signal_handler, "value_changed", function(_, value)
             rt.GameState:set_text_speed(value)
         end)
 
@@ -542,14 +543,14 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.TEXT_SPEED_WIDGET
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             text_speed_scale:set_value(defaults.text_speed)
         end)
     end
 
     init_functions[SettingsItem.DOUBLE_PRESS_THRESHOLD] = function() -- double press threshold
         local double_press_threshold_scale = new_scale(rt.GameState:get_double_press_threshold())
-        double_press_threshold_scale:signal_connect("value_changed", function(_, value)
+        double_press_threshold_scale:signal_connect(signal_handler, "value_changed", function(_, value)
             rt.GameState:set_double_press_threshold(value)
         end)
 
@@ -558,7 +559,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.DOUBLE_PRESS_THRESHOLD
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             double_press_threshold_scale:set_value(rt.settings.settings_scene.double_press_threshold_default)
         end)
     end
@@ -577,7 +578,7 @@ function mn.SettingsScene:instantiate()
         })
 
         shake_button:set_option(shake_to_label[rt.GameState:get_is_screen_shake_enabled()])
-        shake_button:signal_connect("selection", function(_, label)
+        shake_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_screen_shake_enabled(label_to_shake[label])
         end)
 
@@ -586,14 +587,14 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SHAKE_ENABLED
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             shake_button:set_option(shake_to_label[defaults.is_screen_shake_enabled])
         end)
     end
 
     init_functions[SettingsItem.CONTROLLER_VIBRATION] = function() -- controller vibration
         local controller_vibration_scale = new_scale(rt.GameState:get_controller_vibration_strength())
-        controller_vibration_scale:signal_connect("value_changed", function(_, value, is_during_realize)
+        controller_vibration_scale:signal_connect(signal_handler, "value_changed", function(_, value, is_during_realize)
             if is_during_realize then return end
             rt.GameState:set_controller_vibration_strength(value)
             self._input:vibrate(1, 1, 10 / 60)
@@ -604,7 +605,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.CONTROLLER_VIBRATION_STRENGTH
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             controller_vibration_scale:set_value(defaults.controller_vibration_strength)
             if self._input:get_input_method() == rt.InputMethod.CONTROLLER then
                 self._input:vibrate(1, 1)
@@ -625,7 +626,7 @@ function mn.SettingsScene:instantiate()
         })
 
         color_blind_mode_button:set_option(color_blind_mode_to_label[rt.GameState:get_is_color_blind_mode_enabled()])
-        color_blind_mode_button:signal_connect("selection", function(_, label)
+        color_blind_mode_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_color_blind_mode_enabled(label_to_color_blind_mode[label])
         end)
 
@@ -634,7 +635,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.COLOR_BLIND_MODE_ENABLED
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             color_blind_mode_button:set_option(color_blind_mode_to_label[defaults.is_color_blind_mode_enabled])
         end)
     end
@@ -652,7 +653,7 @@ function mn.SettingsScene:instantiate()
         })
 
         sprint_mode_button:set_option(sprint_mode_to_label[rt.GameState:get_player_sprint_mode()])
-        sprint_mode_button:signal_connect("selection", function(_, label)
+        sprint_mode_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_player_sprint_mode(label_to_sprint_mode[label])
         end)
 
@@ -661,7 +662,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.SPRINT_MODE
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             sprint_mode_button:set_option(sprint_mode_to_label[defaults.player_sprint_mode])
         end)
     end
@@ -679,7 +680,7 @@ function mn.SettingsScene:instantiate()
         })
 
         input_buffering_enabled_button:set_option(input_buffering_enabled_to_label[rt.GameState:get_is_input_buffering_enabled()])
-        input_buffering_enabled_button:signal_connect("selection", function(_, label)
+        input_buffering_enabled_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_is_input_buffering_enabled(label_to_input_buffering_enabled[label])
         end)
 
@@ -688,7 +689,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.INPUT_BUFFERING_ENABLED
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             input_buffering_enabled_button:set_option(input_buffering_enabled_to_label[defaults.is_input_buffering_enabled])
         end)
     end
@@ -706,7 +707,7 @@ function mn.SettingsScene:instantiate()
         })
 
         draw_speedrun_splits_button:set_option(draw_speedrun_splits_to_label[rt.GameState:get_draw_speedrun_splits()])
-        draw_speedrun_splits_button:signal_connect("selection", function(_, label)
+        draw_speedrun_splits_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_draw_speedrun_splits(label_to_draw_speedrun_splits[label])
         end)
 
@@ -715,7 +716,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.DRAW_SPEEDRUN_SPLITS_ENABLED
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             draw_speedrun_splits_button:set_option(draw_speedrun_splits_to_label[defaults.draw_speedrun_splits])
         end)
     end
@@ -733,7 +734,7 @@ function mn.SettingsScene:instantiate()
         })
 
         draw_debug_info_button:set_option(draw_debug_info_to_label[rt.GameState:get_draw_debug_information()])
-        draw_debug_info_button:signal_connect("selection", function(_, label)
+        draw_debug_info_button:signal_connect(signal_handler, "selection", function(_, label)
             rt.GameState:set_draw_debug_information(label_to_draw_debug_info[label])
         end)
 
@@ -742,7 +743,7 @@ function mn.SettingsScene:instantiate()
             mn.VerboseInfoObject.DRAW_DEBUG_INFO_ENABLED
         )
 
-        item:signal_connect("reset", function(_)
+        item:signal_connect(signal_handler, "reset", function(_)
             draw_debug_info_button:set_option(draw_debug_info_to_label[defaults.draw_debug_information])
         end)
     end
@@ -810,7 +811,7 @@ function mn.SettingsScene:instantiate()
     end
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "pressed", function(_, which)
         self._mouse_input_active = false
 
         self._scale_active = false
@@ -841,7 +842,7 @@ function mn.SettingsScene:instantiate()
         self:_stop_scroll()
     end
 
-    self._input:signal_connect("released", function(_, which)
+    self._input:signal_connect(signal_handler, "released", function(_, which)
         self._mouse_input_active = false
 
         if which == rt.InputAction.LEFT or which == rt.InputAction.RIGHT then
@@ -855,7 +856,7 @@ function mn.SettingsScene:instantiate()
 
     self._joystick_gesture = rt.JoystickGestureDetector()
 
-    self._joystick_gesture:signal_connect("pressed", function(_, which)
+    self._joystick_gesture:signal_connect(signal_handler, "pressed", function(_, which)
         self._mouse_input_active = false
         if which == rt.InputAction.UP then
             handle_up_pressed()
@@ -868,7 +869,7 @@ function mn.SettingsScene:instantiate()
         end
     end)
 
-    self._joystick_gesture:signal_connect("released", function(_, which)
+    self._joystick_gesture:signal_connect(signal_handler, "released", function(_, which)
         if which == rt.InputAction.LEFT or which == rt.InputAction.RIGHT then
             handle_left_right_released()
         elseif which == rt.InputAction.UP or which == rt.InputAction.DOWN then

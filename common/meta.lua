@@ -605,30 +605,58 @@ do
         return out
     end
 
-    local _signal_connect = function(instance, id, ...)
-        local callback = select(1, ...)
-        meta.typecheck(instance, meta.Any, id, meta.String, callback, meta.Function)
+    local _signal_connect = function(instance, ...)
+        local signal_id, handler, callback
+        if select("#", ...) == 2 then
+            -- signal_connect(signal_id : String, callback : Function) -> handler
+            handler = _signal_callback_id
+            _signal_callback_id = _signal_callback_id + 1
+
+            signal_id = select(1, ...)
+            callback = select(2, ...)
+
+            meta.typecheck(
+                instance, meta.Any,
+                signal_id, meta.String,
+                callback, meta.Function
+            )
+        else
+            -- signal_connect(handler : Any, signal_id : String, callback : Function) -> handler
+            handler = select(1, ...)
+            signal_id = select(2, ...)
+            callback = select(3, ...)
+
+            meta.typecheck(
+                instance, meta.Any,
+                signal_id, meta.String,
+                handler, meta.Any,
+                callback, meta.Function
+            )
+        end
 
         local component = _get_signal_component(instance)
-        local entry = component[id]
-        if entry == nil then
-            _throw_no_signal("signal_connect", instance, id)
+        if component == nil then
+            local instance_t = meta.get_typename(meta.typeof(instance))
+            rt.error("In ", instance_t, ".signal_connect: `", instance_t, "` does not have any signals declared. Was `meta.add_signals` called on this type?")
             return
         end
 
-        local callback_id = _signal_callback_id
-        _signal_callback_id = _signal_callback_id + 1
+        local entry = component[signal_id]
+        if entry == nil then
+            _throw_no_signal("signal_connect", instance, signal_id)
+            return
+        end
 
-        entry[_callback_id_to_callback][callback_id] = callback
-        table.insert(entry[_callback_ids_in_order], callback_id)
-        return callback_id
+        entry[_callback_id_to_callback][handler] = callback
+        table.insert(entry[_callback_ids_in_order], handler)
+        return handler
     end
 
     local _signal_disconnect = function(instance, id, callback_id)
         meta.typecheck(
             instance, meta.Any,
             id, meta.String,
-            callback_id, meta.Optional(meta.Number)
+            callback_id, meta.Optional(meta.Any)
         )
 
         local component, entry
@@ -770,11 +798,14 @@ do
         if entry[_is_blocked] then return end
 
         local callback_ids = {} -- deep copy since signals could be disconnect during emission
-        for _, callback_id in ipairs(entry[_callback_ids_in_order]) do
-            table.insert(callback_ids, callback_id)
+        for i, callback_id in ipairs(entry[_callback_ids_in_order]) do
+            if entry[_callback_id_to_callback][callback_id] == nil then
+                -- check if key for that callback has gone out of scope, do not insert
+            else
+                table.insert(callback_ids, callback_id)
+            end
         end
 
-        local to_remove_callback_ids = {}
         for _, callback_id in ipairs(callback_ids) do
             local callback = entry[_callback_id_to_callback][callback_id]
             if callback ~= nil then
@@ -786,6 +817,8 @@ do
                 _disconnect_callback(entry, callback_id)
             end
         end
+
+        entry[_callback_ids_in_order] = callback_ids
     end
 
     local _signal_try_emit = function(instance, id, ...)
@@ -845,7 +878,7 @@ do
 
             component[signal_id] = {
                 [_is_blocked] = false,
-                [_callback_id_to_callback] = {}, -- Table<Function>
+                [_callback_id_to_callback] = meta.make_weak({}, true, false), -- Table<Function>
                 [_callback_ids_in_order] = {} -- Table<Integer>
             }
         end

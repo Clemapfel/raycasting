@@ -88,12 +88,12 @@ function ow.TimeAttackTriggerNPC:instantiate(object, stage, scene)
     self._hide_dialog_emitter = false -- to hide during message dialog of overworld scene
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if which == rt.InputAction.INTERACT
             and self._focus_indicator:get_is_active() -- uses same sensor range
         then
             if self._scene:get_is_time_attack_mode_active() ~= true then
-                self._dialog_emitter:signal_connect("choice", function(_, node_id, choice_i, text)
+                self._dialog_emitter:signal_connect(self, "choice", function(_, node_id, choice_i, text)
                     self._hide_dialog_emitter = true
                     if choice_i == rt.settings.overworld.time_attack_trigger_npc.yes_choice_answer_i then
                         self._scene:set_is_time_attack_mode_active(true)

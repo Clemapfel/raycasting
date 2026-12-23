@@ -57,7 +57,7 @@ function ow.StageTitleCardScene:instantiate(state)
 
     -- input
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if which == rt.InputAction.SPECIAL then
             self._player:request_is_bubble(self, false)
         end
@@ -159,7 +159,7 @@ function ow.StageTitleCardScene:_initialize()
         self._top_segment_body_threshold_y = top_left_y + offset
 
         -- bottom is trigger to exit scene
-        bottom_segment_body:signal_connect("collision_end", function(_)
+        bottom_segment_body:signal_connect(self, "collision_end", function(_)
             if self._exited == false then
                 require "overworld.overworld_scene"
                 rt.SceneManager:push(ow.OverworldScene, self._stage_id)

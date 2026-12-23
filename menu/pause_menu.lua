@@ -56,7 +56,9 @@ function mn.PauseMenu:instantiate(scene)
     )
     self._control_indicator:set_has_frame(false)
 
-    self._input:signal_connect("pressed", function(_, which)
+    local signal_handler = self
+
+    self._input:signal_connect(signal_handler, "pressed", function(_, which)
         if not self._underlying_scene:get_is_active() then return end
 
         if which == rt.InputAction.PAUSE then
@@ -76,7 +78,7 @@ function mn.PauseMenu:instantiate(scene)
         end
     end)
 
-    self._joystick_gesture:signal_connect("pressed", function(_, which)
+    self._joystick_gesture:signal_connect(signal_handler, "pressed", function(_, which)
         if not self._underlying_scene:get_is_active() then return end
 
         self._selection_graph:handle_button(which)
@@ -86,7 +88,7 @@ function mn.PauseMenu:instantiate(scene)
     self._control_indicator:realize()
 
     self._confirm_exit_dialog:realize()
-    self._confirm_exit_dialog:signal_connect("selection", function(_, which)
+    self._confirm_exit_dialog:signal_connect(signal_handler, "selection", function(_, which)
         if which == mn.MessageDialogOption.ACCEPT then
             require "menu.menu_scene"
             rt.SceneManager:push(mn.MenuScene)
@@ -97,7 +99,7 @@ function mn.PauseMenu:instantiate(scene)
     end)
 
     self._confirm_restart_dialog:realize()
-    self._confirm_restart_dialog:signal_connect("selection", function(_, which)
+    self._confirm_restart_dialog:signal_connect(signal_handler, "selection", function(_, which)
         if which == mn.MessageDialogOption.ACCEPT then
             self._underlying_scene:restart()
             self._underlying_scene:unpause()
@@ -149,7 +151,7 @@ function mn.PauseMenu:instantiate(scene)
         element.frame:set_selection_state(rt.SelectionState.ACTIVE)
         element.frame:realize()
 
-        element.node:signal_connect(rt.InputAction.CONFIRM, function(_)
+        element.node:signal_connect(element, rt.InputAction.CONFIRM, function(_)
             if not self._is_active then return end
             self["_on_" .. name](self) -- _on_resume, _on_settings, etc
         end)

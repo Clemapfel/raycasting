@@ -41,7 +41,7 @@ function rt.GranularSynth:instantiate(grain_file)
             MessageType
         )
 
-        self._thread:signal_connect("shutdown", function(thread)
+        self._thread:signal_connect(self, "shutdown", function(thread)
             self._main_to_worker:push({
                 type = MessageType.SHUTDOWN
             })

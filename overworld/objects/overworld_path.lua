@@ -76,19 +76,19 @@ function ow.Path:instantiate(object, stage, scene)
     self._should_reverse = object:get_boolean("should_reverse", false)
     if self._should_reverse == nil then self._should_reverse = false end
 
-    self:signal_connect("pause", function()
+    self:signal_connect(self, "pause", function()
         self._is_paused = true
     end)
 
-    self:signal_connect("unpause", function()
+    self:signal_connect(self, "unpause", function()
         self._is_paused = false
     end)
 
-    self:signal_connect("reset", function()
+    self:signal_connect(self, "reset", function()
         self:reset()
     end)
 
-    self._stage:signal_connect("respawn", function()
+    self._stage:signal_connect(self, "respawn", function()
         self:reset()
     end)
 
@@ -115,7 +115,7 @@ function ow.Path:instantiate(object, stage, scene)
     self._entries = {}
     self._last_t = 0
 
-    self._stage:signal_connect("post_initialized", function(_)
+    self._stage:signal_connect(self, "post_initialized", function(_)
         for target in values(targets) do
             local instance = self._stage:object_wrapper_to_instance(target)
             if not meta.isa(instance, ow.MovableObject) or meta.isa(instance, ow.Hitbox) then

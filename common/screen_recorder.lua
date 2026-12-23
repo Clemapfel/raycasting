@@ -99,7 +99,7 @@ function rt.ScreenRecorder:instantiate()
         end
 
         self._worker = rt.Thread("common/screen_recorder_worker.lua")
-        self._worker:signal_connect("shutdown", function()
+        self._worker:signal_connect(self, "shutdown", function()
             self._main_to_worker:push({
                 type = MessageType.SHUTDOWN
             })

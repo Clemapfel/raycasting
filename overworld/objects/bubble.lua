@@ -79,7 +79,7 @@ function ow.Bubble:instantiate(object, stage, scene)
 
     self._body = object:create_physics_body(stage:get_physics_world())
     self._body:add_tag(b2.Tag.SLIPPERY, b2.Tag.NO_BLOOD, b2.Tag.UNJUMPABLE)
-    self._body:signal_connect("collision_start", function(_, other_body, nx, ny, cx, cy)
+    self._body:signal_connect(self, "collision_start", function(_, other_body, nx, ny, cx, cy)
         if self._is_destroyed
             or cx == nil or cy == nil -- player is sensor
             or not other_body:has_tag(b2.Tag.PLAYER)
@@ -106,7 +106,7 @@ function ow.Bubble:instantiate(object, stage, scene)
     self._body:add_tag(b2.Tag.POINT_LIGHT_SOURCE)
     self._body:set_user_data(self)
 
-    self._stage:signal_connect("respawn", function()
+    self._stage:signal_connect(self, "respawn", function()
         self:reset()
     end)
 

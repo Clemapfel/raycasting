@@ -45,17 +45,17 @@ function ow.ControlIndicatorTrigger:instantiate(object, stage, scene)
         rt.settings.player.exempt_collision_group
     ))
     
-    body:signal_connect("collision_start", function(_, other_body)
+    body:signal_connect(self, "collision_start", function(_, other_body)
         if other_body:has_tag(b2.Tag.PLAYER) then
             self._scene:set_control_indicator_type(self._type, self._should_emit_particles)
         end
     end)
 
-    body:signal_connect("collision_end", function()
+    body:signal_connect(self, "collision_end", function()
         self._scene:set_control_indicator_type(nil)
     end)
 
-    self._stage:signal_connect("respawn", function()
+    self._stage:signal_connect(self, "respawn", function()
         self._scene:set_control_indicator_type(nil)
     end)
 end

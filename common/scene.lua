@@ -8,7 +8,7 @@ meta.add_signals(rt.Scene,
     "update",
     "enter",
     "exit",
-    "resize"
+    "reformat"
 )
 
 --- @brief

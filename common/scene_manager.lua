@@ -74,7 +74,7 @@ function rt.SceneManager:instantiate(state)
     self._lag_frame_active = true -- prevent lag frames influencing fade duration
 
     -- register push / pop / set_scene actions to be ran through when fade completes
-    self._fade:signal_connect("hidden", function()
+    self._fade:signal_connect(self, "hidden", function()
         if #self._scene_stack_queue > 0 then
             self:_reset() -- reset light map / bloom because scene changed
 
@@ -103,7 +103,7 @@ function rt.SceneManager:_reformat_scene(scene)
         scene:reformat(0, 0, self._width, self._height)
         scene._scene_manager_current_width = self._width
         scene._scene_manager_current_height = self._height
-        scene:signal_emit("resize", 0, 0, self._width, self._height)
+        scene:signal_emit("reformat", 0, 0, self._width, self._height)
     end
 end
 

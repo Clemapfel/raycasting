@@ -52,7 +52,7 @@ function ow.NPCEyes:instantiate(position_x, position_y, radius)
     self._canvas_scale = settings.canvas_scale or 1
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("keyboard_key_pressed", function(_, which)
+    self._input:signal_connect(self, "keyboard_key_pressed", function(_, which)
         local set = function(motion)
             if motion:get_target() == 0 then motion:set_target(1) else motion:set_target(0) end
         end
@@ -91,11 +91,11 @@ function ow.NPCEyes:instantiate(position_x, position_y, radius)
         animation:set_elapsed(10e6)
     end
 
-    DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
+    DEBUG_INPUT:signal_connect(function(_, which)
         if which == "n" then
             self._nod_animation:reset()
         end
-    end)
+    end, "keyboard_key_pressed")
 
     self._blink_timer = 0
 

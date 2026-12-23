@@ -126,7 +126,7 @@ function ow.Checkpoint:instantiate(object, stage, scene, type)
     self._is_invisible = object:get_boolean("is_invisible", false)
     if self._is_invisible == nil then self._is_invisible = false end
 
-    stage:signal_connect("initialized", function()
+    stage:signal_connect(self, "initialized", function()
         local create_platform = function(x, y)
             local platform_w = rt.settings.overworld.checkpoint.platform_width
             local platform_h = rt.settings.overworld.checkpoint.platform_height
@@ -238,7 +238,7 @@ function ow.Checkpoint:instantiate(object, stage, scene, type)
                 )
             end
 
-            self._body:signal_connect("collision_start", function(_, other)
+            self._body:signal_connect(self, "collision_start", function(_, other)
                 if not self._is_invisible and self._rope:get_is_cut() == false then
                     if self._rope:cut() then -- checks player position automatically
                         local player = self._scene:get_player()

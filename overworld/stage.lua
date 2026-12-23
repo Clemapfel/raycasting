@@ -1,6 +1,7 @@
 require "common.player"
 require "common.shader"
 require "common.noise_texture"
+require "overworld.background"
 require "overworld.visibility_query"
 require "overworld.contour_query"
 require "overworld.stage_config"
@@ -59,6 +60,8 @@ function ow.Stage:instantiate(scene, id)
         _instance_to_wrapper = {}, -- Table<Any, Number>
         _wrapper_id_to_wrapper = {}, -- Table<Number, ow.ObjectWrapper>
 
+        _background = ow.Background(self, rt.GameState:stage_get_background_id(id)),
+
         -- drawables
         _below_player = meta.make_weak({}),
         _above_player = meta.make_weak({}),
@@ -93,6 +96,12 @@ function ow.Stage:instantiate(scene, id)
         _light_sources = {},
         _light_mask_needs_update = false
     })
+
+    self._background:realize()
+    self._background:reformat(self._scene:get_bounds())
+    self._scene:signal_connect(self._background, "reformat", function(scene)
+        self._background:reformat(scene:get_bounds())
+    end)
 
     ow.Hitbox.reinitialize(self._scene, self)
     ow.Sprite.reinitialize(self._scene, self)
@@ -134,7 +143,7 @@ function ow.Stage:instantiate(scene, id)
     if self._normal_map:get_is_done() then
         self._normal_map_done = true
     else
-        self._normal_map:signal_connect("done", function()
+        self._normal_map:signal_connect(self, "done", function()
             self._normal_map_done = true
             return meta.DISCONNECT_SIGNAL
         end)
@@ -402,7 +411,7 @@ function ow.Stage:instantiate(scene, id)
             end
         end
 
-        if speed == nil then speed = rt.TickFrequency.HZ_60 end
+        if speed == nil then speed = rt.TickFrequency.DEFAULT end
         self._tick_step_to_updatable[speed][x] = true
     end
 
@@ -410,10 +419,10 @@ function ow.Stage:instantiate(scene, id)
     for x in range(
         self._mirror,
         self._shadow_cast,
-        self._scene:get_background(),
+        self._background,
         self._scene:get_camera()
     ) do
-        self._tick_step_to_updatable[rt.TickFrequency.HZ_60][x] = true
+        self._tick_step_to_updatable[rt.TickFrequency.DEFAULT][x] = true
     end
 
     -- 120 hz globals
@@ -428,7 +437,7 @@ function ow.Stage:instantiate(scene, id)
 
     local tick = self._tick_manager
     tick:register(rt.TickFrequency.DEFAULT, function(delta)
-        for x in keys(self._tick_step_to_updatable[rt.TickFrequency.HZ_60]) do
+        for x in keys(self._tick_step_to_updatable[rt.TickFrequency.DEFAULT]) do
             x:update(delta)
         end
 
@@ -464,7 +473,7 @@ function ow.Stage:instantiate(scene, id)
             light_map:bind_mask()
             self._scene:get_camera():bind()
             love.graphics.clear(1, 1, 1, 1)
-            --draw_masks(self._light_mask_bodies, b2.Tag.USE_LIGHTING, "get_light_strength")
+            draw_masks(self._light_mask_bodies, b2.Tag.USE_LIGHTING, "get_light_strength")
             self._scene:get_camera():unbind()
             light_map:unbind_mask()
 
@@ -477,8 +486,8 @@ function ow.Stage:instantiate(scene, id)
             x:update(delta)
         end
 
-        self._scene:get_background():notify_camera_changed(self._scene:get_camera())
         self._scene:_update_camera(delta)
+        self._background:notify_camera_changed(self._scene:get_camera())
     end)
 
     self._is_initialized = true
@@ -493,7 +502,7 @@ function ow.Stage:instantiate(scene, id)
     self._scene:get_player_recorder():set_contour_query(self._contour_query)
 
     self._is_first_spawn = true
-    self:signal_connect("respawn", function()
+    self:signal_connect(self, "respawn", function()
         self._is_first_spawn = false
     end)
 
@@ -502,9 +511,17 @@ function ow.Stage:instantiate(scene, id)
 end
 
 --- @brief
+function ow.Stage:draw_background()
+    love.graphics.push()
+    love.graphics.origin()
+    love.graphics.clear(rt.Palette.BLACK:unpack())
+    self._background:draw()
+    love.graphics.pop()
+end
+
+--- @brief
 function ow.Stage:draw_below_player()
     self._light_mask_needs_update = true
-
     for entry in values(self._below_player) do
         for object in values(entry.objects) do
             object:draw(entry.priority)
@@ -965,4 +982,9 @@ end
 --- @brief
 function ow.Stage:get_player_recorder()
     return self._player_recorder
+end
+
+--- @brief
+function ow.Stage:get_background()
+    return self._background
 end

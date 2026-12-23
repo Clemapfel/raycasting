@@ -31,7 +31,7 @@ function ow.OverlapTrigger:instantiate(object, stage, scene)
     self._body:set_collides_with(0x0)
 
     -- add receive once stage is initialized
-    stage:signal_connect("initialized", function(stage)
+    stage:signal_connect(self, "initialized", function(stage)
         self._receiver = stage:object_wrapper_to_instance(self._target)
 
         if self._receiver == nil then
@@ -44,7 +44,7 @@ function ow.OverlapTrigger:instantiate(object, stage, scene)
 
         self._body:set_collides_with(rt.settings.player.bounce_collision_group)
         self._body:set_collision_group(rt.settings.player.bounce_collision_group)
-        self._body:signal_connect("collision_start", function(self_body, other_body)
+        self._body:signal_connect(self, "collision_start", function(self_body, other_body)
             if other_body:has_tag(b2.Tag.PLAYER) then
                 self._receiver:signal_try_emit(self._signal, self._value)
             end

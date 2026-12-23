@@ -43,7 +43,7 @@ function ow.Portal:instantiate(object, stage, scene)
     self._stage.portal_active_portal = nil -- stage-wide flag
     self._state = _STATE_DEFAULT
 
-    self._stage:signal_connect("initialized", function()
+    self._stage:signal_connect(self, "initialized", function()
         local other = object:get_object("other", true)
         if other:get_type() ~= ow.ObjectType.POINT then
             rt.error("In ow.Portal: object `", other:get_id(), "` is not a point")
@@ -121,7 +121,7 @@ function ow.Portal:instantiate(object, stage, scene)
         return meta.DISCONNECT_SIGNAL
     end)
 
-    self._stage:signal_connect("post_initialized", function()
+    self._stage:signal_connect(self, "post_initialized", function()
         -- color
         if stage.portal_hue_index == nil then stage.portal_hue_index = 0 end
         local hue = stage.portal_hue_index % 12

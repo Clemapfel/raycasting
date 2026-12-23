@@ -30,7 +30,7 @@ function rt.Background:instantiate(id, override_path)
     })
 
     -- TODO
-    self._input:signal_connect("keyboard_key_pressed", function(_, which)
+    self._input:signal_connect(self, "keyboard_key_pressed", function(_, which)
         if which == "q" then
             self:recompile()
         end

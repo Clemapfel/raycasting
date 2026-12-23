@@ -57,7 +57,7 @@ function ow.DoubleJumpTether:instantiate(object, stage, scene)
 
     self._was_consumed = false
     self._is_blocked = false
-    self._body:signal_connect("collision_start", function(_)
+    self._body:signal_connect(self, "collision_start", function(_)
         local player = self._scene:get_player()
         if not player:get_is_double_jump_source(self)
             and self._particle_opacity_motion:get() > 0.8 -- cooldown tied to animation
@@ -71,7 +71,7 @@ function ow.DoubleJumpTether:instantiate(object, stage, scene)
         end
     end)
 
-    self._body:signal_connect("collision_end", function(_)
+    self._body:signal_connect(self, "collision_end", function(_)
         self._is_blocked = false
     end)
 
@@ -88,7 +88,7 @@ function ow.DoubleJumpTether:instantiate(object, stage, scene)
     self._particles = ow.TetherParticleEffect()
     self._particle_emission_timestamp = math.huge
 
-    self:signal_connect("removed", function()
+    self:signal_connect(self, "removed", function()
         local ax, ay = self:get_position()
         local bx, by = self._scene:get_player():get_position()
         self._particles:emit(

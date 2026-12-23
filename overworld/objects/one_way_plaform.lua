@@ -330,7 +330,7 @@ function ow.OneWayPlatform:instantiate(object, stage, scene)
     self._color = rt.RGBA(rt.lcha_to_rgba(0.8, 1, self._hue, 1))
     stage.one_way_platform_current_hue_step = stage.one_way_platform_current_hue_step % _n_hue_steps + 1
 
-    self._stage:signal_connect("initialized", function()
+    self._stage:signal_connect(self, "initialized", function()
         local other_instance = stage:object_wrapper_to_instance(other)
         -- inject properties, needed for ow.MovableObject
         for key, value in pairs(self) do

@@ -35,7 +35,7 @@ function ow.DialogEmitter:instantiate(scene, id, target, should_lock)
     self._interact_allowed = false
     self._input_delay = 0
 
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if self._dialog_box_active and self._input_delay <= 0 then
             self._dialog_box:handle_button(which)
         end
@@ -46,7 +46,7 @@ function ow.DialogEmitter:instantiate(scene, id, target, should_lock)
 
     -- portraits
     self._dialog_box:realize()
-    self._dialog_box:signal_connect("speaker_changed", function(_, new_speaker)
+    self._dialog_box:signal_connect(self, "speaker_changed", function(_, new_speaker)
         local px, py = self._x, self._y
         if new_speaker == rt.Translation.player_name then
             px, py = self._scene:get_player():get_position()
@@ -87,11 +87,11 @@ function ow.DialogEmitter:_start_dialog()
 
     self._scene:set_control_indicator_type(ow.ControlIndicatorType.DIALOG)
 
-    self._resize_handler = self._scene:signal_connect("resize", function(_, x, y, width, height)
+    self._resize_handler = self._scene:signal_connect(self, "resize", function(_, x, y, width, height)
         self:_reformat_dialog_box()
     end)
 
-    self._dialog_box:signal_connect("done", function(_)
+    self._dialog_box:signal_connect(self, "done", function(_)
         self:_end_dialog()
         self._dialog_box_motion:set_target(_HIDDEN)
     end)

@@ -73,7 +73,7 @@ function ow.Hook:instantiate(object, stage, scene)
     self._original_hue = self._hue
     self._color = rt.RGBA(rt.lcha_to_rgba(0.8, 1, self._hue, 1))
 
-    self._stage:signal_connect("respawn", function(_)
+    self._stage:signal_connect(self, "respawn", function(_)
         -- revert hue changes from hooking player
         self._hue = self._original_hue
         self._color = rt.RGBA(rt.lcha_to_rgba(0.8, 1, self._hue, 1))
@@ -88,11 +88,11 @@ function ow.Hook:instantiate(object, stage, scene)
     self._body:set_collides_with(rt.settings.player.player_collision_group)
     self._body:add_tag(b2.Tag.SLIPPERY)
 
-    self._body:signal_connect("collision_start", function(_)
+    self._body:signal_connect(self, "collision_start", function(_)
         self:_hook()
     end)
 
-    self._body:signal_connect("collision_end", function(_)
+    self._body:signal_connect(self, "collision_end", function(_)
         if self._is_blocked == true then
             self._motion:set_target(1)
         end
@@ -100,7 +100,7 @@ function ow.Hook:instantiate(object, stage, scene)
     end)
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if self._is_hooked == false then return end
 
         local player = self._scene:get_player()
@@ -182,7 +182,7 @@ function ow.Hook:_hook()
         self._is_blocked = true
     else
         -- hook properly
-        self._world:signal_connect("step", function(_) -- delay to after box2d update because world is locked
+        self._world:signal_connect(self, "step", function(_) -- delay to after box2d update because world is locked
             local bubble, non_bubble = player:get_physics_body(true), player:get_physics_body(false)
             bubble:set_position(x, y)
             non_bubble:set_position(x, y)
@@ -215,7 +215,7 @@ function ow.Hook:_hook()
                     if is_bubble == false then
                         player:request_is_jump_allowed_override(self, true)
                         if bubble_jump_callback_id == nil then
-                            player:signal_connect("jump", function()
+                            player:signal_connect(self, "jump", function()
                                 self:_unhook()
                                 bubble_jump_callback_id = nil
                                 return meta.DISCONNECT_SIGNAL
@@ -247,7 +247,7 @@ function ow.Hook:_unhook()
     if self._is_hooked == false then return end
 
     -- delay to after box2d collision step
-    self._world:signal_connect("step", function(_)
+    self._world:signal_connect(self, "step", function(_)
         if self._bubble_hook ~= nil then
             if not self._bubble_hook:isDestroyed() then
                 self._bubble_hook:destroy()

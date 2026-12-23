@@ -33,19 +33,19 @@ function ow.DialogEmitter:instantiate(scene, id, target)
     self._dialog_box_height = 0
 
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if self._is_active then
             self._dialog_box:handle_button_pressed(which)
         end
     end)
 
-    self._input:signal_connect("released", function(_, which)
+    self._input:signal_connect(self, "released", function(_, which)
         if self._is_active then
             self._dialog_box:handle_button_released(which)
         end
     end)
 
-    self._dialog_box:signal_connect("control_state_changed", function(dialog_box, state)
+    self._dialog_box:signal_connect(self, "control_state_changed", function(dialog_box, state)
         if state == ow.DialogBoxControlState.ADVANCE then
             self._scene:set_control_indicator_type(ow.ControlIndicatorType.DIALOG_ADVANCE)
         elseif state == ow.DialogBoxControlState.EXIT then
@@ -57,7 +57,7 @@ function ow.DialogEmitter:instantiate(scene, id, target)
         end
     end)
 
-    self._dialog_box:signal_connect("speaker_changed", function(dialog_box, new_speaker, state)
+    self._dialog_box:signal_connect(self, "speaker_changed", function(dialog_box, new_speaker, state)
         local camera = self._scene:get_camera()
         if new_speaker == rt.Translation.player_name then
             camera:move_to(self._scene:get_player():get_position())
@@ -66,17 +66,17 @@ function ow.DialogEmitter:instantiate(scene, id, target)
         end
     end)
 
-    self._dialog_box:signal_connect("choice", function(_, ...)
+    self._dialog_box:signal_connect(self, "choice", function(_, ...)
         self:signal_emit("choice", ...)
     end)
 
-    self._dialog_box:signal_connect("done", function()
+    self._dialog_box:signal_connect(self, "done", function()
         self._dialog_box_motion:set_target(_HIDDEN)
     end)
 
     self._dialog_box:realize()
     self:reformat(self._scene:get_bounds():unpack())
-    self._scene:signal_connect("resize", function(_, x, y, width, height)
+    self._scene:signal_connect(self, "reformat", function(_, x, y, width, height)
         self:reformat(x, y, width, height)
     end)
 end
@@ -116,7 +116,7 @@ function ow.DialogEmitter:update(delta)
     self._dialog_box_motion:update(delta)
 
     if self:_get_motion_is_done() and self._queue_dialog_box_start == true then
-        self._dialog_box:signal_connect("done", function(_)
+        self._dialog_box:signal_connect(self, "done", function(_)
             self:close()
             return meta.DISCONNECT_SIGNAL
         end)

@@ -97,7 +97,7 @@ function rt.MusicManagerHandler:instantiate()
     self._main_to_worker = rt.Channel()
     self._worker_to_main = rt.Channel()
 
-    self._worker:signal_connect("shutdown", function()
+    self._worker:signal_connect(self, "shutdown", function()
         self._main_to_worker:push({
             type = MessageType.SHUTDOWN
         })

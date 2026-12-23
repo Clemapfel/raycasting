@@ -53,7 +53,7 @@ function ow.Raycast:instantiate(world)
     self._particle_emitter:reformat(0, 0, 2 * r, 2 *  r)
 
     local _elapsed = 0
-    world:signal_connect("step", function(world, delta)
+    world:signal_connect(self, "step", function(world, delta)
         _elapsed = _elapsed + delta
         if _elapsed > 1 / 60 then
             if self._is_active then

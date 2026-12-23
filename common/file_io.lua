@@ -100,7 +100,7 @@ function rt.FileIO:instantiate(n_workers)
             main_to_worker = self._main_to_worker
         }
 
-        worker.thread:signal_connect("shutdown", function()
+        worker.thread:signal_connect(self, "shutdown", function()
             self:shutdown()
         end)
 

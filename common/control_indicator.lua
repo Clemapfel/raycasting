@@ -127,11 +127,11 @@ function rt.ControlIndicator:realize()
     self._frame:realize()
     self:create_from(self._layout)
 
-    self._input:signal_connect("input_binding_changed", function(_)
+    self._input:signal_connect(self, "input_binding_changed", function(_)
         self:create_from(self._layout)
     end)
 
-    self._input:signal_connect("input_method_changed", function(_)
+    self._input:signal_connect(self, "input_method_changed", function(_)
         self:reformat()
     end)
 

@@ -99,7 +99,7 @@ function ow.AirDashNode:instantiate(object, stage, scene)
 
     if scene.air_dash_node_hue == nil then
         scene.air_dash_node_hue = 0
-        scene:signal_connect("reset", function()
+        scene:signal_connect(self, "reset", function()
             scene.air_dash_node_hue = nil
             return meta.DISCONNECT_SIGNAL
         end)

@@ -17,7 +17,6 @@ local Array
 local Tensor
 
 do
-
     io.stdout:setvbuf("no")
     io.stderr:setvbuf("no")
 
@@ -48,6 +47,7 @@ do
     local _g_table_insert = table.insert
     local _g_table_remove = table.remove
     local _g_concat = table.concat
+    local _g_pairs = pairs
 
     local _has_table_new, _table_new = _g_pcall(require, "table.new")
     local _g_table_new = _has_table_new and _table_new or function() return {} end
@@ -102,6 +102,7 @@ do
     local _tensor_dim = "dim"
     local _tensor_n_rows = "n_rows"
     local _tensor_n_columns = "n_columns"
+    local _tensor_iterator = "it"
 
     local _tensor_type = function(tensor)
         local dims = tensor[_tensor_dim]
@@ -218,7 +219,7 @@ do
         elseif x_type == _native_function_t then
             return _coerce_number(_g_call(x))
         elseif x_type == _native_table_t and x[_object_type] == _tensor_t then
-            if x[_tensor_dim] == 1 then
+            if #x[_tensor_dim] == 1 and x[_tensor_dim][1] == 1 then
                 return _coerce_number(x[_tensor_data][1])
             end
         end
@@ -243,7 +244,7 @@ do
         elseif x_type == _native_table_t and x[_object_type] == _boolean_t then
             return x[_boolean_value]
         elseif x_type == _native_table_t and x[_object_type] == _tensor_t then
-            if x[_tensor_dim] == 1 then
+            if #x[_tensor_dim] == 1 and x[_tensor_dim][1] == 1 then
                 return _coerce_boolean(x[_tensor_data][1])
             end
         end
@@ -849,7 +850,7 @@ do
             as_ascii = function(self)
                 local value = self[_string_value]
                 local out = {}
-                for codepoint in _g_utf8_codes(value) do
+                for _, codepoint in _g_utf8_codes(value) do
                     if codepoint > 127 then
                         _error("In String.as_ascii: character `", _g_utf8_char(codepoint), "` is not ASCII")
                     end
@@ -880,6 +881,26 @@ do
                 self[_string_value] = _g_concat(out)
                 return self:reset()
             end,
+
+            add = function()
+
+            end,
+
+            subtract = function()
+
+            end,
+
+            reverse_subtract = function()
+
+            end,
+
+            multiply = function()
+
+            end,
+
+            divide = function()
+
+            end,
         }
         String.__index = String
 
@@ -896,29 +917,956 @@ do
 
     do
         Tensor = {
+            __call = function(self, _, previous)
+                if previous == nil then self:reset() end
+                return self:next()
+            end,
 
+            __tostring = function(self)
+                return self:serialize()
+            end,
+
+            __newindex = function(self, key, value)
+                _error("In Tensor: trying to modify property `", key, "` of `", _tensor_type(self), "`, but no such property exists")
+            end,
+
+            _numel = function(self)
+                local n = 1
+                for i = 1, #self[_tensor_dim] do
+                    n = n * self[_tensor_dim][i]
+                end
+                return n
+            end,
+
+            _strides = function(self)
+                local dims = self[_tensor_dim]
+                local strides = {}
+                local stride = 1
+                for i = #dims, 1, -1 do
+                    strides[i] = stride
+                    stride = stride * dims[i]
+                end
+                return strides
+            end,
+
+            _copy_value = function(self, value, seen)
+                local value_type = _g_typeof(value)
+                if value_type ~= _native_table_t then return value end
+
+                seen = seen or {}
+                if seen[value] ~= nil then return seen[value] end
+
+                local object_type = value[_object_type]
+                if object_type == _boolean_t then
+                    local out = Boolean(value[_boolean_value])
+                    seen[value] = out
+                    return out
+                elseif object_type == _string_t then
+                    local out = String(value[_string_value])
+                    seen[value] = out
+                    return out
+                elseif object_type == _tensor_t then
+                    local dims = {}
+                    for i = 1, #value[_tensor_dim] do dims[i] = value[_tensor_dim][i] end
+                    local data = {}
+                    local out = _g_setmetatable({
+                        [_object_type] = _tensor_t,
+                        [_tensor_data] = data,
+                        [_tensor_dim] = dims,
+                        [_tensor_iterator] = value[_tensor_iterator] or 0,
+                        [_tensor_n_rows] = dims[1] or 1,
+                        [_tensor_n_columns] = dims[2] or 1
+                    }, Tensor)
+                    seen[value] = out
+                    for i = 1, value:_numel() do
+                        data[i] = self:_copy_value(value[_tensor_data][i], seen)
+                    end
+                    return out
+                end
+
+                local out = {}
+                seen[value] = out
+                for key, item in _g_pairs(value) do
+                    out[self:_copy_value(key, seen)] = self:_copy_value(item, seen)
+                end
+                return out
+            end,
+
+            _equals_value = function(self, a, b, seen)
+                if a == b then return true end
+                if _g_typeof(a) ~= _g_typeof(b) then return false end
+                if _g_typeof(a) ~= _native_table_t then return false end
+
+                local a_type = a[_object_type]
+                local b_type = b[_object_type]
+                if a_type ~= b_type then return false end
+
+                seen = seen or {}
+                seen[a] = seen[a] or {}
+                if seen[a][b] then return true end
+                seen[a][b] = true
+
+                if a_type == _boolean_t then
+                    return a[_boolean_value] == b[_boolean_value]
+                elseif a_type == _string_t then
+                    return a[_string_value] == b[_string_value]
+                elseif a_type == _tensor_t then
+                    if #a[_tensor_dim] ~= #b[_tensor_dim] then return false end
+                    for i = 1, #a[_tensor_dim] do
+                        if a[_tensor_dim][i] ~= b[_tensor_dim][i] then return false end
+                    end
+                    local n = a:_numel()
+                    if n ~= b:_numel() then return false end
+                    for i = 1, n do
+                        if not self:_equals_value(a[_tensor_data][i], b[_tensor_data][i], seen) then
+                            return false
+                        end
+                    end
+                    return true
+                end
+
+                local a_count, b_count = 0, 0
+                for _ in _g_pairs(a) do a_count = a_count + 1 end
+                for _ in _g_pairs(b) do b_count = b_count + 1 end
+                if a_count ~= b_count then return false end
+
+                local function copy_seen(source)
+                    local out = {}
+                    for left, right_set in _g_pairs(source) do
+                        out[left] = {}
+                        for right, matched in _g_pairs(right_set) do
+                            out[left][right] = matched
+                        end
+                    end
+                    return out
+                end
+
+                local matched_keys = {}
+                for key, value in _g_pairs(a) do
+                    local found = false
+                    for other_key, other_value in _g_pairs(b) do
+                        if not matched_keys[other_key] then
+                            local candidate_seen = copy_seen(seen)
+                            if self:_equals_value(key, other_key, candidate_seen)
+                                and self:_equals_value(value, other_value, candidate_seen)
+                            then
+                                matched_keys[other_key] = true
+                                found = true
+                                break
+                            end
+                        end
+                    end
+                    if not found then return false end
+                end
+                return true
+            end,
+
+            reset = function(self)
+                self[_tensor_iterator] = 0
+                return self
+            end,
+
+            skip = function(self)
+                self[_tensor_iterator] = self:_numel() + 1
+                return self
+            end,
+
+            next = function(self)
+                local n = self:_numel()
+                local index = _g_min((self[_tensor_iterator] or 0) + 1, n + 1)
+                self[_tensor_iterator] = index
+                if index > n then return nil end
+                return self[_tensor_data][index]
+            end,
+
+            previous = function(self)
+                local n = self:_numel()
+                local index = _g_max(_g_min(self[_tensor_iterator] or 0, n + 1) - 1, 0)
+                self[_tensor_iterator] = index
+                if index == 0 then return nil end
+                return self[_tensor_data][index]
+            end,
+
+            get_dimensions = function(self)
+                local out = {}
+                for i = 1, #self[_tensor_dim] do out[i] = self[_tensor_dim][i] end
+                return out
+            end,
+
+            serialize = function(self)
+                local function encode_length_value(prefix, value)
+                    return prefix .. _g_tostring(#value) .. ":" .. value
+                end
+
+                local encode_value
+                local function encode_tensor(tensor, seen)
+                    if seen[tensor] then _error("In Tensor.serialize: cyclic tensor reference cannot be serialized") end
+                    seen[tensor] = true
+
+                    local dims = {}
+                    for i = 1, #tensor[_tensor_dim] do
+                        dims[i] = _g_tostring(tensor[_tensor_dim][i])
+                    end
+
+                    local values = {}
+                    for i = 1, tensor:_numel() do
+                        values[i] = encode_value(tensor[_tensor_data][i], seen)
+                    end
+
+                    seen[tensor] = nil
+                    return "Tensor[" .. _g_concat(dims, ",") .. "](" .. _g_concat(values, ",") .. ")"
+                end
+
+                encode_value = function(value, seen)
+                    local value_type = _g_typeof(value)
+                    if value == nil then return "z" end
+                    if value_type == _native_boolean_t then return value and "b1" or "b0" end
+                    if value_type == _native_number_t then
+                        local text
+                        if value ~= value then
+                            text = "nan"
+                        elseif value == _g_positive_infinity then
+                            text = "inf"
+                        elseif value == _g_negative_infinity then
+                            text = "-inf"
+                        else
+                            text = _g_tostring(value)
+                        end
+                        return encode_length_value("n", text)
+                    elseif value_type == _native_string_t then
+                        return encode_length_value("s", value)
+                    elseif value_type == _native_table_t then
+                        local object_type = value[_object_type]
+                        if object_type == _boolean_t then
+                            return "B" .. (value[_boolean_value] and "b1" or "b0")
+                        elseif object_type == _string_t then
+                            return "S" .. encode_length_value("s", value[_string_value])
+                        elseif object_type == _tensor_t then
+                            return "X" .. encode_tensor(value, seen)
+                        end
+
+                        if seen[value] then _error("In Tensor.serialize: cyclic table reference cannot be serialized") end
+                        seen[value] = true
+                        local entries = {}
+                        local count = 0
+                        for key, item in _g_pairs(value) do
+                            count = count + 1
+                            entries[#entries + 1] = encode_value(key, seen)
+                            entries[#entries + 1] = encode_value(item, seen)
+                        end
+                        seen[value] = nil
+                        return "t" .. _g_tostring(count) .. "{" .. _g_concat(entries, ",") .. "}"
+                    end
+
+                    _error("In Tensor.serialize: unsupported element type `", value_type, "`")
+                    return nil
+                end
+
+                return encode_tensor(self, {})
+            end,
+
+            deserialize = function(self, text)
+                _assert_arg_is_string("Tensor.deserialize", 1, text)
+
+                local position = 1
+                local text_length = #text
+
+                local function fail(message)
+                    _error("In Tensor.deserialize: ", message, " at character ", position)
+                end
+
+                local function skip_space()
+                    while position <= text_length do
+                        local character = _g_string_sub(text, position, position)
+                        if not _g_string_match(character, "%s") then break end
+                        position = position + 1
+                    end
+                end
+
+                local function expect(token)
+                    skip_space()
+                    if _g_string_sub(text, position, position + #token - 1) ~= token then
+                        fail("expected `" .. token .. "`")
+                    end
+                    position = position + #token
+                end
+
+                local function read_unsigned()
+                    skip_space()
+                    local first = position
+                    while position <= text_length do
+                        local character = _g_string_sub(text, position, position)
+                        if not _g_string_match(character, "%d") then break end
+                        position = position + 1
+                    end
+                    if first == position then fail("expected an unsigned integer") end
+                    return _g_tonumber(_g_string_sub(text, first, position - 1))
+                end
+
+                local function read_length_value(prefix)
+                    expect(prefix)
+                    local length = read_unsigned()
+                    expect(":")
+                    if length > text_length - position + 1 then fail("value exceeds input length") end
+                    local value = _g_string_sub(text, position, position + length - 1)
+                    position = position + length
+                    return value
+                end
+
+                local read_value
+                local function read_tensor()
+                    expect("Tensor[")
+                    local dims = {}
+                    repeat
+                        dims[#dims + 1] = read_unsigned()
+                        skip_space()
+                        local character = _g_string_sub(text, position, position)
+                        if character == "," then
+                            position = position + 1
+                        elseif character == "]" then
+                            break
+                        else
+                            fail("expected `,` or `]` in dimensions")
+                        end
+                    until false
+                    expect("]")
+                    expect("(")
+
+                    local count = 1
+                    for i = 1, #dims do count = count * dims[i] end
+                    local data = {}
+                    for i = 1, count do
+                        data[i] = read_value()
+                        if i < count then expect(",") end
+                    end
+                    expect(")")
+                    return Tensor(data, _g_unpack(dims, 1, #dims))
+                end
+
+                read_value = function()
+                    skip_space()
+                    local token = _g_string_sub(text, position, position)
+                    if token == "n" then
+                        local value = read_length_value("n")
+                        if value == "nan" then return _g_nan end
+                        if value == "inf" then return _g_positive_infinity end
+                        if value == "-inf" then return _g_negative_infinity end
+                        local number = _g_tonumber(value)
+                        if number == nil then fail("invalid number") end
+                        return number
+                    elseif token == "s" then
+                        return read_length_value("s")
+                    elseif token == "b" then
+                        expect("b")
+                        local value = _g_string_sub(text, position, position)
+                        if value == "1" then
+                            position = position + 1
+                            return true
+                        elseif value == "0" then
+                            position = position + 1
+                            return false
+                        end
+                        fail("invalid boolean")
+                    elseif token == "z" then
+                        position = position + 1
+                        return nil
+                    elseif token == "B" then
+                        position = position + 1
+                        local value = read_value()
+                        if _g_typeof(value) ~= _native_boolean_t then fail("Boolean wrapper requires a boolean") end
+                        return Boolean(value)
+                    elseif token == "S" then
+                        position = position + 1
+                        local value = read_value()
+                        if _g_typeof(value) ~= _native_string_t then fail("String wrapper requires a string") end
+                        return String(value)
+                    elseif token == "X" then
+                        position = position + 1
+                        return read_tensor()
+                    elseif token == "t" then
+                        position = position + 1
+                        local count = read_unsigned()
+                        expect("{")
+                        local out = {}
+                        for _ = 1, count do
+                            local key = read_value()
+                            if key == nil then fail("table key cannot be nil") end
+                            expect(",")
+                            local value = read_value()
+                            out[key] = value
+                            if _ < count then expect(",") end
+                        end
+                        expect("}")
+                        return out
+                    end
+                    fail("unknown value token")
+                end
+
+                local decoded = read_tensor()
+                skip_space()
+                if position <= text_length then fail("unexpected trailing content") end
+                self[_tensor_data] = decoded[_tensor_data]
+                self[_tensor_dim] = decoded[_tensor_dim]
+                self[_tensor_iterator] = 0
+                self[_tensor_n_rows] = self[_tensor_dim][1] or 1
+                self[_tensor_n_columns] = self[_tensor_dim][2] or 1
+                return self
+            end,
+
+            print = function(self)
+                _print(self:serialize())
+                return self
+            end,
+
+            apply = function(self, f)
+                _assert_arg_is_function("Tensor.apply", 1, f)
+                local visited = {}
+
+                local function apply_tensor(tensor)
+                    if visited[tensor] then return end
+                    visited[tensor] = true
+                    for i = 1, tensor:_numel() do
+                        local value = tensor[_tensor_data][i]
+                        if _g_typeof(value) == _native_table_t and value[_object_type] == _tensor_t then
+                            apply_tensor(value)
+                        else
+                            local result = _g_call(f, value)
+                            if result == nil then
+                                _error("In Tensor.apply: callback returned nil at element ", i)
+                            end
+                            tensor[_tensor_data][i] = result
+                        end
+                    end
+                end
+
+                apply_tensor(self)
+                return self
+            end,
+
+            collect = function(self, f)
+                _assert_arg_is_function("Tensor.collect", 1, f)
+                return self:clone():apply(f)
+            end,
+
+            unpack = function(self)
+                return _g_unpack(self[_tensor_data], 1, self:_numel())
+            end,
+
+            clone = function(self)
+                local out = _g_setmetatable({
+                    [_object_type] = _tensor_t,
+                    [_tensor_data] = {},
+                    [_tensor_dim] = self:get_dimensions(),
+                    [_tensor_iterator] = self[_tensor_iterator] or 0,
+                    [_tensor_n_rows] = self[_tensor_n_rows] or 1,
+                    [_tensor_n_columns] = self[_tensor_n_columns] or 1
+                }, Tensor)
+                local seen = { [self] = out }
+                for i = 1, self:_numel() do
+                    out[_tensor_data][i] = self:_copy_value(self[_tensor_data][i], seen)
+                end
+                return out
+            end,
+
+            equals = function(self, other)
+                _assert_arg_is_tensor("Tensor.equals", 1, other)
+                if #self[_tensor_dim] ~= #other[_tensor_dim] then return Boolean(false) end
+                for i = 1, #self[_tensor_dim] do
+                    if self[_tensor_dim][i] ~= other[_tensor_dim][i] then return Boolean(false) end
+                end
+                if self:_numel() ~= other:_numel() then return Boolean(false) end
+                local seen = {}
+                for i = 1, self:_numel() do
+                    if not self:_equals_value(self[_tensor_data][i], other[_tensor_data][i], seen) then
+                        return Boolean(false)
+                    end
+                end
+                return Boolean(true)
+            end,
+
+            reshape = function(self, ...)
+                local count = _vararg_n(...)
+                if count == 1 and _g_typeof(_vararg_i(1, ...)) == _native_table_t then
+                    local dimensions = _vararg_i(1, ...)
+                    count = #dimensions
+                    local out = {}
+                    for i = 1, count do out[i] = dimensions[i] end
+                    dimensions = out
+                    if count == 0 then _error("In Tensor.reshape: at least one dimension is required") end
+                    local n = 1
+                    for i = 1, count do
+                        local value = dimensions[i]
+                        _assert_arg_is_number("Tensor.reshape", i, value)
+                        if value < 0 or value ~= _g_floor(value) then
+                            _error("In Tensor.reshape: dimension #", i, " must be a non-negative integer")
+                        end
+                        n = n * value
+                    end
+                    if n ~= self:_numel() then
+                        _error("In Tensor.reshape: cannot reshape ", self:_numel(), " elements into ", _g_concat(dimensions, "x"))
+                    end
+                    self[_tensor_dim] = dimensions
+                else
+                    if count == 0 then _error("In Tensor.reshape: at least one dimension is required") end
+                    local dimensions = {}
+                    local n = 1
+                    for i = 1, count do
+                        local value = _vararg_i(i, ...)
+                        _assert_arg_is_number("Tensor.reshape", i, value)
+                        if value < 0 or value ~= _g_floor(value) then
+                            _error("In Tensor.reshape: dimension #", i, " must be a non-negative integer")
+                        end
+                        dimensions[i] = value
+                        n = n * value
+                    end
+                    if n ~= self:_numel() then
+                        _error("In Tensor.reshape: cannot reshape ", self:_numel(), " elements into ", _g_concat(dimensions, "x"))
+                    end
+                    self[_tensor_dim] = dimensions
+                end
+                self[_tensor_n_rows] = self[_tensor_dim][1] or 1
+                self[_tensor_n_columns] = self[_tensor_dim][2] or 1
+                self:reset()
+                return self
+            end,
+
+            append = function(self, ...)
+                local argument_count = _vararg_n(...)
+                if argument_count == 0 then return self end
+
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                local slice_size = 1
+                for i = 2, rank do slice_size = slice_size * dims[i] end
+                local additions = {}
+                local added_slices = 0
+
+                if rank == 1 then
+                    for i = 1, argument_count do
+                        local value = _vararg_i(i, ...)
+                        if value == nil then _error("In Tensor.append: nil elements are not supported") end
+                        additions[#additions + 1] = value
+                        added_slices = added_slices + 1
+                    end
+                else
+                    for i = 1, argument_count do
+                        local value = _vararg_i(i, ...)
+                        _assert_arg_is_tensor("Tensor.append", i, value)
+                        local value_dims = value[_tensor_dim]
+                        local value_rank = #value_dims
+                        if value_rank == rank - 1 then
+                            for d = 1, rank - 1 do
+                                if value_dims[d] ~= dims[d + 1] then
+                                    _error("In Tensor.append: slice #", i, " has incompatible dimensions")
+                                end
+                            end
+                            if value:_numel() ~= slice_size then
+                                _error("In Tensor.append: slice #", i, " has an incompatible element count")
+                            end
+                            for j = 1, slice_size do additions[#additions + 1] = value[_tensor_data][j] end
+                            added_slices = added_slices + 1
+                        elseif value_rank == rank then
+                            for d = 2, rank do
+                                if value_dims[d] ~= dims[d] then
+                                    _error("In Tensor.append: tensor #", i, " has incompatible trailing dimensions")
+                                end
+                            end
+                            for j = 1, value:_numel() do additions[#additions + 1] = value[_tensor_data][j] end
+                            added_slices = added_slices + value_dims[1]
+                        else
+                            _error("In Tensor.append: argument #", i, " must be a tensor slice or a tensor with matching rank")
+                        end
+                    end
+                end
+
+                for i = 1, #additions do
+                    self[_tensor_data][self:_numel() + i] = additions[i]
+                end
+                dims[1] = dims[1] + added_slices
+                self[_tensor_n_rows] = dims[1]
+                self:reset()
+                return self
+            end,
+
+            prepend = function(self, ...)
+                local argument_count = _vararg_n(...)
+                if argument_count == 0 then return self end
+
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                local slice_size = 1
+                for i = 2, rank do slice_size = slice_size * dims[i] end
+                local additions = {}
+                local added_slices = 0
+
+                if rank == 1 then
+                    for i = 1, argument_count do
+                        local value = _vararg_i(i, ...)
+                        if value == nil then _error("In Tensor.prepend: nil elements are not supported") end
+                        additions[#additions + 1] = value
+                        added_slices = added_slices + 1
+                    end
+                else
+                    for i = 1, argument_count do
+                        local value = _vararg_i(i, ...)
+                        _assert_arg_is_tensor("Tensor.prepend", i, value)
+                        local value_dims = value[_tensor_dim]
+                        local value_rank = #value_dims
+                        if value_rank == rank - 1 then
+                            for d = 1, rank - 1 do
+                                if value_dims[d] ~= dims[d + 1] then
+                                    _error("In Tensor.prepend: slice #", i, " has incompatible dimensions")
+                                end
+                            end
+                            if value:_numel() ~= slice_size then
+                                _error("In Tensor.prepend: slice #", i, " has an incompatible element count")
+                            end
+                            for j = 1, slice_size do additions[#additions + 1] = value[_tensor_data][j] end
+                            added_slices = added_slices + 1
+                        elseif value_rank == rank then
+                            for d = 2, rank do
+                                if value_dims[d] ~= dims[d] then
+                                    _error("In Tensor.prepend: tensor #", i, " has incompatible trailing dimensions")
+                                end
+                            end
+                            for j = 1, value:_numel() do additions[#additions + 1] = value[_tensor_data][j] end
+                            added_slices = added_slices + value_dims[1]
+                        else
+                            _error("In Tensor.prepend: argument #", i, " must be a tensor slice or a tensor with matching rank")
+                        end
+                    end
+                end
+
+                local out = {}
+                for i = 1, #additions do out[#out + 1] = additions[i] end
+                for i = 1, self:_numel() do out[#out + 1] = self[_tensor_data][i] end
+                self[_tensor_data] = out
+                dims[1] = dims[1] + added_slices
+                self[_tensor_n_rows] = dims[1]
+                self:reset()
+                return self
+            end,
+
+            reverse = function(self, ...)
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                local axis_count = _vararg_n(...)
+                if axis_count == 0 then axis_count = 1 end
+                local n = self:_numel()
+
+                for argument_index = 1, axis_count do
+                    local axis = axis_count == 1 and _vararg_n(...) == 0 and 1 or _coerce_number(_vararg_i(argument_index, ...))
+                    if axis ~= _g_floor(axis) or axis < 1 or axis > rank then
+                        _error("In Tensor.reverse: dimension must be an integer between 1 and ", rank)
+                    end
+                    local stride = 1
+                    for d = axis + 1, rank do stride = stride * dims[d] end
+                    local out = {}
+                    for i = 0, n - 1 do
+                        local coordinate = _g_floor(i / stride) % dims[axis]
+                        local source = i + (dims[axis] - 1 - 2 * coordinate) * stride
+                        out[i + 1] = self[_tensor_data][source + 1]
+                    end
+                    self[_tensor_data] = out
+                end
+
+                self:reset()
+                return self
+            end,
+
+            interlace = function(self, ...)
+                local argument_count = _vararg_n(...)
+                if argument_count == 0 then return self end
+
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                local slice_size = 1
+                for i = 2, rank do slice_size = slice_size * dims[i] end
+                local other_data = {}
+                local other_slices = 0
+
+                for i = 1, argument_count do
+                    local value = _vararg_i(i, ...)
+                    if rank == 1 then
+                        if _g_typeof(value) == _native_table_t and value[_object_type] == _tensor_t and #value[_tensor_dim] == 1 then
+                            for j = 1, value:_numel() do other_data[#other_data + 1] = value[_tensor_data][j] end
+                            other_slices = other_slices + value[_tensor_dim][1]
+                        else
+                            if value == nil then _error("In Tensor.interlace: nil elements are not supported") end
+                            other_data[#other_data + 1] = value
+                            other_slices = other_slices + 1
+                        end
+                    else
+                        _assert_arg_is_tensor("Tensor.interlace", i, value)
+                        local value_dims = value[_tensor_dim]
+                        if #value_dims == rank - 1 then
+                            for d = 1, rank - 1 do
+                                if value_dims[d] ~= dims[d + 1] then
+                                    _error("In Tensor.interlace: slice #", i, " has incompatible dimensions")
+                                end
+                            end
+                            for j = 1, slice_size do other_data[#other_data + 1] = value[_tensor_data][j] end
+                            other_slices = other_slices + 1
+                        elseif #value_dims == rank then
+                            for d = 2, rank do
+                                if value_dims[d] ~= dims[d] then
+                                    _error("In Tensor.interlace: tensor #", i, " has incompatible trailing dimensions")
+                                end
+                            end
+                            for j = 1, value:_numel() do other_data[#other_data + 1] = value[_tensor_data][j] end
+                            other_slices = other_slices + value_dims[1]
+                        else
+                            _error("In Tensor.interlace: argument #", i, " must be a tensor slice or a tensor with matching rank")
+                        end
+                    end
+                end
+
+                local out = {}
+                local left_count = dims[1]
+                local right_count = other_slices
+                local max_count = _g_max(left_count, right_count)
+                for row = 1, max_count do
+                    if row <= left_count then
+                        local first = (row - 1) * slice_size + 1
+                        for j = 0, slice_size - 1 do out[#out + 1] = self[_tensor_data][first + j] end
+                    end
+                    if row <= right_count then
+                        local first = (row - 1) * slice_size + 1
+                        for j = 0, slice_size - 1 do out[#out + 1] = other_data[first + j] end
+                    end
+                end
+                self[_tensor_data] = out
+                dims[1] = left_count + right_count
+                self[_tensor_n_rows] = dims[1]
+                self:reset()
+                return self
+            end,
+
+            shuffle = function(self, axis)
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                axis = axis == nil and 1 or _coerce_number(axis)
+                if axis ~= _g_floor(axis) or axis < 1 or axis > rank then
+                    _error("In Tensor.shuffle: dimension must be an integer between 1 and ", rank)
+                end
+
+                local inner = 1
+                for d = axis + 1, rank do inner = inner * dims[d] end
+                local prefix_count = 1
+                for d = 1, axis - 1 do prefix_count = prefix_count * dims[d] end
+                local axis_size = dims[axis]
+                local block_size = axis_size * inner
+
+                for prefix = 0, prefix_count - 1 do
+                    local base = prefix * block_size
+                    for i = axis_size, 2, -1 do
+                        local j = _g_random(i)
+                        if i ~= j then
+                            for offset = 0, inner - 1 do
+                                local a = base + (i - 1) * inner + offset + 1
+                                local b = base + (j - 1) * inner + offset + 1
+                                self[_tensor_data][a], self[_tensor_data][b] = self[_tensor_data][b], self[_tensor_data][a]
+                            end
+                        end
+                    end
+                end
+                self:reset()
+                return self
+            end,
+
+            contains = function(self, ...)
+                local function matches_value(value, target)
+                    if self:_equals_value(value, target, {}) then return true end
+                    if _g_typeof(value) == _native_table_t and value[_object_type] == _string_t then
+                        if _g_typeof(target) == _native_string_t then return value[_string_value] == target end
+                        if _g_typeof(target) == _native_table_t and target[_object_type] == _string_t then
+                            return value[_string_value] == target[_string_value]
+                        end
+                    elseif _g_typeof(value) == _native_table_t and value[_object_type] == _boolean_t then
+                        if _g_typeof(target) == _native_boolean_t then return value[_boolean_value] == target end
+                        if _g_typeof(target) == _native_table_t and target[_object_type] == _boolean_t then
+                            return value[_boolean_value] == target[_boolean_value]
+                        end
+                    elseif _g_typeof(target) == _native_table_t and target[_object_type] == _string_t
+                        and _g_typeof(value) == _native_string_t
+                    then
+                        return value == target[_string_value]
+                    elseif _g_typeof(target) == _native_table_t and target[_object_type] == _boolean_t
+                        and _g_typeof(value) == _native_boolean_t
+                    then
+                        return value == target[_boolean_value]
+                    end
+                    return false
+                end
+
+                local function matches(tensor, target, visited)
+                    if visited[tensor] then return false end
+                    visited[tensor] = true
+                    for i = 1, tensor:_numel() do
+                        local value = tensor[_tensor_data][i]
+                        if matches_value(value, target) then return true end
+                        if _g_typeof(value) == _native_table_t and value[_object_type] == _tensor_t then
+                            if matches(value, target, visited) then return true end
+                        end
+                    end
+                    return false
+                end
+
+                for i = 1, _vararg_n(...) do
+                    if matches(self, _vararg_i(i, ...), {}) then return Boolean(true) end
+                end
+                return Boolean(false)
+            end,
+
+            at = function(self, ...)
+                local index_count = _vararg_n(...)
+                local dims = self[_tensor_dim]
+                local rank = #dims
+                if index_count == 0 then _error("In Tensor.at: at least one index is required") end
+                if index_count > rank then
+                    _error("In Tensor.at: received ", index_count, " indices for a ", rank, "-dimensional tensor")
+                end
+
+                local strides = self:_strides()
+                local offset = 0
+                for axis = 1, index_count do
+                    local index = _coerce_number(_vararg_i(axis, ...))
+                    if index ~= _g_floor(index) then _error("In Tensor.at: index #", axis, " must be an integer") end
+                    if index < 0 then index = dims[axis] + index + 1 end
+                    if index < 1 or index > dims[axis] then return nil end
+                    offset = offset + (index - 1) * strides[axis]
+                end
+
+                if index_count == rank then return self[_tensor_data][offset + 1] end
+
+                local remaining_dims = {}
+                for i = index_count + 1, rank do remaining_dims[#remaining_dims + 1] = dims[i] end
+                local count = 1
+                for i = 1, #remaining_dims do count = count * remaining_dims[i] end
+                local out = {}
+                for i = 1, count do out[i] = self[_tensor_data][offset + i] end
+                return Tensor(out, _g_unpack(remaining_dims, 1, #remaining_dims))
+            end,
+
+            sub = function(self, start_i, end_i)
+                local dims = self[_tensor_dim]
+                local count = dims[1]
+                start_i = start_i == nil and 1 or _coerce_number(start_i)
+                end_i = end_i == nil and count or _coerce_number(end_i)
+                if start_i ~= _g_floor(start_i) or end_i ~= _g_floor(end_i) then
+                    _error("In Tensor.sub: indices must be integers")
+                end
+                if start_i < 0 then start_i = count + start_i + 1 end
+                if end_i < 0 then end_i = count + end_i + 1 end
+                start_i = _g_max(1, start_i)
+                end_i = _g_min(count, end_i)
+
+                local new_dims = self:get_dimensions()
+                local first_count = _g_max(0, end_i - start_i + 1)
+                new_dims[1] = first_count
+                local slice_size = 1
+                for i = 2, #dims do slice_size = slice_size * dims[i] end
+                local out = {}
+                if first_count > 0 then
+                    local first = (start_i - 1) * slice_size + 1
+                    for i = 0, first_count * slice_size - 1 do
+                        out[#out + 1] = self[_tensor_data][first + i]
+                    end
+                end
+                return Tensor(out, _g_unpack(new_dims, 1, #new_dims))
+            end,
+
+            as_boolean = function(self)
+                return self:apply(_coerce_boolean)
+            end,
+
+            as_string = function(self)
+                return self:apply(_coerce_string)
+            end,
+
+            from_ascii = function(self)
+                return self:apply(function(value)
+                    local codepoint = _coerce_number(value)
+                    if codepoint ~= _g_floor(codepoint) or codepoint < 0 or codepoint > 127 then
+                        _error("In Tensor.from_ascii: value is not an ASCII code")
+                    end
+                    return _g_utf8_char(codepoint)
+                end)
+            end,
+
+            to_ascii = function(self)
+                return self:apply(function(value)
+                    local text = _coerce_string(value)
+                    local length = _g_utf8_len(text)
+                    if length ~= 1 then _error("In Tensor.to_ascii: each element must contain exactly one character") end
+                    local codepoint
+                    for _, value_codepoint in _g_utf8_codes(text) do codepoint = value_codepoint end
+                    if codepoint > 127 then _error("In Tensor.to_ascii: character is not ASCII") end
+                    return codepoint
+                end)
+            end,
         }
+        Tensor.__index = Tensor
 
         _g_setmetatable(Tensor, {
             __call = function(_, data, ...)
-                _assert_arg_is_table(data, "Tensor", 1)
-                for i = 1, _vararg_n(...) do
-                    _assert_arg_is_number(_vararg_i, 1 + i, ...)
+                _assert_arg_is_table("Tensor", 1, data)
+                local dimension_count = _vararg_n(...)
+                if dimension_count == 0 then
+                    _error("In Tensor: at least one dimension is required")
                 end
 
-                local self = _g_setmetatable({}, Tensor)
-                self[_tensor_data] = data
-                self[_tensor_dim] = { ... }
-                return self
+                local dimensions = {}
+                local element_count = 1
+                for i = 1, dimension_count do
+                    local dimension = _vararg_i(i, ...)
+                    _assert_arg_is_number("Tensor", i + 1, dimension)
+                    if dimension < 0 or dimension ~= _g_floor(dimension) then
+                        _error("In Tensor: dimension #", i, " must be a non-negative integer")
+                    end
+                    dimensions[i] = dimension
+                    element_count = element_count * dimension
+                end
+
+                if #data ~= element_count then
+                    _error("In Tensor: data contains ", #data, " elements, but dimensions require ", element_count)
+                end
+                for i = 1, element_count do
+                    if data[i] == nil then
+                        _error("In Tensor: data must be a dense array containing only non-nil elements")
+                    end
+                end
+                for key, value in _g_pairs(data) do
+                    if _g_typeof(key) ~= _native_number_t
+                        or key < 1 or key > element_count or key ~= _g_floor(key)
+                        or value == nil
+                    then
+                        _error("In Tensor: data must be a dense array containing only non-nil elements")
+                    end
+                end
+
+                local self = {
+                    [_object_type] = _tensor_t,
+                    [_tensor_data] = data,
+                    [_tensor_dim] = dimensions,
+                    [_tensor_iterator] = 0,
+                    [_tensor_n_rows] = dimensions[1] or 1,
+                    [_tensor_n_columns] = dimensions[2] or 1
+                }
+                return _g_setmetatable(self, Tensor)
             end
         })
 
         Scalar = function(x)
             local x_t = _g_typeof(x)
-            if x_t == _native_function_t or x_t == _native_table_t then
+            if x_t == _native_function_t then
+                x = _g_call(x)
+                x_t = _g_typeof(x)
+            end
+            if x_t == _native_table_t then
                 if x[_object_type] == _boolean_t then
                     x = x[_boolean_value]
-                elseif x[_object_type] == _tensor_t and #x[_tensor_dim] == 1 then
+                elseif x[_object_type] == _tensor_t and #x[_tensor_dim] == 1 and x[_tensor_dim][1] == 1 then
                     x = x[_tensor_data][1]
                 elseif x[_object_type] == _string_t then
                     x = x[_string_value]
@@ -926,17 +1874,20 @@ do
                     _error("In Scalar: wrong type for argument #1, expected `Scalar`, got `", x, "`")
                 end
             end
-
-            Tensor({ x }, 1)
+            return Tensor({ x }, 1)
         end
 
         Array = function(...)
-            Tensor({ ... }, _vararg_n(...))
+            local values = {}
+            for i = 1, _vararg_n(...) do values[i] = _vararg_i(i, ...) end
+            return Tensor(values, #values)
         end
     end -- Tensor
 end -- cache
 
 do
+    local _test_count = 0
+    local _test_failures = 0
     local _test = function(id, x)
         assert(type(id) == "string")
 
@@ -949,6 +1900,8 @@ do
         end
 
         assert(type(x) == "boolean", "In _test: condition does not evaluate to boolean")
+        _test_count = _test_count + 1
+        if not x then _test_failures = _test_failures + 1 end
         io.write(x and "[PASSED] " or "[FAILED] ", id, "\n")
     end
 
@@ -1073,9 +2026,9 @@ do
 
     local function sort_characters(value)
         local out = {}
-        for i = 1, #value do out[i] = _g_string_sub(value, i, i) end
+        for i = 1, #value do out[i] = string.sub(value, i, i) end
         table.sort(out)
-        return _g_concat(out)
+        return table.concat(out)
     end
 
     local shuffled_input = "aabccde"
@@ -1127,9 +2080,249 @@ do
     _test("string rejects invalid input",
         not pcall(function() String():deserialize("not a string") end)
             and not pcall(function() String("maybe"):as_boolean() end))
+
+
+    local function same_values(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            if a[i] ~= b[i] then return false end
+        end
+        return true
+    end
+
+    local function run_tensor(value)
+        local out = {}
+        for item in value do out[#out + 1] = tostring(item) end
+        return table.concat(out, " ")
+    end
+
+    local matrix = Tensor({ 1, 2, 3, 4, 5, 6 }, 2, 3)
+    _test("tensor constructor and dimensions",
+        matrix.type == "Tensor"
+            and matrix.dim[1] == 2 and matrix.dim[2] == 3
+            and matrix:get_dimensions()[1] == 2
+            and matrix:get_dimensions()[2] == 3
+            and matrix.n_rows == 2 and matrix.n_columns == 3)
+
+    local dimensions_copy = matrix:get_dimensions()
+    dimensions_copy[1] = 99
+    _test("tensor dimensions are returned defensively", matrix.dim[1] == 2)
+    _test("tensor row-major iteration", run_tensor(matrix) == "1 2 3 4 5 6")
+    _test("tensor repeated iteration", run_tensor(matrix) == "1 2 3 4 5 6")
+
+    local tensor_cursor = Tensor({ "a", false, 3 }, 3)
+    local tensor_first = tensor_cursor:next()
+    local tensor_second = tensor_cursor:next()
+    local tensor_previous = tensor_cursor:previous()
+    tensor_cursor:skip()
+    local tensor_skipped = tensor_cursor:next() == nil
+    tensor_cursor:reset()
+    _test("tensor cursor navigation",
+        tensor_first == "a" and tensor_second == false
+            and tensor_previous == "a" and tensor_skipped
+            and tensor_cursor:next() == "a")
+
+    _test("tensor multi-dimensional indexing",
+        matrix:at(2, 1) == 4
+            and matrix:at(-1, -1) == 6
+            and matrix:at(1, 4) == nil
+            and matrix:at(2):equals(Tensor({ 4, 5, 6 }, 3)):unpack())
+    _test("tensor partial indexing returns a sub-tensor",
+        matrix:at(1):equals(Tensor({ 1, 2, 3 }, 3)):unpack())
+
+    local cube = Tensor({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, 2, 2, 3)
+    _test("tensor rank-three indexing",
+        cube:at(2, 1, 2) == 8
+            and cube:at(1, 2):equals(Tensor({ 4, 5, 6 }, 3)):unpack()
+            and cube:at(-1, -1, -1) == 12)
+    _test("tensor leading-axis subrange",
+        matrix:sub(2):equals(Tensor({ 4, 5, 6 }, 1, 3)):unpack()
+            and matrix:sub(-1, -1):equals(Tensor({ 4, 5, 6 }, 1, 3)):unpack()
+            and matrix:sub(3, 2):equals(Tensor({}, 0, 3)):unpack())
+
+    _test("tensor reverse first axis",
+        Tensor({ 1, 2, 3, 4, 5, 6 }, 2, 3):reverse(1):equals(Tensor({ 4, 5, 6, 1, 2, 3 }, 2, 3)):unpack())
+    _test("tensor reverse inner axis",
+        Tensor({ 1, 2, 3, 4, 5, 6 }, 2, 3):reverse(2):equals(Tensor({ 3, 2, 1, 6, 5, 4 }, 2, 3)):unpack())
+    _test("tensor reverse multiple axes",
+        Tensor({ 1, 2, 3, 4, 5, 6 }, 2, 3):reverse(1, 2):equals(Tensor({ 6, 5, 4, 3, 2, 1 }, 2, 3)):unpack())
+
+    _test("tensor append and prepend rows",
+        Tensor({ 1, 2, 3, 4 }, 2, 2)
+            :append(Tensor({ 5, 6 }, 2))
+            :prepend(Tensor({ -1, 0 }, 1, 2))
+            :equals(Tensor({ -1, 0, 1, 2, 3, 4, 5, 6 }, 4, 2)):unpack())
+    _test("tensor append one-dimensional mixed values",
+        Tensor({ 1, "two" }, 2):append(Boolean(true), String("four"))
+                               :equals(Tensor({ 1, "two", Boolean(true), String("four") }, 4)):unpack())
+    _test("tensor interlace one-dimensional values",
+        Tensor({ 1, 3, 5 }, 3):interlace(2, 4, 6)
+                              :equals(Tensor({ 1, 2, 3, 4, 5, 6 }, 6)):unpack())
+    _test("tensor interlace multidimensional slices",
+        Tensor({ 1, 2, 3, 4 }, 2, 2):interlace(Tensor({ 5, 6 }, 1, 2))
+                                    :equals(Tensor({ 1, 2, 5, 6, 3, 4 }, 3, 2)):unpack())
+
+    local shuffled = Tensor({ 1, 2, 3, 4, 5, 6 }, 3, 2):shuffle(1)
+    local rows_preserved = {}
+    for i = 1, 3 do
+        local first = shuffled.data[(i - 1) * 2 + 1]
+        local second = shuffled.data[(i - 1) * 2 + 2]
+        rows_preserved[first] = second == first + 1
+    end
+    _test("tensor shuffle preserves multidimensional slices",
+        rows_preserved[1] and rows_preserved[3] and rows_preserved[5]
+            and (rows_preserved[1] and 1 or 0)
+            + (rows_preserved[3] and 1 or 0)
+            + (rows_preserved[5] and 1 or 0) == 3)
+
+    local nested_inner = Tensor({ 2, Boolean(true), String("nested") }, 3)
+    local nested_outer = Tensor({ 1, nested_inner, "end" }, 3)
+    _test("tensor contains native and wrapped values recursively",
+        nested_outer:contains(1):unpack()
+            and nested_outer:contains(Boolean(true)):unpack()
+            and nested_outer:contains("nested"):unpack()
+            and not nested_outer:contains("missing"):unpack())
+
+    local recursive = Tensor({ Tensor({ 1, 2 }, 2), 3 }, 2)
+    recursive:apply(function(value)
+        return type(value) == "number" and value * 10 or value
+    end)
+    _test("tensor apply recurses into nested tensors",
+        recursive.data[1]:equals(Tensor({ 10, 20 }, 2)):unpack()
+            and recursive.data[2] == 30)
+    local function_tensor = Tensor({ function() return 7 end, { value = 2 } }, 2)
+    function_tensor:apply(function(value)
+        if type(value) == "function" then return value() end
+        if type(value) == "table" then return value.value end
+        return value
+    end)
+    _test("tensor apply accepts function and native table elements",
+        function_tensor:equals(Tensor({ 7, 2 }, 2)):unpack())
+
+    local collect_source = Tensor({ Tensor({ 1, 2 }, 2), 3 }, 2)
+    local collected = collect_source:collect(function(value)
+        return type(value) == "number" and value + 1 or value
+    end)
+    _test("tensor collect is recursive and non-mutating",
+        collect_source.data[1]:equals(Tensor({ 1, 2 }, 2)):unpack()
+            and collect_source.data[2] == 3
+            and collected.data[1]:equals(Tensor({ 2, 3 }, 2)):unpack()
+            and collected.data[2] == 4)
+
+    local mixed = Tensor({ 1, true, "text", Boolean(false), String("wrapped") }, 5)
+    local mixed_clone = mixed:clone()
+    _test("tensor clone and deep equality",
+        mixed:equals(mixed_clone):unpack()
+            and mixed_clone ~= mixed
+            and mixed_clone.data ~= mixed.data
+            and mixed_clone.data[4] ~= mixed.data[4]
+            and mixed_clone.data[5] ~= mixed.data[5])
+    mixed_clone.data[5] = String("changed")
+    _test("tensor equality detects changed wrapped element", not mixed:equals(mixed_clone):unpack())
+
+    local table_element = { name = "original", nested = { 1, 2 } }
+    local table_tensor = Tensor({ table_element }, 1)
+    local table_clone = table_tensor:clone()
+    table_clone.data[1].nested[1] = 99
+    _test("tensor clone deep-copies native table elements",
+        table_tensor.data[1].nested[1] == 1 and table_clone.data[1].nested[1] == 99)
+
+    local reshaped = Tensor({ 1, 2, 3, 4, 5, 6 }, 6):reshape(2, 3)
+    _test("tensor reshape preserves row-major values",
+        reshaped:equals(Tensor({ 1, 2, 3, 4, 5, 6 }, 2, 3)):unpack()
+            and not pcall(function() reshaped:reshape(4, 2) end))
+
+    local boolean_tensor = Tensor({ "true", Boolean(false), 1, 0 }, 4):as_boolean()
+    _test("tensor boolean conversion",
+        same_values(boolean_tensor.data, { true, false, true, false }))
+    local string_tensor = Tensor({ 12, false, Boolean(true), String("x") }, 4):as_string()
+    _test("tensor string conversion",
+        same_values(string_tensor.data, { "12", "false", "true", "x" }))
+
+    local ascii_decoded = Tensor({ 65, 126 }, 2):from_ascii()
+    local ascii_encoded = Tensor({ "A", "~" }, 2):to_ascii()
+    _test("tensor ASCII conversion round trip",
+        same_values(ascii_decoded.data, { "A", "~" })
+            and same_values(ascii_encoded.data, { 65, 126 }))
+    local nested_ascii = Tensor({ Tensor({ 65, 66 }, 2), 67 }, 2):from_ascii()
+    _test("tensor ASCII conversion recurses into nested tensors",
+        nested_ascii.data[1]:equals(Tensor({ "A", "B" }, 2)):unpack()
+            and nested_ascii.data[2] == "C")
+    _test("tensor ASCII conversion rejects invalid values",
+        not pcall(function() Tensor({ 128 }, 1):from_ascii() end)
+            and not pcall(function() Tensor({ "é" }, 1):to_ascii() end)
+            and not pcall(function() Tensor({ "ab" }, 1):to_ascii() end))
+
+    local serializable = Tensor({
+        1, true, false, "comma, colon: and newline\n",
+        Boolean(false), String("wrapped (text)"),
+        { key = "value", [2] = false },
+        Tensor({ "inner", 2.5 }, 2)
+    }, 8)
+    local tensor_serialized = serializable:serialize()
+    local tensor_round_trip = Tensor({}, 0):deserialize(tensor_serialized)
+    _test("tensor serialization round trip with mixed nested values",
+        tensor_round_trip:equals(serializable):unpack()
+            and tostring(serializable) == tensor_serialized)
+    local keyed_table = {}
+    keyed_table[{ id = 1 }] = { value = "one" }
+    keyed_table[{ id = 2 }] = { value = "two" }
+    local keyed_tensor = Tensor({ keyed_table }, 1)
+    local keyed_round_trip = Tensor({}, 0):deserialize(keyed_tensor:serialize())
+    _test("tensor serialization preserves table keys and values",
+        keyed_tensor:equals(keyed_round_trip):unpack())
+
+    local cyclic_table = {}
+    cyclic_table.self = cyclic_table
+    local cyclic_table_tensor = Tensor({ cyclic_table }, 1)
+    _test("tensor clone and equality handle cyclic native tables",
+        cyclic_table_tensor:equals(cyclic_table_tensor:clone()):unpack()
+            and not pcall(function() cyclic_table_tensor:serialize() end))
+    _test("tensor serialization round trip special numbers",
+        Tensor({ 0 / 0, math.huge, -math.huge }, 3):serialize()
+            == Tensor({}, 0):deserialize(Tensor({ 0 / 0, math.huge, -math.huge }, 3):serialize()):serialize())
+    _test("tensor serialization rejects unsupported functions",
+        not pcall(function() Tensor({ function() end }, 1):serialize() end))
+    _test("tensor deserialization rejects malformed input",
+        not pcall(function() Tensor({}, 0):deserialize("Tensor[2](n1:1)") end)
+            and not pcall(function() Tensor({}, 0):deserialize("not a tensor") end))
+
+    _test("tensor empty dimensions and iteration",
+        run_tensor(Tensor({}, 0)) == ""
+            and Tensor({}, 0):serialize() == "Tensor[0]()")
+    _test("tensor constructor rejects invalid shapes",
+        not pcall(function() Tensor({ 1, 2 }, 3) end)
+            and not pcall(function() Tensor({ 1 }, -1) end)
+            and not pcall(function() Tensor({ 1 }, 1.5) end)
+            and not pcall(function() Tensor({ [1] = 1, [3] = 3 }, 3) end))
+    _test("tensor mutations reject nil elements",
+        not pcall(function() Tensor({ 1 }, 1):append(nil) end)
+            and not pcall(function() Tensor({ 1 }, 1):prepend(nil) end)
+            and not pcall(function() Tensor({ 1 }, 1):interlace(nil) end))
+
+    local cyclic_tensor = Tensor({ false }, 1)
+    cyclic_tensor.data[1] = cyclic_tensor
+    local cyclic_clone = cyclic_tensor:clone()
+    local cycle_callback_count = 0
+    cyclic_tensor:apply(function(value)
+        cycle_callback_count = cycle_callback_count + 1
+        return value
+    end)
+    _test("tensor clone and traversal handle cyclic tensor references",
+        cyclic_tensor:equals(cyclic_clone):unpack()
+            and cyclic_clone.data[1] == cyclic_clone
+            and cycle_callback_count == 0
+            and not pcall(function() cyclic_tensor:serialize() end))
+
+    io.write("\n", _test_count, " tests, ", _test_failures, " failures\n")
+    assert(_test_failures == 0, "test suite failed")
 end -- test
 
 return {
     Series = Series,
-    Boolean = Boolean
+    Boolean = Boolean,
+    String = String,
+    Tensor = Tensor,
+    Scalar = Scalar,
+    Array = Array
 }

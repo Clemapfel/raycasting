@@ -113,7 +113,7 @@ function ow.BouncePad:instantiate(object, stage, scene)
     }
     self._player_collision_light_offset_x, self._player_collision_light_offset_y = self._body:get_position()
 
-    self._body:signal_connect("collision_start", function(_, other_body, nx, ny, cx, cy)
+    self._body:signal_connect(self, "collision_start", function(_, other_body, nx, ny, cx, cy)
         local other = other_body:get_user_data()
         if other == nil or not other_body:has_tag(b2.Tag.PLAYER) then return end
 

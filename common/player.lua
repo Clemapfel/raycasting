@@ -393,7 +393,8 @@ end
 
 --- @brief [internal]
 function rt.Player:_connect_input()
-    self._input:signal_connect("pressed", function(_, which, count)
+    local signal_handler = self
+    self._input:signal_connect(signal_handler, "pressed", function(_, which, count)
         if which == rt.InputAction.JUMP then
             self._jump_button_is_down = true
             self._jump_button_is_down_elapsed = 0
@@ -442,7 +443,7 @@ function rt.Player:_connect_input()
         end
     end)
 
-    self._input:signal_connect("released", function(_, which, count)
+    self._input:signal_connect(signal_handler, "released", function(_, which, count)
         if which == rt.InputAction.JUMP then
             self._jump_button_is_down = false
             self._jump_button_is_down_elapsed = math.huge
@@ -471,7 +472,7 @@ function rt.Player:_connect_input()
         end
     end)
 
-    self._joystick_gesture:signal_connect("pressed", function(_, which, count)
+    self._joystick_gesture:signal_connect(signal_handler, "pressed", function(_, which, count)
         if self:get_is_disabled() then return end
 
         -- detect double tap gesture on joystick
@@ -493,13 +494,13 @@ function rt.Player:_connect_input()
         end
     end)
 
-    self._input:signal_connect("left_joystick_moved", function(_, x, y)
+    self._input:signal_connect(signal_handler, "left_joystick_moved", function(_, x, y)
         -- direction handled in joystick gesture
         self._joystick_position_x = x
         self._joystick_position_y = y
     end)
 
-    self._input:signal_connect("controller_button_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_pressed", function(_, which)
         local dpad_active = false
         if which == rt.ControllerButton.DPAD_UP then
             self._up_button_is_down = true
@@ -516,7 +517,7 @@ function rt.Player:_connect_input()
         end
     end)
 
-    self._input:signal_connect("controller_button_released", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_released", function(_, which)
         if which == rt.ControllerButton.DPAD_UP then
             self._up_button_is_down = false
         elseif which == rt.ControllerButton.DPAD_RIGHT then
@@ -537,7 +538,7 @@ function rt.Player:_connect_input()
         end
     end
 
-    self._input:signal_connect("keyboard_key_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "keyboard_key_pressed", function(_, which)
         if which == rt.KeyboardKey.G then
             swap_bubble()
         elseif which == rt.KeyboardKey.F then
@@ -545,7 +546,7 @@ function rt.Player:_connect_input()
         end
     end)
 
-    self._input:signal_connect("controller_button_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_pressed", function(_, which)
         if which == rt.ControllerButton.LEFT_SHOULDER
             or which == rt.ControllerButton.RIGHT_SHOULDER then
             swap_bubble()
@@ -2294,7 +2295,7 @@ function rt.Player:move_to_world(world)
     self:_update_bubble(self:get_is_bubble())
 
     -- reset history
-    self._world:signal_connect("step", function()
+    self._world:signal_connect(self, "step", function()
         local x, y = self:get_position()
         for i = 1, 2 * settings.position_history_n, 2 do
             self._position_history[i+0] = x
@@ -2439,7 +2440,7 @@ function rt.Player:teleport_to(x, y, relax_body)
         )
     end
 
-    self._world:signal_connect("step", function(_)
+    self._world:signal_connect(self, "step", function(_)
         self:_update_bubble(self:get_is_bubble()) -- enabled here
         return meta.DISCONNECT_SIGNAL
     end)
@@ -2971,7 +2972,7 @@ function rt.Player:relax()
         body:set_is_enabled(false)
     end
 
-    self._world:signal_connect("step", function(_)
+    self._world:signal_connect(self, "step", function(_)
         local is_bubble = self:get_is_bubble()
 
         for body in values(self._spring_bodies) do

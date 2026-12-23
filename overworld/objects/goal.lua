@@ -135,7 +135,7 @@ function ow.Goal:instantiate(object, stage, scene)
         )
     end
 
-    stage:signal_connect("initialized", function()
+    stage:signal_connect(self, "initialized", function()
         local _, _, w, h = self._bounds:unpack()
         local player = self._scene:get_player()
         self._body = b2.Body(self._stage:get_physics_world(), object:get_physics_body_type(),
@@ -178,7 +178,7 @@ function ow.Goal:instantiate(object, stage, scene)
         self._body:set_collides_with(collision_mask)
         self._body:set_collision_group(collision_group)
         self._body:set_is_sensor(true)
-        self._body:signal_connect("collision_start", function(_, other, nx, ny, x, y, x2, y2)
+        self._body:signal_connect(self, "collision_start", function(_, other, nx, ny, x, y, x2, y2)
             if self._is_shattered == false then
                 self._is_shattered = true
                 self._scene:stop_timer() -- measures sub-frame precision

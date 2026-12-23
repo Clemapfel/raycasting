@@ -190,7 +190,7 @@ function mn.KeybindingScene:instantiate()
         self._confirm_reset_to_default_dialog,
         self._keybinding_invalid_dialog
     ) do
-        dialog:signal_connect("presented", function()
+        dialog:signal_connect(self, "presented", function()
             self:_abort_listening()
         end)
     end
@@ -223,7 +223,7 @@ function mn.KeybindingScene:instantiate()
             end
         elseif which == rt.InputAction.RESET then
             if self:_was_modified() then
-                self._confirm_reset_to_default_dialog:signal_connect("selection", function(dialog, option)
+                self._confirm_reset_to_default_dialog:signal_connect(self, "selection", function(dialog, option)
                     if option == mn.MessageDialogOption.ACCEPT then
                         rt.GameState:load_default_input_binding()
                         self:_update_all_indicators()
@@ -255,30 +255,32 @@ function mn.KeybindingScene:instantiate()
         end
     end
 
+    local signal_handler = self
+
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "pressed", function(_, which)
         handle_input_action_pressed(which)
     end)
 
-    self._input:signal_connect("released", function(_, which)
+    self._input:signal_connect(signal_handler, "released", function(_, which)
         handle_input_action_released(which)
     end)
 
     self._joystick_gesture = rt.JoystickGestureDetector()
-    self._joystick_gesture:signal_connect("pressed", function(_, which)
+    self._joystick_gesture:signal_connect(signal_handler, "pressed", function(_, which)
         handle_input_action_pressed(which)
     end)
 
-    self._joystick_gesture:signal_connect("released", function(_, which)
+    self._joystick_gesture:signal_connect(signal_handler, "released", function(_, which)
         handle_input_action_released(which)
     end)
 
-    self._input:signal_connect("input_method_changed", function(_, new)
+    self._input:signal_connect(signal_handler, "input_method_changed", function(_, new)
         self:_abort_listening()
         self._abort_sound_handler = rt.SoundManager:play(sound_ids.back, { stop = self._abort_sound_handler })
     end)
 
-    self._input:signal_connect("keyboard_key_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "keyboard_key_pressed", function(_, which)
         if not self._listening_active then return end
         self._listening_item:set_keyboard_indicator(which)
         self._listening_active = false
@@ -286,7 +288,7 @@ function mn.KeybindingScene:instantiate()
         self._end_listen_sound_handler = rt.SoundManager:play(sound_ids.right, { stop = self._end_listen_sound_handler })
     end)
 
-    self._input:signal_connect("controller_button_pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "controller_button_pressed", function(_, which)
         if not self._listening_active then return end
         self._listening_item:set_controller_indicator(which)
         self._listening_active = false
@@ -541,7 +543,7 @@ function mn.KeybindingScene:_exit(save)
         end
 
         if not save or can_exit then
-            self._confirm_exit_dialog:signal_connect("selection", function(dialog, which)
+            self._confirm_exit_dialog:signal_connect(self, "selection", function(dialog, which)
                 if which == mn.MessageDialogOption.CANCEL then
                     -- noop
                     self._back_sound_handler = rt.SoundManager:play(sound_ids.back, { stop = self._back_sound_handler })

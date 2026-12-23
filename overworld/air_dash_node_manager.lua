@@ -58,7 +58,7 @@ function ow.AirDashNodeManager:instantiate(scene, stage)
 
     self._tether_allowed_timestamp = nil
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         if which == rt.InputAction.JUMP then
             local allow = true
             if self._tethered_node ~= nil then
@@ -76,7 +76,7 @@ function ow.AirDashNodeManager:instantiate(scene, stage)
         end
     end)
 
-    self._input:signal_connect("released", function(_, which)
+    self._input:signal_connect(self, "released", function(_, which)
         if which == rt.InputAction.JUMP then
             self._tether_allowed_timestamp = nil
         end
@@ -314,7 +314,7 @@ function ow.AirDashNodeManager:update(delta)
                 self:_tether(chain_node)
 
                 if self._chain_previous_node ~= nil then
-                    player:signal_connect("grounded", function(_)
+                    player:signal_connect(self, "grounded", function(_)
                         self._chain_previous_node = nil
                         return meta.DISCONNECT_SIGNAL
                     end)

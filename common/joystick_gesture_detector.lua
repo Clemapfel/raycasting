@@ -14,7 +14,7 @@ meta.add_signal(rt.JoystickGestureDetector,
 
 function rt.JoystickGestureDetector:instantiate()
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("left_joystick_moved", function(_, x, y)
+    self._input:signal_connect(self, "left_joystick_moved", function(_, x, y)
         self:_handle_joystick_moved(x, y)
     end)
 

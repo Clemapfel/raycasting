@@ -216,8 +216,8 @@ function ow.ResultScreenScene:instantiate()
                 self[function_name](self)
             end
 
-            option.blocked_node:signal_connect(rt.InputAction.CONFIRM, to_invoke)
-            option.unblocked_node:signal_connect(rt.InputAction.CONFIRM, to_invoke)
+            option.blocked_node:signal_connect(option, rt.InputAction.CONFIRM, to_invoke)
+            option.unblocked_node:signal_connect(option, rt.InputAction.CONFIRM, to_invoke)
 
             if self._option_first_blocked_node == nil then
                 self._option_first_blocked_node = option.blocked_node
@@ -311,7 +311,7 @@ function ow.ResultScreenScene:instantiate()
 
     -- input
     self._input = rt.InputSubscriber()
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(self, "pressed", function(_, which)
         self:_handle_button(which)
     end)
     self._input:deactivate()
@@ -344,7 +344,7 @@ function ow.ResultScreenScene:_spawn_fireworks(instance, x, y, hue)
 
         instance[batch_state] = instance[batch_state] + 1
 
-        self._fireworks:signal_connect("done", function(_, done_id)
+        self._fireworks:signal_connect(self, "done", function(_, done_id)
             if done_id == batch_id then
                 instance[batch_state] = instance[batch_state] - 1
                 if instance[batch_state] == 0 then instance[batch_state] = nil end
@@ -444,7 +444,7 @@ function ow.ResultScreenScene:size_allocate(x, y, width, height)
             b2.Segment(bottom_left_x, bottom_left_y, top_left_x, top_left_y)
         ) do
             local body = b2.Body(self._world, b2.BodyType.STATIC, 0, 0, shape)
-            body:signal_connect("collision_start", function(self_body, other_body, normal_x, normal_y, collision_x, collision_y)
+            body:signal_connect(self, "collision_start", function(self_body, other_body, normal_x, normal_y, collision_x, collision_y)
                 if other_body:has_tag(b2.Tag.PLAYER) then
                     local current_vx, current_vy = self._player_velocity_x, self._player_velocity_y
                     self._player_velocity_x, self._player_velocity_y = math.reflect(
@@ -694,7 +694,7 @@ function ow.ResultScreenScene:enter(player_x, player_y, player_vx, player_vy, sc
     self._fade_active = false
 
     self._frame:present()
-    self._frame:signal_connect("presented", function(_)
+    self._frame:signal_connect(self, "presented", function(_)
         self._animations_active = true
         return meta.DISCONNECT_SIGNAL
     end)
@@ -943,7 +943,7 @@ function ow.ResultScreenScene:_spawn_coin(x, y)
     local body = b2.Body(self._world, b2.BodyType.DYNAMIC, position_x, position_y, coin_shape)
     body:set_collision_group(rt.settings.player.bounce_collision_group)
     body:set_collides_with(rt.settings.player.bounce_collision_group)
-    body:signal_connect("collision_start", function(self_body, other_body, normal_x, normal_y, collision_x, collision_y)
+    body:signal_connect(self, "collision_start", function(self_body, other_body, normal_x, normal_y, collision_x, collision_y)
         if other_body:get_type() ~= b2.BodyType.STATIC then
             local entry = body:get_user_data()
             entry.velocity_x, entry.velocity_y = math.reflect(entry.velocity_x, entry.velocity_y, normal_x, normal_y)
@@ -1134,7 +1134,7 @@ function ow.ResultScreenScene:update(delta)
             else
                 local screen_h = self._camera:get_world_bounds().height
                 if self._fade_active ~= true and player_y > self._transition_final_y + 2 * screen_h then -- to make sure trail is off screen
-                    self._fade:signal_connect("hidden", function(_)
+                    self._fade:signal_connect(self, "hidden", function(_)
                         require "overworld.overworld_scene"
                         rt.SceneManager:set_scene(ow.OverworldScene, table.unpack(self._transition_next))
                         return meta.DISCONNECT_SIGNAL

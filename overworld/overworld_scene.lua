@@ -9,7 +9,6 @@ require "common.timer"
 require "common.control_indicator"
 require "overworld.stage"
 require "overworld.control_indicator_type"
-require "overworld.background"
 require "overworld.stage_title_card"
 require "overworld.time_attack_start_countdown"
 require "overworld.reveal_particle_effect"
@@ -79,7 +78,6 @@ function ow.OverworldScene:instantiate(state)
 
         _player = state:get_player(),
         _stage = nil, -- rt.Stage
-        _background = nil, -- ow.Background
 
         _pause_menu = mn.PauseMenu(self),
         _is_paused = false,
@@ -262,7 +260,9 @@ function ow.OverworldScene:instantiate(state)
     -- connect input
     self._input:deactivate()
 
-    DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
+    local signal_handler = self
+
+    DEBUG_INPUT:signal_connect(signal_handler, "keyboard_key_pressed", function(_, which)
         if which == rt.KeyboardKey.CIRCUMFLEX then
             local before_id = self._stage:get_id()
 
@@ -298,7 +298,7 @@ function ow.OverworldScene:instantiate(state)
         end
     end)
 
-    self._input:signal_connect("pressed", function(_, which)
+    self._input:signal_connect(signal_handler, "pressed", function(_, which)
         if which == rt.InputAction.PAUSE then
             if self._is_paused then
                 self:unpause()
@@ -317,7 +317,7 @@ function ow.OverworldScene:instantiate(state)
     end)
 
     -- dialogs
-    self._time_attack_mode_enter_dialog:signal_connect("selection", function(dialog, option)
+    self._time_attack_mode_enter_dialog:signal_connect(signal_handler, "selection", function(dialog, option)
         if self._stage == nil then return end
         if option == mn.MessageDialogOption.ACCEPT then
             self:set_stage(self._stage:get_id(), ow.StageEntryMode.TIME_ATTACK)
@@ -326,7 +326,7 @@ function ow.OverworldScene:instantiate(state)
         dialog:close()
     end)
 
-    self._time_attack_mode_exit_dialog:signal_connect("selection", function(dialog, option)
+    self._time_attack_mode_exit_dialog:signal_connect(signal_handler, "selection", function(dialog, option)
         if self._stage == nil then return end
         if option == mn.MessageDialogOption.ACCEPT then
             self:set_stage(self._stage:get_id(), ow.StageEntryMode.TITLE_CARD)
@@ -380,26 +380,26 @@ function ow.OverworldScene:instantiate(state)
         end
 
         local is_down = false
-        self._input:signal_connect("keyboard_key_pressed", function(_, which)
+        self._input:signal_connect(signal_handler, "keyboard_key_pressed", function(_, which)
             if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
                 set_override_active(not self._camera_override_active)
                 is_down = true
             end
         end)
 
-        self._input:signal_connect("keyboard_key_released", function(_, which)
+        self._input:signal_connect(signal_handler, "keyboard_key_released", function(_, which)
             if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
                 set_override_active(not self._camera_override_active)
                 is_down = false
             end
         end)
 
-        self._input:signal_connect("mouse_wheel_moved", function(_, _, dy)
+        self._input:signal_connect(signal_handler, "mouse_wheel_moved", function(_, _, dy)
             set_scale(self._camera_override_scale_motion:get_target() + dy * settings.scale_override_mouse_scroll_speed)
         end)
 
         -- translate by moving the mouse
-        self._input:signal_connect("mouse_moved", function(_, x, y)
+        self._input:signal_connect(signal_handler, "mouse_moved", function(_, x, y)
             if self._camera_override_active and is_down then
                 local cx, cy = 0.5 * love.graphics.getWidth(), 0.5 * love.graphics.getHeight()
                 local offset = math.distance(x, y, cx, cy)
@@ -409,16 +409,16 @@ function ow.OverworldScene:instantiate(state)
             end
         end)
 
-        self._input:signal_connect("right_joystick_moved", function(_, x, y)
+        self._input:signal_connect(signal_handler, "right_joystick_moved", function(_, x, y)
             set_override_active(true)
             set_offset_from_dxy(x, y)
         end)
 
-        self._input:signal_connect("left_trigger_moved", function(_, v, dv)
+        self._input:signal_connect(signal_handler, "left_trigger_moved", function(_, v, dv)
             set_override_active(v > 0.5)
         end)
 
-        self._input:signal_connect("right_trigger_moved", function(_, v, dv)
+        self._input:signal_connect(signal_handler, "right_trigger_moved", function(_, v, dv)
             set_scale(math.mix(
                 1, --rt.settings.overworld_scene.scale_override_min,
                 rt.settings.overworld_scene.scale_override_max,
@@ -456,9 +456,6 @@ function ow.OverworldScene:instantiate(state)
     tick:register(rt.TickFrequency.HZ_120, function(delta)
         if self._stage == nil or self._stage:get_is_loading_done() == false then return end
         if self._is_paused ~= true then
-            self._background:notify_camera_changed(self._camera)
-            self._background:update(delta)
-
             self._screenshot_needs_update = true
             self._player_canvas_needs_update = true
             self._bloom_needs_update = true
@@ -503,13 +500,6 @@ end
 
 --- @brief
 function ow.OverworldScene:set_stage(stage_id, entry_mode)
-    self._background = ow.Background(self, rt.GameState:stage_get_background_id(stage_id))
-
-    if self:get_is_realized() then
-        self._background:realize()
-        self._background:reformat(self:get_bounds():unpack())
-    end
-
     self._title_card:set_title(rt.GameState:get_stage_name(stage_id))
 
     if self._stage ~= nil and self._stage:get_id() == stage_id then
@@ -550,7 +540,6 @@ function ow.OverworldScene:realize()
     if self:already_realized() then return end
 
     for widget in range(
-        self._background,
         self._countdown,
         self._pause_menu,
         self._title_card,
@@ -599,7 +588,6 @@ function ow.OverworldScene:size_allocate(x, y, width, height)
     end
 
     for widget in range(
-        self._background,
         self._countdown,
         self._pause_menu,
         self._title_card,
@@ -639,14 +627,14 @@ function ow.OverworldScene:_set_state(next_state)
 
         self._countdown_x, self._countdown_y = self._stage:get_spawn_location()
 
-        self._fade:signal_connect("hidden", function(_)
+        self._fade:signal_connect(self, "hidden", function(_)
             reset()
             self._countdown:start()
             self:set_blur(0)
             return meta.DISCONNECT_SIGNAL
         end)
 
-        self._countdown:signal_connect("done", function(_)
+        self._countdown:signal_connect(self, "done", function(_)
             self:_set_state(_STATE_TIME_ATTACK)
             return meta.DISCONNECT_SIGNAL
         end)
@@ -668,7 +656,7 @@ function ow.OverworldScene:_set_state(next_state)
         self._queue_title_card_fade_out = true
         -- fade_out called in update
 
-        self._title_card:signal_connect("hidden", function(_)
+        self._title_card:signal_connect(self, "hidden", function(_)
             self._title_card_hold_elapsed = 0 -- start hold, cf. update
             self:_set_state(_STATE_GAMEPLAY)
             -- player can move during hold, moves as soon as stage is loaded
@@ -713,10 +701,7 @@ function ow.OverworldScene:draw()
     end
 
     local draw_below = function()
-        love.graphics.push()
-        love.graphics.origin()
-        self._background:draw()
-        love.graphics.pop()
+        self._stage:draw_background()
 
         local r, g, b, _ = rt.Palette.BLACK:unpack()
         love.graphics.setColor(r, g, b, self._fade_to_black_motion:get())
@@ -1151,7 +1136,7 @@ function ow.OverworldScene:restart()
         self._restart_active = true
         self._player:request_is_disabled(self, true)
         self._player:request_is_frozen(self, true)
-        self._fade:signal_connect("hidden", function(_)
+        self._fade:signal_connect(self, "hidden", function(_)
             self._stage:restart()
             self._player:request_is_disabled(self, nil)
             self._player:request_is_frozen(self, nil)
@@ -1186,9 +1171,4 @@ function ow.OverworldScene:_update_camera(delta)
 
     rt.SoundManager:set_player_position(self._camera:get_position())
 
-end
-
---- @brief
-function ow.OverworldScene:get_background()
-    return self._background
 end

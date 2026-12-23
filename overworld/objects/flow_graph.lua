@@ -4,7 +4,7 @@ ow.FlowGraphNode = meta.class("FlowGraphNode")
 
 --- @brief
 function ow.FlowGraphNode:instantiate(object, stage, scene)
-    stage:signal_connect("initialized", function()
+    stage:signal_connect(self, "initialized", function()
         self.object = object
         local next = object:get_object("next")
         if next ~= nil then
