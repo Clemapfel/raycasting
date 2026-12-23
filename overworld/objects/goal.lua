@@ -169,7 +169,7 @@ function ow.Goal:instantiate(object, stage, scene)
             )
 
             self._shatter_surface = ow.ShatterSurface(
-                self._scene, self._world,
+                self._stage,
                 x, y, width, height, self._rotation
             )
         end

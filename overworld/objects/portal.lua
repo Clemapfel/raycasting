@@ -323,7 +323,7 @@ function ow.Portal:update(delta)
             local duration = length / self._transition_velocity_magnitude
             local t = math.min(elapsed / duration, 1)
             t = rt.InterpolationFunctions.SINUSOID_EASE_IN_OUT(t)
-            self._scene:get_camera():request_position(self, path:at(t))
+            self._stage:get_camera():request_position(self, path:at(t))
 
             player_set_velocity(
                 self._transition_velocity_x,
@@ -359,7 +359,7 @@ function ow.Portal:update(delta)
             )
 
             local px, py = player:get_position()
-            self._scene:get_camera():request_position(self, px, py)
+            self._stage:get_camera():request_position(self, px, py)
 
             local ax, ay = math.add2(target._ax, target._ay, target_x, target_y)
             local bx, by = math.add2(target._bx, target._by, target_x, target_y)
@@ -378,7 +378,7 @@ function ow.Portal:update(delta)
                 player:request_is_ghost(self, nil)
                 player:request_is_disabled(self, nil)
                 player:request_is_trail_enabled(self, nil) -- safety
-                self._scene:get_camera():request_position(self, nil)
+                self._stage:get_camera():request_position(self, nil)
             else
                 update_stencil_body(self, false, self:get_position())
                 update_stencil_body(self._target, true, self._target:get_position())
@@ -462,5 +462,5 @@ function ow.Portal:reset()
         self._stage.portal_active_portal = nil
     end
 
-    self._scene:get_camera():request_position(self, nil)
+    self._stage:get_camera():request_position(self, nil)
 end

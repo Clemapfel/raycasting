@@ -158,7 +158,7 @@ function ow.PlayerRecorderBody:update(delta)
 
     local run_solver = true
     do
-        local aabb = self._scene:get_camera():get_world_bounds()
+        local aabb = self._stage:get_camera():get_world_bounds()
         local r = 4 * self._radius
         aabb.x = aabb.x - r
         aabb.y = aabb.y - r

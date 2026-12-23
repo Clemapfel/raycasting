@@ -64,7 +64,7 @@ end
 
 --- @brief
 function ow.CameraBounds:_bind()
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     if self._should_apply_bounds ~= false then
         camera:request_bounds(self, self._bounds)
     end
@@ -76,7 +76,7 @@ end
 
 --- @brief
 function ow.CameraBounds:_unbind()
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     if self._should_apply_bounds ~= nil then
         camera:remove_request_bounds(self)
     end

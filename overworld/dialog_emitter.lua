@@ -16,7 +16,8 @@ local _HIDDEN = 1
 local _REVEALED = 0
 
 --- @brief
-function ow.DialogEmitter:instantiate(scene, id, target)
+function ow.DialogEmitter:instantiate(stage, scene, id, target)
+    self._stage = stage
     self._scene = scene
 
     self._target = target -- may be nil
@@ -58,7 +59,7 @@ function ow.DialogEmitter:instantiate(scene, id, target)
     end)
 
     self._dialog_box:signal_connect(self, "speaker_changed", function(dialog_box, new_speaker, state)
-        local camera = self._scene:get_camera()
+        local camera = self._stage:get_camera()
         if new_speaker == rt.Translation.player_name then
             camera:move_to(self._scene:get_player():get_position())
         elseif self._target ~= nil and meta.is_function(self._target.get_position) then

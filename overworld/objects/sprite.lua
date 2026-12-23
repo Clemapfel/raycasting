@@ -66,7 +66,7 @@ end
 
 --- @brief
 function ow.Sprite:_draw()
-    if not self._scene:get_camera():get_world_bounds():overlaps(self._bounds) then return end
+    if not self._stage:get_camera():get_world_bounds():overlaps(self._bounds) then return end
     love.graphics.push()
 
     love.graphics.translate(self._origin_x, self._origin_y)

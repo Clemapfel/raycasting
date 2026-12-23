@@ -290,7 +290,7 @@ function ow.Eye:draw()
     _shading_shader:send("elapsed", rt.SceneManager:get_elapsed() + meta.hash(self))
     _shading_shader:send("direction", { self._iris_x / self._radius, self._iris_y / self._radius, 2 })
     _shading_shader:send("noise_texture", _noise_texture)
-    _shading_shader:send("screen_to_world_transform", self._scene:get_camera():get_transform():inverse())
+    _shading_shader:send("screen_to_world_transform", self._stage:get_camera():get_transform():inverse())
     self._sclera_highlight_mesh:draw()
     _shading_shader:unbind()
 

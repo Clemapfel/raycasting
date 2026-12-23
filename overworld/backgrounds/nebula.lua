@@ -3,7 +3,7 @@ require "common.widget"
 require "common.projection_3d"
 require "overworld.clouds"
 
-rt.settings.overworld.background = {
+rt.settings.overworld.nebula = {
     intensity = 0.9,
 
     n_particles = 1000,
@@ -48,9 +48,9 @@ rt.settings.overworld.background = {
 --- @class ow.NebulaBackground
 ow.NebulaBackground = meta.class("NebulaBackground", rt.Widget)
 
-local _particle_shader_no_bloom = rt.Shader("overworld/background_particles.glsl", { IS_BLOOM = 0 })
-local _particle_shader_bloom = rt.Shader("overworld/background_particles.glsl", { IS_BLOOM = 1 })
-local _glow_particle_texture_shader = rt.Shader("overworld/background_glow.glsl")
+local _particle_shader_no_bloom = rt.Shader("overworld/backgrounds/nebula_particles.glsl", { IS_BLOOM = 0 })
+local _particle_shader_bloom = rt.Shader("overworld/backgrounds/nebula_particles.glsl", { IS_BLOOM = 1 })
+local _glow_particle_texture_shader = rt.Shader("overworld/backgrounds/nebula_glow.glsl")
 
 local _instance_mesh_format = {
     { location = 0, name = rt.VertexAttribute.POSITION, format = "floatvec3" },
@@ -105,7 +105,7 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
     self._bounds = rt.AABB(x, y, width, height)
 
     self._projection = rt.Projection3D()
-    self._projection:set_fov(rt.settings.overworld.background.fov)
+    self._projection:set_fov(rt.settings.overworld.nebula.fov)
 
     self._particles = {}
     rt.random.push(1234)
@@ -119,7 +119,7 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
         [id_dodecahedron] = self:_init_dodecahedron_particle()
     }
 
-    local settings = rt.settings.overworld.background
+    local settings = rt.settings.overworld.nebula
     local probabilities = {
         [id_tetrahedron] = settings.tetrahedron_p,
         [id_octahedron] = settings.octahedron_p,
@@ -163,7 +163,7 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
     do
         local aspect = self._bounds.width / self._bounds.height
 
-        local settings = rt.settings.overworld.background
+        local settings = rt.settings.overworld.nebula
         local min_scale = settings.min_scale
         local max_scale = settings.max_scale
 
@@ -186,9 +186,9 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
         self._particle_bounds_dirty = true
         self:_update_particle_bounds()
 
-        local cell_size = rt.settings.overworld.background.cell_size
-        local shape_probability = rt.settings.overworld.background.cell_occupancy_chance
-        local bloom_probability = rt.settings.overworld.background.bloom_particle_chance
+        local cell_size = rt.settings.overworld.nebula.cell_size
+        local shape_probability = rt.settings.overworld.nebula.cell_occupancy_chance
+        local bloom_probability = rt.settings.overworld.nebula.bloom_particle_chance
 
         local padding = 0.01
 
@@ -348,7 +348,7 @@ function ow.NebulaBackground:size_allocate(x, y, width, height)
         max_x - min_x + 2 * padding, -- size
         max_y - min_y + 2 * padding,
         max_z - min_z,
-        rt.settings.overworld.background.fov,
+        rt.settings.overworld.nebula.fov,
         0, 0, 0, rt.random.number(0, 10e7) -- noise offset
     )
 
@@ -362,7 +362,7 @@ end
 
 --- @brief
 function ow.NebulaBackground:_draw()
-    local intensity = rt.settings.overworld.background.intensity
+    local intensity = rt.settings.overworld.nebula.intensity
     love.graphics.setColor(intensity, intensity, intensity, 1)
 
     local scale = self:_get_scale_factor()
@@ -370,14 +370,14 @@ function ow.NebulaBackground:_draw()
     local particle_transform = self._view_transform:clone()
     particle_transform:scale(scale, scale, 1)
     particle_transform:apply(self._scale_transform)
-    particle_transform:translate(0, 0, rt.settings.overworld.background.z_zoom)
+    particle_transform:translate(0, 0, rt.settings.overworld.nebula.z_zoom)
     particle_transform:apply(self._offset_transform)
     self._projection:set_view_transform(particle_transform)
 
     love.graphics.setDepthMode("less", true) -- write
 
     _particle_shader_no_bloom:bind()
-    _particle_shader_no_bloom:send("intensity", rt.settings.overworld.background.no_bloom_particle_intensity)
+    _particle_shader_no_bloom:send("intensity", rt.settings.overworld.nebula.no_bloom_particle_intensity)
     for entry in values(self._particles) do
         if entry.is_bloom == false then
             entry.instance_mesh:draw_instanced(entry.n_particles)
@@ -392,7 +392,7 @@ function ow.NebulaBackground:_draw()
     clouds_transform:translate(
         self._clouds_offset_x,
         self._clouds_offset_y,
-        rt.settings.overworld.background.z_zoom
+        rt.settings.overworld.nebula.z_zoom
     )
 
     self._projection:set_view_transform(clouds_transform)
@@ -405,7 +405,7 @@ function ow.NebulaBackground:_draw()
     self._projection:set_view_transform(particle_transform)
 
     _particle_shader_bloom:bind()
-    _particle_shader_bloom:send("intensity", rt.settings.overworld.background.bloom_particle_intensity)
+    _particle_shader_bloom:send("intensity", rt.settings.overworld.nebula.bloom_particle_intensity)
     for entry in values(self._particles) do
         if entry.is_bloom == true then
             entry.instance_mesh:draw_instanced(entry.n_particles)
@@ -430,7 +430,7 @@ function ow.NebulaBackground:draw_bloom()
     local scale = self:_get_scale_factor()
     particle_transform:scale(scale, scale, 1)
     particle_transform:apply(self._scale_transform)
-    particle_transform:translate(0, 0, rt.settings.overworld.background.z_zoom)
+    particle_transform:translate(0, 0, rt.settings.overworld.nebula.z_zoom)
     particle_transform:apply(self._offset_transform)
     self._projection:set_view_transform(particle_transform)
     _particle_shader_bloom:bind()
@@ -454,7 +454,7 @@ function ow.NebulaBackground:notify_camera_changed(camera)
     local aspect = self._bounds.width / self._bounds.height
     local fov = math.pi * self._projection:get_fov()
     local tan_half = math.tan(0.5 * fov)
-    local near_z = rt.settings.overworld.background.stage_z_position
+    local near_z = rt.settings.overworld.nebula.stage_z_position
 
     local half_h_near = tan_half * near_z
     local half_w_near = half_h_near * aspect
@@ -470,8 +470,8 @@ function ow.NebulaBackground:notify_camera_changed(camera)
     end
 
     -- Parallax offsets for clouds
-    self._clouds_offset_x = world_offset_x * rt.settings.overworld.background.cloud_x_offset_weight
-    self._clouds_offset_y = world_offset_y * rt.settings.overworld.background.cloud_y_offset_weight
+    self._clouds_offset_x = world_offset_x * rt.settings.overworld.nebula.cloud_x_offset_weight
+    self._clouds_offset_y = world_offset_y * rt.settings.overworld.nebula.cloud_y_offset_weight
 
     self._camera_scale = camera:get_final_scale()
     self._camera_offset = { camera:get_offset() }
@@ -484,7 +484,7 @@ function ow.NebulaBackground:_get_3d_bounds()
     local fov = math.pi * self._projection:get_fov()
     local tan_half = math.tan(0.5 * fov)
 
-    local settings = rt.settings.overworld.background
+    local settings = rt.settings.overworld.nebula
     local near_z = settings.min_depth
     local far_z = settings.max_depth
     local z_zoom = settings.z_zoom
@@ -507,7 +507,7 @@ function ow.NebulaBackground:_get_scale_factor()
     local fov = math.pi * self._projection:get_fov()
     local tan_half = math.tan(0.5 * fov)
 
-    local settings = rt.settings.overworld.background
+    local settings = rt.settings.overworld.nebula
     local near_z = settings.min_depth
     local far_z = settings.max_depth
     local z_zoom = settings.z_zoom or 0
@@ -1149,7 +1149,7 @@ function ow.NebulaBackground:_init_sphere_particle(n_rings, n_segments_per_ring)
 end
 
 function ow.NebulaBackground:_init_glow_particle()
-    local n_outer_vertices = rt.settings.overworld.background.glow_n_outer_vertices
+    local n_outer_vertices = rt.settings.overworld.nebula.glow_n_outer_vertices
     local radius = 1
     local center_x, center_y, center_z = 0, 0, 0
 
@@ -1207,7 +1207,7 @@ function ow.NebulaBackground:_init_cuboid_particle()
     local vertex_count = 0
 
     local s = 1 / math.sqrt(3)  -- outer radius
-    local t = rt.settings.overworld.background.cube_thickness * s -- beam thickness (adjust this value as needed)
+    local t = rt.settings.overworld.nebula.cube_thickness * s -- beam thickness (adjust this value as needed)
     local si = s - t -- inner radius
 
     local vertex_cache = {}
@@ -1511,7 +1511,7 @@ end
 --- @brief
 function ow.NebulaBackground:_init_room_mesh()
     local room_mesh_data = {}
-    local settings = rt.settings.overworld.background
+    local settings = rt.settings.overworld.nebula
 
     -- get 3D visible bounds
     local min_x, max_x, min_y, max_y, min_z, max_z = self:_get_3d_bounds()

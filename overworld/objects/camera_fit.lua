@@ -60,7 +60,7 @@ end
 
 --- @brief
 function ow.CameraFit:_bind()
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     if self._scale_speed ~= nil then
         camera:request_scale_speed(self, self._scale_speed)
     end
@@ -74,7 +74,7 @@ end
 
 --- @brief
 function ow.CameraFit:_unbind()
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     if self._scale_speed ~= nil then
         camera:request_scale_speed(self, nil)
     end

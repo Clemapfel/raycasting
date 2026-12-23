@@ -295,7 +295,7 @@ function ow.KillPlane:update(delta)
     local ox, oy = self._body:get_position()
     local range = rt.settings.overworld.kill_plane.player_range
 
-    local bx, by, bw, bh = self._scene:get_camera():get_world_bounds():unpack()
+    local bx, by, bw, bh = self._stage:get_camera():get_world_bounds():unpack()
 
     local use_ffi = ffi ~= nil
     local particle_data
@@ -388,7 +388,7 @@ function ow.KillPlane:draw()
     love.graphics.push()
     love.graphics.translate(offset_x, offset_y)
 
-    local transform = self._scene:get_camera():get_transform()
+    local transform = self._stage:get_camera():get_transform()
     transform:translate(offset_x, offset_y)
     transform = transform:inverse()
 

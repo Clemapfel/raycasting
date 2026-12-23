@@ -1,4 +1,5 @@
 require "common.player"
+require "common.camera"
 require "common.shader"
 require "common.noise_texture"
 require "overworld.background"
@@ -26,6 +27,16 @@ end
 
 rt.settings.overworld.stage = {
     visible_area_padding = 4 * rt.settings.player.radius, -- px
+
+    position_override_keys = {
+        [rt.KeyboardKey.LEFT_CONTROL] = true,
+        [rt.KeyboardKey.RIGHT_CONTROL] = true
+    },
+
+    scale_override_mouse_scroll_speed = 0.25, -- % per mousewheel dy
+    scale_override_min = 1 / 8,
+    scale_override_max = 8,
+    position_override_max_offset = 1000,
 }
 
 --- @class ow.Stage
@@ -50,6 +61,10 @@ function ow.Stage:instantiate(scene, id)
     meta.install(self, {
         _scene = scene,
         _config = config,
+        _camera = rt.Camera(),
+        _camera_override_active = false,
+        _camera_override_scale_motion = rt.SmoothedMotion1D(1),
+        _camera_override_position_motion = rt.SmoothedMotion2D(0, 0, 0.5),
         _is_initialized = false,
         _is_first_spawn = true,
 
@@ -75,7 +90,7 @@ function ow.Stage:instantiate(scene, id)
         _coins = {}, -- cf. add_coin
         _checkpoints = meta.make_weak({}), -- Table<ow.Checkpoint, Number>
 
-        _contour_query = ow.ContourQuery(),
+        _contour_query = nil, -- ow.ContourQuery
         _paint_spatter = nil, -- ow.PaintSpatter
         _shadow_cast = nil, -- ow.ShadowCast
         _mirror = nil, -- ow.Mirror,
@@ -97,9 +112,85 @@ function ow.Stage:instantiate(scene, id)
         _light_mask_needs_update = false
     })
 
+    local settings = rt.settings.overworld.stage
+    local is_down = false
+
+    self._scene._input:signal_connect(self, "keyboard_key_pressed", function(_, which)
+        if settings.position_override_keys[which] then
+            self._camera_override_active = not self._camera_override_active
+            self._camera_override_position_motion:set_target(0, 0)
+            self._camera_override_scale_motion:set_target(1)
+            is_down = true
+        end
+    end)
+
+    self._scene._input:signal_connect(self, "keyboard_key_released", function(_, which)
+        if settings.position_override_keys[which] then
+            self._camera_override_active = not self._camera_override_active
+            self._camera_override_position_motion:set_target(0, 0)
+            self._camera_override_scale_motion:set_target(1)
+            is_down = false
+        end
+    end)
+
+    self._scene._input:signal_connect(self, "mouse_wheel_moved", function(_, _, dy)
+        if self._camera_override_active then
+            self._camera_override_scale_motion:set_target(math.clamp(
+                self._camera_override_scale_motion:get_target() + dy * settings.scale_override_mouse_scroll_speed,
+                settings.scale_override_min,
+                settings.scale_override_max
+            ))
+        end
+    end)
+
+    self._scene._input:signal_connect(self, "mouse_moved", function(_, x, y)
+        if self._camera_override_active and is_down then
+            local cx, cy = 0.5 * love.graphics.getWidth(), 0.5 * love.graphics.getHeight()
+            local offset = math.distance(x, y, cx, cy)
+            offset = offset / love.graphics.getHeight()
+            local dx, dy = math.normalize(math.subtract(x, y, cx, cy))
+            self._camera_override_position_motion:set_target(
+                dx * offset * settings.position_override_max_offset,
+                dy * offset * settings.position_override_max_offset
+            )
+        end
+    end)
+
+    self._scene._input:signal_connect(self, "right_joystick_moved", function(_, x, y)
+        if self._camera_override_active == false then
+            self._camera_override_active = true
+            self._camera_override_position_motion:set_target(0, 0)
+            self._camera_override_scale_motion:set_target(1)
+        end
+
+        self._camera_override_position_motion:set_target(
+            x * settings.position_override_max_offset,
+            y * settings.position_override_max_offset
+        )
+    end)
+
+    self._scene._input:signal_connect(self, "left_trigger_moved", function(_, v, _)
+        local next = v > 0.5
+        if self._camera_override_active ~= next then
+            self._camera_override_active = next
+            self._camera_override_position_motion:set_target(0, 0)
+            self._camera_override_scale_motion:set_target(1)
+        end
+    end)
+
+    self._scene._input:signal_connect(self, "right_trigger_moved", function(_, v, _)
+        if self._camera_override_active then
+            self._camera_override_scale_motion:set_target(math.clamp(
+                math.mix(1, settings.scale_override_max, v),
+                settings.scale_override_min,
+                settings.scale_override_max
+            ))
+        end
+    end)
+
     self._background:realize()
     self._background:reformat(self._scene:get_bounds())
-    self._scene:signal_connect(self._background, ow.Scene.SIGNAL_REFORMAT, function(scene)
+    self._scene:signal_connect(self._background, rt.Scene.SIGNAL_REFORMAT, function(scene)
         self._background:reformat(scene:get_bounds())
     end)
 
@@ -129,6 +220,7 @@ function ow.Stage:instantiate(scene, id)
 
     self._contour_bodies = {}
 
+    self._contour_query = ow.ContourQuery(self)
     self._paint_spatter = ow.PaintSpatter(self)
     self._shadow_cast = ow.ShadowCast(self)
     self._mirror = ow.Mirror(self)
@@ -159,11 +251,11 @@ function ow.Stage:instantiate(scene, id)
     render_priority_to_entry[hitbox_render_priority] = {
         priority = hitbox_render_priority,
         objects = { {
-                        draw = function()
-                            ow.Hitbox:draw_base()
-                            self._normal_map:draw_shadow(self._scene:get_camera())
-                        end
-                    } }
+            draw = function()
+                ow.Hitbox:draw_base()
+                self._normal_map:draw_shadow(self._camera)
+            end
+        } }
     }
 
     -- checkpoint to checkpoint split
@@ -420,7 +512,7 @@ function ow.Stage:instantiate(scene, id)
         self._mirror,
         self._shadow_cast,
         self._background,
-        self._scene:get_camera()
+        self._camera
     ) do
         self._tick_step_to_updatable[rt.TickFrequency.DEFAULT][x] = true
     end
@@ -444,8 +536,8 @@ function ow.Stage:instantiate(scene, id)
         local intensity = self._scene:get_player():get_flow()
         self._mirror:set_intensity(intensity)
         self._shadow_cast:set_intensity(intensity)
-        self:set_visible_area(self._scene:get_camera():get_world_bounds())
-        self._contour_query:notify_update(self)
+        self:set_visible_area(self._camera:get_world_bounds())
+        self._contour_query:notify_update()
 
         if self._normal_map_done then
             -- collect light sources and visible bodies
@@ -471,10 +563,10 @@ function ow.Stage:instantiate(scene, id)
             end
 
             light_map:bind_mask()
-            self._scene:get_camera():bind()
+            self._camera:bind()
             love.graphics.clear(1, 1, 1, 1)
             draw_masks(self._light_mask_bodies, b2.Tag.USE_LIGHTING, "get_light_strength")
-            self._scene:get_camera():unbind()
+            self._camera:unbind()
             light_map:unbind_mask()
 
             love.graphics.pop()
@@ -486,8 +578,25 @@ function ow.Stage:instantiate(scene, id)
             x:update(delta)
         end
 
-        self._scene:_update_camera(delta)
-        self._background:notify_camera_changed(self._scene:get_camera())
+        self._camera:remove_request_position(self)
+        self._camera:remove_request_scale(self)
+        self._camera:remove_request_allow_override(self)
+
+        self._camera_override_position_motion:update(delta)
+        self._camera_override_scale_motion:update(delta)
+
+        local rx, ry = self._scene:get_player():get_position()
+        if self._camera_override_active then
+            local cx, cy = self._camera_override_position_motion:get()
+            self._camera:request_position(self, rx + cx, ry + cy)
+            self._camera:request_scale(self, self._camera_override_scale_motion:get())
+            self._camera:request_allow_override(self, true)
+        elseif self._camera:get_position_request_count() == 0 then
+            self._camera:request_position(self, rx, ry)
+        end
+
+        rt.SoundManager:set_player_position(self._camera:get_position())
+        self._background:notify_camera_changed(self._camera)
     end)
 
     self._is_initialized = true
@@ -519,8 +628,12 @@ function ow.Stage:draw_background()
     love.graphics.pop()
 end
 
+
 --- @brief
 function ow.Stage:draw_below_player()
+
+    self._camera:bind()
+
     self._light_mask_needs_update = true
     for entry in values(self._below_player) do
         for object in values(entry.objects) do
@@ -532,11 +645,13 @@ function ow.Stage:draw_below_player()
 
     self._paint_spatter:draw()
     self._shadow_cast:draw()
+    
+    self._camera:unbind()
 end
 
 --- @brief
 function ow.Stage:draw_above_player()
-    self._normal_map:draw_light(self._scene:get_camera())
+    self._normal_map:draw_light(self._camera)
 
     for entry in values(self._above_player) do
         for object in values(entry.objects) do
@@ -806,6 +921,11 @@ end
 --- @brief
 function ow.Stage:finish_stage()
     rt.warning("In ow.Stage.finish_stage: TODO")
+end
+
+--- @brief
+function ow.Stage:get_camera()
+    return self._camera
 end
 
 --- @brief

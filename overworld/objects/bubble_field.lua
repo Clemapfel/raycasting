@@ -325,7 +325,7 @@ end
 function ow.BubbleField:draw()
     if not self._stage:get_is_body_visible(self._body) then return end
 
-    local transform = self._scene:get_camera():get_transform():inverse()
+    local transform = self._stage:get_camera():get_transform():inverse()
 
     local x, y = self._body:get_position()
     love.graphics.push()

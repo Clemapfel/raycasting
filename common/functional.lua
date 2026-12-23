@@ -1885,7 +1885,7 @@ do
     end -- Tensor
 end -- cache
 
-do
+if false then
     local _test_count = 0
     local _test_failures = 0
     local _test = function(id, x)

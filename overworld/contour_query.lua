@@ -50,7 +50,10 @@ ow.ContourQuery.Interface = meta.schema({
 })
 
 --- @brief
-function ow.ContourQuery:instantiate(...)
+function ow.ContourQuery:instantiate(stage, ...)
+    meta.typecheck(stage, ow.Stage)
+
+    self._stage = stage
     self._bvh = nil -- rt.BVH
     self._entries = {}
     self._update_entries = {}
@@ -175,6 +178,7 @@ end
 
 --- @brief
 function ow.ContourQuery:initialize(objects)
+    meta.typecheck(objects, mt.Table)
     self._bvh = rt.BVH()
     self._entries = {}
     self._update_entries = {}
@@ -348,9 +352,9 @@ function ow.ContourQuery:initialize(objects)
     return self
 end
 
-function ow.ContourQuery:notify_update(stage)
+function ow.ContourQuery:notify_update()
     local bvh = self._bvh
-    local bounds = stage:get_scene():get_camera():get_world_bounds()
+    local bounds = self._stage:get_camera():get_world_bounds()
 
     local n = 0
     for entry in values(self._update_entries) do
@@ -478,6 +482,7 @@ function ow.ContourQuery:notify_update(stage)
     end
 end
 
+--[[
 --- @brief
 function ow.ContourQuery:debug_draw(scene)
     if self._dbg ~= nil then
@@ -559,6 +564,7 @@ function ow.ContourQuery:debug_draw(scene)
         love.graphics.polygon("fill", tri)
     end
 end
+]]
 
 do
     local _line_segment_filter = { [rt.BVHObjectType.LINE_SEGMENT] = true }

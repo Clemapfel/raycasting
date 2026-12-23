@@ -30,7 +30,7 @@ function ow.ShadowCast:update(delta)
     if self._update_needed then
         local px, py = self._scene:get_player():get_position()
         self._segments, self._tris = self._stage:get_contour_query():get_shadow_cast(
-            px, py, self._scene:get_camera():get_world_bounds()
+            px, py, self._stage:get_camera():get_world_bounds()
         )
 
         self._update_needed = false
@@ -67,7 +67,7 @@ function ow.ShadowCast:draw_bloom()
         or not player:get_is_visible()
     then return end
 
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local px, py = player:get_position()
     px, py = camera:world_xy_to_screen_xy(px, py)
 
@@ -75,7 +75,7 @@ function ow.ShadowCast:draw_bloom()
 
     _shader:bind()
     _shader:send("player_position", { px, py })
-    _shader:send("player_radius", 2 * rt.settings.player.radius * camera:get_final_scale())
+    _shader:send("player_radius", rt.settings.player.bubble_radius_factor * rt.settings.player.radius * camera:get_final_scale())
     _shader:send("mask", rt.SceneManager:get_light_map():get_mask())
 
     do

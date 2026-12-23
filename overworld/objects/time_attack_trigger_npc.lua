@@ -80,6 +80,7 @@ function ow.TimeAttackTriggerNPC:instantiate(object, stage, scene)
     )
 
     self._dialog_emitter = ow.DialogEmitter(
+        self._stage,
         self._scene,
         rt.settings.overworld.time_attack_trigger_npc.dialog_id,
         self

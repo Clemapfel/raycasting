@@ -27,11 +27,11 @@ local mesh_format = {
 local _shader = rt.Shader("overworld/shatter_surface.glsl")
 
 --- @brief
-function ow.ShatterSurface:instantiate(scene, world, x, y, width, height, angle)
-    meta.typecheck(world, b2.World)
+function ow.ShatterSurface:instantiate(stage, x, y, width, height, angle)
+    meta.typecheck(stage, ow.Stage, x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number, angle, mt.Optional(mt.Number))
 
-    self._scene = scene
-    self._world = world
+    self._stage = stage
+    self._world = stage:get_physics_world()
     self._bounds = rt.AABB(x, y, width, height)
     self._rotation = angle or 0
 
@@ -206,7 +206,7 @@ function ow.ShatterSurface:draw()
     _shader:send("brightness_scale", math.mix(1, rt.settings.impulse_manager.max_brightness_factor, self._impulse:get_pulse()))
     _shader:send("pulse", self._impulse:get_pulse())
 
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local transform = camera:get_transform()
     transform = transform:inverse()
     _shader:send("screen_to_world_transform", transform)
@@ -292,7 +292,7 @@ function ow.ShatterSurface:reset()
         part.body:destroy()
     end
 
-    self:instantiate(self._scene, self._world, self._bounds:unpack())
+    self:instantiate(self._stage, self._bounds:unpack())
 end
 
 local _triangulator = nil

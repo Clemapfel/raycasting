@@ -1,6 +1,5 @@
 require "common.scene"
 require "common.mesh"
-require "common.camera"
 require "common.player"
 require "common.bloom"
 require "common.fade"
@@ -30,16 +29,6 @@ rt.settings.overworld_scene = {
     max_blur_darkening = 0.82, -- fraction,
 
     title_card_hold_duration = 2, -- seconds
-
-    position_override_keys = {
-        [rt.KeyboardKey.LEFT_CONTROL] = true,
-        [rt.KeyboardKey.RIGHT_CONTROL] = true
-    },
-
-    scale_override_mouse_scroll_speed = 0.25, -- % per mousewheel dy
-    scale_override_min = 1 / 8,
-    scale_override_max = 8,
-    position_override_max_offset = 1000,
 
     border_scroll_width = 1 / 3, -- fraction
     border_scroll_velocity = 400, -- px / s
@@ -73,7 +62,6 @@ function ow.OverworldScene:instantiate(state)
     meta.install(self, {
         _state = _STATE_IDLE,
 
-        _camera = rt.Camera(),
         _tick_manager = rt.TickManager(),
 
         _player = state:get_player(),
@@ -91,7 +79,7 @@ function ow.OverworldScene:instantiate(state)
         _title_card_hold_elapsed = 0,
         _queue_title_card_fade_out = false,
 
-        _countdown = ow.TimeAttackStartCountdown(self),
+        _countdown = nil, -- ow.TimeAttackStartCountdown
         _countdown_x = 0,
         _countdown_y = 0,
 
@@ -283,7 +271,6 @@ function ow.OverworldScene:instantiate(state)
             self:set_fade_to_black(0)
             self:set_blur(0)
             self:set_control_indicator_type(ow.ControlIndicatorType.NONE)
-            self._camera:reset()
 
             rt.InputManager:flush()
             self:enter(before_id, ow.StageEntryMode.INSTANT, true) -- override
@@ -334,98 +321,6 @@ function ow.OverworldScene:instantiate(state)
 
         dialog:close()
     end)
-
-    -- player-controlled camera movement
-    self._camera_override_active = false
-    self._camera_override_scale_motion = rt.SmoothedMotion1D(1)
-    self._camera_override_position_motion = rt.SmoothedMotion2D(
-        0, 0,
-        0.5
-    )
-
-    self._camera_scale_offset = 0
-
-    do
-        local set_override_active = function(next)
-            local current = self._camera_override_active
-            if current == false and next == true then
-                self._camera_override_active = true
-                self._camera_override_position_motion:set_target(0, 0)
-                self._camera_override_scale_motion:set_target(1)
-            elseif current == true and next == false then
-                self._camera_override_active = false
-                self._camera_override_position_motion:set_target(0, 0)
-                self._camera_override_scale_motion:set_target(1)
-            end
-        end
-
-        local set_offset_from_dxy = function(dx, dy)
-            if self._camera_override_active then
-                local max_offset = rt.settings.overworld_scene.position_override_max_offset
-                self._camera_override_position_motion:set_target(
-                    dx * max_offset,
-                    dy * max_offset
-                )
-            end
-        end
-
-        local set_scale = function(scale)
-            if self._camera_override_active then
-                self._camera_override_scale_motion:set_target(math.clamp(
-                    scale,
-                    settings.scale_override_min,
-                    settings.scale_override_max
-                ))
-            end
-        end
-
-        local is_down = false
-        self._input:signal_connect(signal_handler, "keyboard_key_pressed", function(_, which)
-            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-                set_override_active(not self._camera_override_active)
-                is_down = true
-            end
-        end)
-
-        self._input:signal_connect(signal_handler, "keyboard_key_released", function(_, which)
-            if which == rt.KeyboardKey.LEFT_CONTROL or which == rt.KeyboardKey.RIGHT_CONTROL then
-                set_override_active(not self._camera_override_active)
-                is_down = false
-            end
-        end)
-
-        self._input:signal_connect(signal_handler, "mouse_wheel_moved", function(_, _, dy)
-            set_scale(self._camera_override_scale_motion:get_target() + dy * settings.scale_override_mouse_scroll_speed)
-        end)
-
-        -- translate by moving the mouse
-        self._input:signal_connect(signal_handler, "mouse_moved", function(_, x, y)
-            if self._camera_override_active and is_down then
-                local cx, cy = 0.5 * love.graphics.getWidth(), 0.5 * love.graphics.getHeight()
-                local offset = math.distance(x, y, cx, cy)
-                offset = offset / love.graphics.getHeight()
-                local dx, dy = math.normalize(math.subtract(x, y, cx, cy))
-                set_offset_from_dxy(dx * offset, dy * offset)
-            end
-        end)
-
-        self._input:signal_connect(signal_handler, "right_joystick_moved", function(_, x, y)
-            set_override_active(true)
-            set_offset_from_dxy(x, y)
-        end)
-
-        self._input:signal_connect(signal_handler, "left_trigger_moved", function(_, v, dv)
-            set_override_active(v > 0.5)
-        end)
-
-        self._input:signal_connect(signal_handler, "right_trigger_moved", function(_, v, dv)
-            set_scale(math.mix(
-                1, --rt.settings.overworld_scene.scale_override_min,
-                rt.settings.overworld_scene.scale_override_max,
-                v
-            ))
-        end)
-    end
 
     -- register updates
     local tick = self._tick_manager
@@ -610,21 +505,24 @@ function ow.OverworldScene:_set_state(next_state)
     end
 
     local clear = function()
-        self._countdown:skip()
-        self._fade:skip()
-        self._title_card:skip()
+        for x in range(
+            self._countdown,
+            self._fade,
+            self._title_card
+        ) do
+            x:skip()
+            x:signal_disconnect_all()
+        end
+
         self._queue_title_card_fade_out = false
         self._timer:reset()
     end
-
-    self._countdown:signal_disconnect_all()
-    self._fade:signal_disconnect_all()
-    self._title_card:signal_disconnect_all()
 
     if next_state == _STATE_TIME_ATTACK_COUNTDOWN then
         clear()
         self:set_blur(1)
 
+        self._countdown = ow.TimeAttackStartCountdown(self._stage)
         self._countdown_x, self._countdown_y = self._stage:get_spawn_location()
 
         self._fade:signal_connect(self, "hidden", function(_)
@@ -700,6 +598,8 @@ function ow.OverworldScene:draw()
         return
     end
 
+    local camera = self._stage:get_camera()
+
     local draw_below = function()
         self._stage:draw_background()
 
@@ -707,13 +607,13 @@ function ow.OverworldScene:draw()
         love.graphics.setColor(r, g, b, self._fade_to_black_motion:get())
         love.graphics.rectangle("fill", self._bounds:unpack())
 
-        self._camera:bind()
+        camera:bind()
         self._stage:draw_below_player()
-        self._camera:unbind()
+        camera:unbind()
     end
 
     local draw_player = function()
-        self._camera:bind()
+        camera:bind()
         if self._player_is_visible then
             self._player:draw_body()
             self._player:draw_core()
@@ -722,13 +622,13 @@ function ow.OverworldScene:draw()
             self._player_recorder:draw_core()
         end
 
-        self._camera:unbind()
+        camera:unbind()
     end
 
     local draw_above = function()
-        self._camera:bind()
+        camera:bind()
         self._stage:draw_above_player()
-        self._camera:unbind()
+        camera:unbind()
 
         if rt.GameState:get_is_dynamic_lighting_enabled()
             and self._stage:get_should_draw_darkness()
@@ -740,10 +640,10 @@ function ow.OverworldScene:draw()
             rt.SceneManager:get_bloom():composite()
         end
 
-        self._camera:bind()
+        camera:bind()
         self._stage:draw_above_bloom()
 
-        if self._countdown:get_is_active() then
+        if self._countdown ~= nil and self._countdown:get_is_active() then
             love.graphics.push()
             local _, _, w, h = self:get_bounds():unpack()
             love.graphics.translate(self._countdown_x - 0.5 * w, self._countdown_y - 0.5 * h)
@@ -751,7 +651,7 @@ function ow.OverworldScene:draw()
             love.graphics.pop()
         end
 
-        self._camera:unbind()
+        camera:unbind()
 
         local m = 2 * rt.SceneManager:get_margin_unit()
         local r = rt.settings.player_input_smoothing.radius
@@ -771,19 +671,6 @@ function ow.OverworldScene:draw()
                 love.graphics.pop()
             end
         end
-
-        if self._camera_override_active then
-            love.graphics.push("all")
-            love.graphics.setBlendMode("add", "premultiplied")
-
-            local draw = function(v, border)
-                v = v * rt.settings.overworld_scene.border_scroll_opacity
-                love.graphics.setColor(v, v, v, v)
-                border:draw()
-            end
-
-            love.graphics.pop()
-        end
     end
 
     -- update bloom
@@ -791,7 +678,7 @@ function ow.OverworldScene:draw()
         local bloom = rt.SceneManager:get_bloom()
         bloom:bind()
         love.graphics.clear(0, 0, 0, 0)
-        self._camera:bind()
+        camera:bind()
 
         if self._player_is_visible then
             self._player:draw_bloom()
@@ -802,13 +689,13 @@ function ow.OverworldScene:draw()
             self._stage:draw_bloom()
         end
 
-        self._camera:unbind()
+        camera:unbind()
 
         if self._title_card:get_is_active() then
             self._title_card:draw_bloom()
         end
 
-        if self._countdown:get_is_active() then
+        if self._countdown ~= nil and self._countdown:get_is_active() then
             self._countdown:draw_bloom()
         end
 
@@ -903,7 +790,8 @@ end
 function ow.OverworldScene:show_result_screen()
     if self._stage == nil then return end
 
-    local player_x, player_y = self._camera:world_xy_to_screen_xy(self._player:get_position())
+    local camera = self._stage:get_camera()
+    local player_x, player_y = camera:world_xy_to_screen_xy(self._player:get_position())
     local player_vx, player_vy = self._player:get_velocity()
     local stage_id = self._stage:get_id()
 
@@ -914,7 +802,7 @@ function ow.OverworldScene:show_result_screen()
 
     self:_update_screenshot(
         false,  -- do not draw player
-        self._camera:get_world_bounds()
+        camera:get_world_bounds()
     )
 
     require "overworld.result_screen_scene"
@@ -1005,13 +893,14 @@ function ow.OverworldScene:get_screenshot(draw_player, bounds)
     meta.typecheck(draw_player, mt.Boolean, bounds, mt.Optional(rt.AABB))
 
     if bounds ~= nil then
+        -- override visible area
         self._stage:set_visible_area(bounds)
     end
 
     self:_update_screenshot(draw_player, bounds)
 
     if bounds ~= nil then
-        self._stage:set_visible_area(self._camera:get_world_bounds())
+        self._stage:set_visible_area(self._stage:get_camera():get_world_bounds())
     end
 
     return self._screenshot
@@ -1053,11 +942,6 @@ function ow.OverworldScene:get_player_canvas()
     end
 
     return self._player_canvas, self._player_canvas_scale, self._player_canvas_scale
-end
-
---- @brief
-function ow.OverworldScene:get_camera()
-    return self._camera
 end
 
 --- @brief
@@ -1117,15 +1001,6 @@ function ow.OverworldScene:get_is_time_attack_mode_active()
 end
 
 --- @brief
-function ow.OverworldScene:get_visible_area()
-    if self._visible_area_override ~= nil then
-        return self._camera_visible_area_override:clone()
-    else
-        return self._camera:get_world_bounds():clone()
-    end
-end
-
---- @brief
 function ow.OverworldScene:reset()
     if self._stage ~= nil then self._stage:reset() end
 end
@@ -1148,27 +1023,12 @@ function ow.OverworldScene:restart()
     end
 end
 
+
 --- @brief
-function ow.OverworldScene:_update_camera(delta)
-    self._camera:remove_request_position(self)
-    self._camera:remove_request_scale(self)
-    self._camera:remove_request_allow_override(self)
-
-    self._camera_override_position_motion:update(delta)
-    self._camera_override_scale_motion:update(delta)
-
-    local rx, ry = self._player:get_position()
-    if self._camera_override_active then
-        local cx, cy = self._camera_override_position_motion:get()
-        self._camera:request_position(self, rx + cx, ry + cy)
-        self._camera:request_scale(self, self._camera_override_scale_motion:get())
-        self._camera:request_allow_override(self, true)
+function ow.OverworldScene:get_camera()
+    if self._stage ~= nil then
+        return self._stage:get_camera()
     else
-        if self._camera:get_position_request_count() == 0 then
-            self._camera:request_position(self, rx, ry)
-        end
+        return nil
     end
-
-    rt.SoundManager:set_player_position(self._camera:get_position())
-
 end

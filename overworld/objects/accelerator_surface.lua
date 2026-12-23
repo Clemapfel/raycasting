@@ -281,7 +281,7 @@ function ow.AcceleratorSurface:update(delta)
     self._particle_spritebatch:clear()
     local frame_h = _particle_texture:get_height()
 
-    local aabb = self._scene:get_camera():get_world_bounds()
+    local aabb = self._stage:get_camera():get_world_bounds()
     local x, y, w, h = aabb:unpack()
 
     -- particle start out transparent, so they don't need to be added to the
@@ -362,8 +362,8 @@ local particle_priority = 1
 function ow.AcceleratorSurface:draw(priority)
     local offset_x, offset_y = self._body:get_position()
     love.graphics.setColor(1, 1, 1, 1)
-    local camera = self._scene:get_camera()
-    local transform = self._scene:get_camera():get_transform()
+    local camera = self._stage:get_camera()
+    local transform = camera:get_transform()
     transform:translate(offset_x, offset_y)
     transform = transform:inverse()
 
@@ -418,8 +418,8 @@ function ow.AcceleratorSurface:draw_bloom()
     local offset_x, offset_y = self._body:get_position()
     love.graphics.translate(offset_x, offset_y)
 
-    local camera = self._scene:get_camera()
-    local transform = self._scene:get_camera():get_transform()
+    local camera = self._stage:get_camera()
+    local transform = camera:get_transform()
     transform:translate(offset_x, offset_y)
     transform = transform:inverse()
 

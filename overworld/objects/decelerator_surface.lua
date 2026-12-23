@@ -28,7 +28,7 @@ function ow.DeceleratorSurface:instantiate(object, stage, scene)
     self._body:set_is_sensor(true)
 
     local contour = object:create_contour():close()
-    self._graphics_body = ow.DeceleratorSurfaceBody(scene, contour)
+    self._graphics_body = ow.DeceleratorSurfaceBody(contour, stage, scene)
     self._graphics_body._body = self._body
     self._centroid_x, self._centroid_y = object:get_centroid()
 

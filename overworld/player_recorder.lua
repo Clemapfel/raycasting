@@ -210,7 +210,7 @@ function ow.PlayerRecorder:update(delta)
             end
         end
 
-        local bounds = self._scene:get_camera():get_world_bounds()
+        local bounds = self._scene():get_stage():get_camera():get_world_bounds()
         local padding = bounds.height -- high padding in case trail is visible
         bounds.x = bounds.x - padding
         bounds.y = bounds.y - padding

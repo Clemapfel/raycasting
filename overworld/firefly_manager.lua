@@ -53,8 +53,9 @@ local _batch_home_texture_shader = rt.Shader("overworld/firefly_manager_batch_ho
 
 --- @brief
 function ow.FireflyManager:instantiate(scene, stage)
-    self._scene = scene
+    meta.typecheck(scene, ow.OverworldScene, stage, ow.Stage)
     self._stage = stage
+    self._scene = scene
 
     local settings = rt.settings.overworld.firefly_manager
     if _possible_hues == nil then
@@ -464,7 +465,7 @@ function ow.FireflyManager:update(delta)
 
     require "overworld.light_map"
     local padding = rt.settings.overworld.light_map.light_range * 2
-    local bounds_x, bounds_y, bounds_w, bounds_h = self._scene:get_camera():get_world_bounds():unpack()
+    local bounds_x, bounds_y, bounds_w, bounds_h = self._stage:get_camera():get_world_bounds():unpack()
     bounds_x = bounds_x - padding
     bounds_y = bounds_y - padding
     bounds_w = bounds_w + 2 * padding

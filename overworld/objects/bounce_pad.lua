@@ -127,7 +127,7 @@ function ow.BouncePad:instantiate(object, stage, scene)
         if cx == nil or cy == nil or restitution == 0 then return end
 
         if other_body:has_tag(b2.Tag.PLAYER) then
-            self._scene:get_camera():shake(math.min(1, restitution))
+            self._stage:get_camera():shake(math.min(1, restitution))
         end
 
         if love.timer.getTime() - self._last_sound_timestamp > 0.25 * rt.SoundManager:get_duration(_sound_id) then
@@ -393,11 +393,11 @@ function ow.BouncePad:draw()
     _shape_shader:send("axis", { math.flip(self._bounce_normal_x, self._bounce_normal_y) })
     _shape_shader:send("signal", self._signal)
 
-    local offset_x, offset_y = self._scene:get_camera():get_offset()
+    local offset_x, offset_y = self._stage:get_camera():get_offset()
     offset_x = offset_x + bx
     offset_y = offset_y + by
     _shape_shader:send("camera_offset", { offset_x, offset_y })
-    _shape_shader:send("camera_scale", self._scene:get_camera():get_final_scale())
+    _shape_shader:send("camera_scale", self._stage:get_camera():get_final_scale())
     love.graphics.draw(self._shape_mesh:get_native())
     _shape_shader:unbind()
 

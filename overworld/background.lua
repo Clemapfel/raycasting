@@ -1,14 +1,17 @@
 require "common.filesystem"
 
+-- scan for all .lua files in background dir
 local _id_to_class = {}
-bd.apply("overworld/backgrounds", function(_, id)
-    id = string.replace(id, ".lua", "")
-    local path = "overworld.backgrounds." .. id
-    local class = require(path)
-    if not meta.isa(class, meta.Type) then
-        rt.error("In ow.Background: when trying to include `", path, "`. File does not return a class objects")
+bd.apply("overworld/backgrounds", function(raw_path, id)
+    if bd.get_file_extension(raw_path) == "lua" then
+        id = string.replace(id, ".lua", "")
+        local require_path = "overworld.backgrounds." .. id
+        local class = require(require_path)
+        if not meta.isa(class, meta.Type) then
+            rt.error("In ow.Background: when trying to include `", require_path, "`. File does not return a class objects")
+        end
+        _id_to_class[id] = class
     end
-    _id_to_class[id] = class
 end)
 
 --- @class ow.Background

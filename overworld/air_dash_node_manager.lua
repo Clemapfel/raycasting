@@ -160,7 +160,7 @@ function ow.AirDashNodeManager:_tether(node)
 
     player:set_velocity(0, 0) -- overridden next update
     player:pulse(node:get_color())
-    self._scene:get_camera():shake()
+    self._stage:get_camera():shake()
 
     self._t_history = {}
     self._tether_allowed_timestamp = nil -- consume
@@ -189,7 +189,7 @@ function ow.AirDashNodeManager:update(delta)
 
     -- find next candidate
 
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local bounds = camera:get_world_bounds()
     local padding = rt.settings.overworld.stage.visible_area_padding * camera:get_final_scale()
         + self._max_node_radius

@@ -68,7 +68,7 @@ function ow.PaintSpatter:update(_)
         end
     end
 
-    self._bounds = self._scene:get_camera():get_world_bounds()
+    self._bounds = self._stage:get_camera():get_world_bounds()
     self._segments, self._segment_colors, self._n_segments = query:get_paint(
         self._bounds,
         self._segments,

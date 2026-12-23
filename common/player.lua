@@ -11,8 +11,7 @@ require "common.direction"
 require "common.request_handler"
 
 do
-    local radius = 13.5
-    local gravity_multiplier = 0.8
+    local radius = 12.5
     rt.settings.player = {
         radius = radius,
         inner_body_radius = 10 / 2 - 0.5,

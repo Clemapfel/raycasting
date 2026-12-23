@@ -77,6 +77,7 @@ function ow.NPC:instantiate(object, stage, scene)
     ) < self._sensor_radius
 
     self._dialog_emitter = ow.DialogEmitter(
+        self._stage,
         self._scene,
         object:get_string("dialog_id", true),
         self -- target
@@ -147,7 +148,7 @@ do
             if rt.settings.overworld.npc.use_postfx then
                 exclude_from_drawing = true -- prevent loop
                 local bounds = self._graphics_body:get_bounds()
-                local camera = self._scene:get_camera()
+                local camera = self._stage:get_camera()
                 local screenshot = self._scene:get_screenshot(true, bounds) -- draw player
                 exclude_from_drawing = false
                 if screenshot ~= nil then

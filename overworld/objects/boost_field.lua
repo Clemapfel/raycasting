@@ -440,7 +440,7 @@ function ow.BoostField:draw(priority)
         _mesh_shader:send("elapsed", rt.SceneManager:get_elapsed())
         _mesh_shader:send("velocity_factor", self._velocity_factor)
         _mesh_shader:send("opacity", rt.settings.overworld.boost_field.opacity)
-        _mesh_shader:send("screen_to_world_transform", self._scene:get_camera():get_transform():translate(
+        _mesh_shader:send("screen_to_world_transform", self._stage:get_camera():get_transform():translate(
         -- apply physics translation before inverse
             self._body:get_position()
         ):inverse())

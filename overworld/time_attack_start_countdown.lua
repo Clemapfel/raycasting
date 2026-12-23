@@ -21,8 +21,9 @@ local _shader_sdf = rt.Shader("menu/menu_scene_title_label.glsl", { MODE = 1 })
 local _lch_texture = rt.LCHTexture(1, 1, 256)
 
 --- @brief
-function ow.TimeAttackStartCountdown:instantiate(scene)
-    self._scene = scene
+function ow.TimeAttackStartCountdown:instantiate(stage)
+    meta.typecheck(stage, ow.Stage)
+    self._stage = stage
 
     self._is_active = false
     self._was_done = false
@@ -263,7 +264,7 @@ function ow.TimeAttackStartCountdown:draw()
             _shader_no_sdf:bind()
             _shader_no_sdf:send("elapsed", rt.SceneManager:get_elapsed())
             _shader_no_sdf:send("black", rt.Palette.BLACK)
-            _shader_no_sdf:send("screen_to_world_transform", self._scene:get_camera():get_transform():inverse()) -- drawn without camera bound
+            _shader_no_sdf:send("screen_to_world_transform", self._stage:get_camera():get_transform():inverse()) -- drawn without camera bound
             _shader_no_sdf:send("pixel_scale", rt.SceneManager:get_pixel_scale())
             _shader_no_sdf:send("lch_texture", _lch_texture)
             love.graphics.draw(entry.no_sdf_label, entry.no_sdf_x, entry.no_sdf_y)

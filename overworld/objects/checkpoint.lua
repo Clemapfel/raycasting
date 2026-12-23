@@ -333,7 +333,7 @@ end
 function ow.Checkpoint:_set_state(state)
     self._state = state
     local player = self._scene:get_player()
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
 
     if self._state == _STATE_STAGE_ENTRY then
         self._spawn_elapsed = 0
@@ -487,12 +487,12 @@ end
 
 --- @brief
 function ow.Checkpoint:update(delta)
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local player = self._scene:get_player()
 
     -- update particles indepedent from body location
     if self._particles ~= nil then
-        self._particles:set_bounds(self._scene:get_camera():get_world_bounds())
+        self._particles:set_bounds(self._stage:get_camera():get_world_bounds())
         self._particles:update(delta)
     end
 
@@ -523,7 +523,7 @@ function ow.Checkpoint:update(delta)
                 ))
                 self._time_label_motion:update(delta)
             else
-                local camera_bounds = self._scene:get_camera():get_world_bounds()
+                local camera_bounds = self._stage:get_camera():get_world_bounds()
                 local label_bounds = rt.AABB(
                     self._bottom_x,
                     self._time_label_motion:get(),

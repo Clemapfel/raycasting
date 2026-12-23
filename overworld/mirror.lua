@@ -15,8 +15,8 @@ local _shader = rt.Shader("overworld/mirror.glsl")
 local _noop = function() end
 
 --- @brief
-function ow.Mirror:instantiate(stage)
-    meta.typecheck(stage, ow.Stage)
+function ow.Mirror:instantiate(stage, scene)
+    meta.typecheck(stage, ow.Stage, scene, ow.Scene)
 
     self._stage = stage
     self._scene = stage:get_scene()
@@ -34,7 +34,7 @@ local xy_eps, aabb_eps = 1, 1
 function ow.Mirror:update(_)
     if rt.GameState:get_are_reflections_enabled() == false then return end
 
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local px, py = self._scene:get_player():get_physics_body():get_position()
     local aabb_x, aabb_y, aabb_w, aabb_h = camera:get_world_bounds():unpack()
 
@@ -91,7 +91,7 @@ function ow.Mirror:draw()
     local canvas, scale_x, scale_y = self._scene:get_player_canvas()
     local canvas_w, canvas_h = canvas:get_size()
 
-    local camera = self._scene:get_camera()
+    local camera = self._stage:get_camera()
     local player_opacity = ternary(player:get_is_visible(), 1, 0) * player:get_opacity()
 
     _shader:bind()

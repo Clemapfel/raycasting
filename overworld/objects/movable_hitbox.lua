@@ -129,7 +129,7 @@ function ow.MovableHitbox:draw(priority)
     love.graphics.pop()
 
     if self._normal_map:get_is_done() then
-        local camera = self._scene:get_camera()
+        local camera = self._stage:get_camera()
         self._normal_map:draw_shadow(camera)
         self._normal_map:draw_light(camera)
     end
