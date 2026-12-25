@@ -15,8 +15,8 @@ local _shader = rt.Shader("overworld/mirror.glsl")
 local _noop = function() end
 
 --- @brief
-function ow.Mirror:instantiate(stage, scene)
-    meta.typecheck(stage, ow.Stage, scene, ow.Scene)
+function ow.Mirror:instantiate(stage)
+    meta.typecheck(stage, ow.Stage)
 
     self._stage = stage
     self._scene = stage:get_scene()
