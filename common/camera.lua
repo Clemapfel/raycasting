@@ -318,7 +318,7 @@ function rt.Camera:get_world_bounds()
     return self._world_bounds
 end
 
-    --- @brief
+--- @brief
 function rt.Camera:get_transform()
     if self._resolve_needed then self:_resolve() end
     return self._transform:clone()
@@ -369,9 +369,9 @@ function rt.Camera:_resolve()
     local scale = self._scale_requests:reduce(rt.RequestReduceMode.MULTIPLY)
     local scale_speed = self._scale_speed_requests:reduce(rt.RequestReduceMode.MAX)
 
-    self._bounds_requests_union = {}
+    self._bounds_requests_intersection = {}
     for aabb in values(self._bounds_requests:reduce(rt.RequestReduceMode.ENUMERATE)) do
-        table.insert(self._bounds_requests_union, aabb)
+        table.insert(self._bounds_requests_intersection, aabb)
     end
 
     local use_pixel_scale = self._use_pixel_scale_requests:reduce(rt.RequestReduceMode.AT_LEAST_ONE_TRUE)
@@ -393,44 +393,18 @@ local _is_rect_contained = function(x, y, w, h, bounds)
     if w < 0 or h < 0 then return false end
     if w == 0 or h == 0 then return true end
 
-    local x_edges = { x, x + w }
-    local y_edges = { y, y + h }
-
     for aabb in values(bounds) do
-        local x1, y1 = aabb.x, aabb.y
-        local x2, y2 = aabb.x + aabb.width, aabb.y + aabb.height
-
-        if x1 > x and x1 < x + w then table.insert(x_edges, x1) end
-        if x2 > x and x2 < x + w then table.insert(x_edges, x2) end
-        if y1 > y and y1 < y + h then table.insert(y_edges, y1) end
-        if y2 > y and y2 < y + h then table.insert(y_edges, y2) end
-    end
-
-    table.sort(x_edges)
-    table.sort(y_edges)
-
-    for yi = 1, #y_edges - 1 do
-        local my = math.mix(y_edges[yi], y_edges[yi + 1], 0.5)
-        for xi = 1, #x_edges - 1 do
-            local mx = math.mix(x_edges[xi], x_edges[xi + 1], 0.5)
-            local is_covered = false
-
-            for aabb in values(bounds) do
-                if mx >= aabb.x and mx <= aabb.x + aabb.width
-                    and my >= aabb.y and my <= aabb.y + aabb.height then
-                    is_covered = true
-                    break
-                end
-            end
-
-            if not is_covered then return false end
+        if x < aabb.x or y < aabb.y
+            or x + w > aabb.x + aabb.width
+            or y + h > aabb.y + aabb.height then
+            return false
         end
     end
 
     return true
 end
 
--- find rectangle of maximal area, cenered with aspect ratio, fully contained in union of bounds
+-- find rectangle of maximal area, centered with aspect ratio, fully contained in the intersection of bounds
 local _constrain = function(cx, cy, cw, ch, bounds)
     if cw <= 0 or ch <= 0 then
         return rt.AABB(cx - 0.5 * cw, cy - 0.5 * ch, cw, ch)
@@ -447,13 +421,6 @@ local _constrain = function(cx, cy, cw, ch, bounds)
     for aabb in values(bounds) do
         local x1, y1 = aabb.x, aabb.y
         local x2, y2 = aabb.x + aabb.width, aabb.y + aabb.height
-
-        if x1 == -math.huge or x2 == math.huge or y1 == -math.huge or y2 == math.huge then
-            if cx - 0.5 * cw >= x1 and cx + 0.5 * cw <= x2
-                and cy - 0.5 * ch >= y1 and cy + 0.5 * ch <= y2 then
-                return rt.AABB(cx - 0.5 * cw, cy - 0.5 * ch, cw, ch)
-            end
-        end
 
         if x1 ~= -math.huge and x1 ~= math.huge then
             table.insert(x_edges, x1)
@@ -519,11 +486,11 @@ local _constrain = function(cx, cy, cw, ch, bounds)
         local my = math.mix(y_edges[yi], y_edges[yi + 1], 0.5)
         for xi = 1, n_columns do
             local mx = math.mix(x_edges[xi], x_edges[xi + 1], 0.5)
-            local is_covered = false
+            local is_covered = true
             for aabb in values(bounds) do
-                if mx >= aabb.x and mx <= aabb.x + aabb.width
-                    and my >= aabb.y and my <= aabb.y + aabb.height then
-                    is_covered = true
+                if mx < aabb.x or mx > aabb.x + aabb.width
+                    or my < aabb.y or my > aabb.y + aabb.height then
+                    is_covered = false
                     break
                 end
             end
@@ -656,8 +623,6 @@ function rt.Camera:update(delta)
     local angle = self._angle_motion:get()
     local c, s = math.abs(math.cos(angle)), math.abs(math.sin(angle))
 
-    -- Start with the requested destination. Bounds are applied to this target,
-    -- not to the current interpolated camera position.
     local target_x = self._position_target_x
     local target_y = self._position_target_y
 
@@ -681,14 +646,14 @@ function rt.Camera:update(delta)
     self._scale_motion:set_speed(self._scale_speed_motion:get())
 
     local scale = self._scale_motion:get()
-    local bounds = self._bounds_requests_union or {}
+    local bounds = self._bounds_requests_intersection or {}
 
     if not use_fit and self._scale_requests:get_count() == 0 then
         local default_scale = self:get_use_pixel_scale() and rt.SceneManager:get_pixel_scale() or 1
         scale = math.min(scale, default_scale)
     end
 
-    -- Constrain the requested destination to the union of bounds. The motion
+    -- Constrain the requested destination to the intersection of bounds. The motion
     -- remains free to interpolate from its current position to this target.
     if not use_fit and #bounds > 0 then
         local view_w, view_h = math.divide2(
@@ -782,7 +747,7 @@ function rt.Camera:reset()
     self._shake_offset_x, self._shake_offset_y = 0, 0
     self._shake_impulse_offset_x, self._shake_impulse_offset_y = 0, 0
     self._shake_impulse_sources = {}
-    self._bounds_requests_union = {}
+    self._bounds_requests_intersection = {}
 
     self._resolve_needed = true
 end
