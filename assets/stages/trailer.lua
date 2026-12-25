@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1753,
+  nextobjectid = 1781,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -351,47 +351,6 @@ return {
           properties = {}
         },
         {
-          id = 1539,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 5024,
-          y = -176,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 112, y = 0 },
-            { x = 112, y = 144 },
-            { x = 128, y = 160 },
-            { x = 169.648, y = 163.176 },
-            { x = 185.648, y = 179.176 },
-            { x = 184.589, y = 208.529 },
-            { x = 168.589, y = 224.529 },
-            { x = 16, y = 224 },
-            { x = 16, y = 240 },
-            { x = 192, y = 240 },
-            { x = 208, y = 224 },
-            { x = 208, y = 160 },
-            { x = 192, y = 144 },
-            { x = 144.599, y = 144 },
-            { x = 128, y = 128 },
-            { x = 128, y = 0 },
-            { x = 240, y = 0 },
-            { x = 256, y = 16 },
-            { x = 256, y = 224 },
-            { x = 752, y = 224 },
-            { x = 752, y = 0 },
-            { x = 816, y = 0 },
-            { x = 816, y = 400 },
-            { x = 0, y = 400 }
-          },
-          properties = {}
-        },
-        {
           id = 1541,
           name = "",
           type = "CameraBounds",
@@ -409,79 +368,6 @@ return {
             { x = 1136, y = 592 },
             { x = 1136, y = 0 }
           },
-          properties = {}
-        },
-        {
-          id = 1542,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 5744,
-          y = -144,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = -16, y = 0 },
-            { x = -16, y = 176 },
-            { x = 0, y = 176 }
-          },
-          properties = {}
-        },
-        {
-          id = 1550,
-          name = "",
-          type = "Fireflies",
-          shape = "point",
-          x = 5584,
-          y = -64,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
-        },
-        {
-          id = 1552,
-          name = "",
-          type = "Path",
-          shape = "point",
-          x = 5520,
-          y = -352,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {
-            ["next"] = { id = 1553 },
-            ["target"] = {
-              1547,
-              1549,
-              1548,
-              1559,
-              1560,
-              1561,
-              1564
-            }
-          }
-        },
-        {
-          id = 1553,
-          name = "",
-          type = "PathNode",
-          shape = "point",
-          x = 5504,
-          y = -112,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
           properties = {}
         },
         {
@@ -613,6 +499,47 @@ return {
             { x = 0, y = 80 }
           },
           properties = {}
+        },
+        {
+          id = 1759,
+          name = "flies",
+          type = "Fireflies",
+          shape = "point",
+          x = 4848,
+          y = -224,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["count"] = "9"
+          }
+        },
+        {
+          id = 1766,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 4736,
+          y = -272,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 48, y = -48 },
+            { x = 176, y = -48 },
+            { x = 224, y = 0 },
+            { x = 224, y = 288 },
+            { x = 224, y = 336 },
+            { x = 0, y = 336 }
+          },
+          properties = {
+            ["pattern"] = "triangles"
+          }
         }
       }
     },
@@ -669,7 +596,7 @@ return {
           height = 0,
           rotation = 0,
           opacity = 1,
-          visible = false,
+          visible = true,
           polygon = {
             { x = 0, y = 0 },
             { x = 0, y = 560 },
@@ -679,23 +606,31 @@ return {
           properties = {}
         },
         {
-          id = 1551,
+          id = 1774,
           name = "",
-          type = "Wall",
-          shape = "polygon",
-          x = 4912,
-          y = 96,
-          width = 0,
-          height = 0,
+          type = "CameraBounds",
+          shape = "rectangle",
+          x = 4391,
+          y = -648,
+          width = 953,
+          height = 840,
           rotation = 0,
           opacity = 1,
-          visible = false,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 1056, y = 0 },
-            { x = 1056, y = -592 },
-            { x = 0, y = -592 }
-          },
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1776,
+          name = "",
+          type = "CameraBounds",
+          shape = "rectangle",
+          x = 4290,
+          y = -470,
+          width = 894,
+          height = 310,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
           properties = {}
         }
       }
@@ -714,22 +649,6 @@ return {
       parallaxy = 1,
       properties = {},
       objects = {
-        {
-          id = 1314,
-          name = "Spawn",
-          type = "PlayerSpawn",
-          shape = "point",
-          x = 6032,
-          y = 640,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {
-            ["is_visible"] = false
-          }
-        },
         {
           id = 1370,
           name = "",
@@ -1449,190 +1368,6 @@ return {
           rotation = 0,
           opacity = 1,
           visible = true,
-          properties = {}
-        },
-        {
-          id = 1540,
-          name = "",
-          type = "SlipperyHitbox",
-          shape = "polygon",
-          x = 5024,
-          y = -176,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 128, y = 0 },
-            { x = 144, y = -16 },
-            { x = 272, y = -16 },
-            { x = 272, y = 16 },
-            { x = 275.393, y = 58.0389 },
-            { x = 285.112, y = 98.2985 },
-            { x = 297.462, y = 128.273 },
-            { x = 320, y = 160 },
-            { x = 343.336, y = 176.284 },
-            { x = 377.527, y = 189.53 },
-            { x = 415.997, y = 201.995 },
-            { x = 464, y = 208 },
-            { x = 720, y = 208 },
-            { x = 720, y = 32 },
-            { x = 704, y = 32 },
-            { x = 704, y = 0 },
-            { x = 752, y = 0 },
-            { x = 752, y = 224 },
-            { x = 256, y = 224 },
-            { x = 256, y = 16 },
-            { x = 240, y = 0 }
-          },
-          properties = {}
-        },
-        {
-          id = 1547,
-          name = "",
-          type = "SlipperyMovableHitbox",
-          shape = "polygon",
-          x = 5440,
-          y = -256,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = -64, y = 48 },
-            { x = 16, y = 96 }
-          },
-          properties = {}
-        },
-        {
-          id = 1548,
-          name = "",
-          type = "SlipperyMovableHitbox",
-          shape = "polygon",
-          x = 5393.74,
-          y = -154.86,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 174.26, y = -181.14 },
-            { x = 14.2603, y = 10.86 }
-          },
-          properties = {}
-        },
-        {
-          id = 1549,
-          name = "",
-          type = "MovableHitbox",
-          shape = "polygon",
-          x = 5411.86,
-          y = -202.636,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 259.901, y = 42.6359 },
-            { x = 219.11, y = -65.8979 }
-          },
-          properties = {}
-        },
-        {
-          id = 1565,
-          name = "",
-          type = "BubbleField",
-          shape = "polygon",
-          x = 4452.67,
-          y = -533.714,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = 144 },
-            { x = 128, y = 112 },
-            { x = 160, y = -32 }
-          },
-          properties = {}
-        },
-        {
-          id = 1568,
-          name = "",
-          type = "Hitbox",
-          shape = "polygon",
-          x = 4624,
-          y = -896,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = 208, y = 0 },
-            { x = 208, y = 80 },
-            { x = 0, y = 80 }
-          },
-          properties = {}
-        },
-        {
-          id = 1569,
-          name = "",
-          type = "OneWayPlatform",
-          shape = "point",
-          x = 5072,
-          y = -288,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {
-            ["other"] = { id = 1570 }
-          }
-        },
-        {
-          id = 1570,
-          name = "",
-          type = "OneWayPlatformNode",
-          shape = "point",
-          x = 5232,
-          y = -288,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
-        },
-        {
-          id = 1571,
-          name = "",
-          type = "SlipperyHitbox",
-          shape = "polygon",
-          x = 5136,
-          y = -176,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          polygon = {
-            { x = 0, y = 0 },
-            { x = -16, y = -16 },
-            { x = -112, y = -16 },
-            { x = -112, y = 0 }
-          },
           properties = {}
         },
         {
@@ -3111,6 +2846,125 @@ return {
             { x = 0, y = -256 }
           },
           properties = {}
+        },
+        {
+          id = 1770,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 4800,
+          y = -208,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 96, y = 0 },
+            { x = 96, y = 32 },
+            { x = 48, y = 80 },
+            { x = 0, y = 32 }
+          },
+          properties = {}
+        },
+        {
+          id = 1771,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 4752,
+          y = -256,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 48, y = -48 },
+            { x = 32, y = -64 },
+            { x = -16, y = -16 }
+          },
+          properties = {}
+        },
+        {
+          id = 1772,
+          name = "",
+          type = "SlipperyHitbox",
+          shape = "polygon",
+          x = 4896,
+          y = -304,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 48, y = 48 },
+            { x = 64, y = 32 },
+            { x = 16, y = -16 }
+          },
+          properties = {}
+        },
+        {
+          id = 1773,
+          name = "Spawn",
+          type = "PlayerSpawn",
+          shape = "point",
+          x = 6032,
+          y = 624,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1756,
+          name = "",
+          type = "Coin",
+          shape = "point",
+          x = 4743,
+          y = -312,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1758,
+          name = "",
+          type = "Coin",
+          shape = "point",
+          x = 4951,
+          y = -314,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1780,
+          name = "",
+          type = "FlowOverride",
+          shape = "rectangle",
+          x = 5696,
+          y = 192,
+          width = 3344,
+          height = 1552,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["value"] = 1
+          }
         }
       }
     },

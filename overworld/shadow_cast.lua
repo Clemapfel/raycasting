@@ -39,7 +39,7 @@ end
 
 --- @brief
 function ow.ShadowCast:set_intensity(t)
-    self._intensity = 1 --TODO t
+    self._intensity = t
 end
 
 --- @brief
@@ -78,7 +78,7 @@ function ow.ShadowCast:draw_bloom()
 
     -- cast is drawn to lightmap bloom, so it will always be drawn above player
     -- Stencil native player bloom
-    _shader:send("player_radius", player:get_radius() * camera:get_final_scale())
+    _shader:send("player_radius", player:get_radius())
     --_shader:send("mask", rt.SceneManager:get_light_map():get_mask())
 
     do

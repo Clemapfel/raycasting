@@ -301,8 +301,9 @@ function rt.PlayerTrail:draw_below()
     love.graphics.setBlendMode("add", "premultiplied")
 
     local r, g, b, a = self._player:get_color():unpack()
+    a = a * self._trail_intensity
     if self._trail_mesh ~= nil and self._trail_mesh_visible == true then
-        love.graphics.setColor(r * a, g * a, b * a, a * self._trail_intensity)
+        love.graphics.setColor(r * a, g * a, b * a, a)
         self:_interpolate_head()
         self._trail_mesh:draw()
     end
