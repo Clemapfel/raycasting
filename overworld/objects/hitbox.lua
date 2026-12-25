@@ -51,7 +51,6 @@ ow.Hitbox._initialized = false
 --- @brief
 function ow.Hitbox:instantiate(object, stage, scene)
     object:validate_schema(schema, ow.ShapeType.NOT_A_POINT)
-
     self._body = object:create_physics_body(stage:get_physics_world())
 
     for property in range(

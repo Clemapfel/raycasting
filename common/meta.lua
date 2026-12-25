@@ -3,8 +3,7 @@ require "common.common"
 local _noop = function() end
 io.stdout:setvbuf("no")
 
-local DEBUG = false -- TODO
-local PROFILE = true
+local ASSERT_FIELDS = _G.DEBUG and false
 
 --- @class meta
 meta = meta or {}
@@ -114,7 +113,7 @@ local _new_type = function(name, super)
         __properties = {} -- Table<String, Boolean>
     }
 
-    if DEBUG then
+    if ASSERT_FIELDS then
         metatable.__newindex = function(self, key, value)
             metatable.__properties[key] = true
             rawset(self, key, value)
@@ -688,7 +687,7 @@ do
         meta.typecheck(
             instance, meta.Any,
             id, meta.String,
-            callback_id, meta.Optional(meta.Number)
+            callback_id, meta.Optional(meta.Any)
         )
 
         local component = _get_signal_component(instance)
@@ -972,7 +971,7 @@ function meta.class(typename, super)
     instance_metatable.__typename = typename
     local instantiate_active = false
 
-    if DEBUG then
+    if ASSERT_FIELDS then
         -- in debug mode, safe guard against nil access
         instance_metatable.__properties = {}
         instance_metatable.__super = instance_type
@@ -1541,7 +1540,7 @@ function meta.call(x, which, ...)
     return x[which](x, ...)
 end
 
-if DEBUG then
+if ASSERT_FIELDS then
     function meta.install(instance, values)
         meta.typecheck(instance, meta.Any, values, meta.Table)
         rt.assert(meta.is_object(instance))
@@ -1582,134 +1581,268 @@ function meta.as_singleton(type, ...)
 end
 
 do
+    local function _append_key(parts, key)
+        if meta.is_number(key) then
+            parts[#parts + 1] = "[" .. tostring(key) .. "]"
+        else
+            if #parts > 0 then
+                parts[#parts + 1] = "."
+            end
+            parts[#parts + 1] = tostring(key)
+        end
+    end
+
     local function _to_key(prefix, key)
         local parts = {}
 
-        for i = 1, #prefix + 1 do
-            local p = (i <= #prefix) and prefix[i] or key
+        for i = 1, #prefix do
+            _append_key(parts, prefix[i])
+        end
 
-            if meta.is_number(p) then
-                parts[#parts + 1] = "[" .. tostring(p) .. "]"
-            else
-                if #parts > 0 then
-                    parts[#parts + 1] = "."
-                end
-                parts[#parts + 1] = tostring(p)
-            end
+        if key ~= nil then
+            _append_key(parts, key)
         end
 
         return table.concat(parts)
     end
 
+    local function _to_key_path(prefix)
+        local path = _to_key(prefix)
+        return path == "" and "<root>" or path
+    end
+
+    local function _is_meta_schema_node(node)
+        return meta.is_table(node) and meta.is_object(node)
+    end
+
+    local function _is_reserved_schema_key(node, key)
+        return _is_meta_schema_node(node) and _is_reserved_key(key)
+    end
+
+    local function _schema_has_field(schema_node, key)
+        if _is_reserved_schema_key(schema_node, key) then
+            return false
+        end
+
+        return rawget(schema_node, key) ~= nil
+    end
+
     local function _validate_input(input, schema_node, prefix, is_active)
-        if is_active[input] == true then return end
-        is_active[input] = true
-
-        for key, value in pairs(input) do
-            if schema_node[key] == nil then
-                return false, string.paste("key `", _to_key(prefix, key), "`, expected `nil`, got `", meta.typeof(value), "`")
-            end
-        end
-
-        for key, schema_t in pairs(schema_node) do
-            if not _is_reserved_key(key) then
-                local value = input[key]
-                if meta.is_type(schema_t) then
-                    if meta.get_typename(schema_t) == _array_typename and schema_t ~= meta.Array then
-                        if not meta.is_table(value) then
-                            return false, string.paste("key `", _to_key(prefix, key), "`: expected `", schema_t, "`, got `", meta.typeof(value), "`")
-                        end
-
-                        local element_type = schema_t.type
-                        for array_key, array_value in pairs(value) do
-                            if not meta.isa(array_value, element_type) then
-                                local array_prefix = table.deepcopy(prefix)
-                                table.insert(array_prefix, key)
-                                return false, string.paste("key `", _to_key(array_prefix, array_key), "`: expected `", element_type, "`, got `", meta.typeof(array_value), "`")
-                            end
-
-                            if not meta.is_integer(array_key) then
-                                return false, string.paste("key `", _to_key(array_prefix, array_key), "` is not an integer")
-                            end
-                        end
-                    elseif not meta.isa(value, schema_t) then
-                        return false, string.paste("key `", _to_key(prefix, key), "`: expected `", schema_t, "`, got `", meta.typeof(value), "`")
-                    end
-                else -- schema_t confirmed nested table in check_schema_correctness
-                    if not meta.is_table(value) then
-                        return false, string.paste("key `", _to_key(prefix, key), "`: expected nested `Table`, got `", meta.typeof(value), "`")
-                    end
-
-                    local child_prefix = table.deepcopy(prefix)
-                    table.insert(child_prefix, key)
-                    _validate_input(value, schema_t, child_prefix, is_active)
-                end
-            end
-        end
-
-        return true, ""
-    end
-
-    local function _validate_schema(node, prefix, seen)
-        if seen[node] then
-            rt.fatal("In meta.validate_schema: malformed schema at key `", _to_key(prefix), "`: duplicate or circular table detected")
-        end
-        seen[node] = true
-
-        for key, value in pairs(node) do
-            if not _is_reserved_key(key) then
-                if meta.is_type(value) then
-                    -- valid, continue
-                elseif _g_type(value) == "table" then
-                    local child_prefix = table.deepcopy(prefix)
-                    table.insert(child_prefix, key)
-                    _validate_schema(value, child_prefix, seen)
-                else
-                    rt.fatal("In meta.validate_schema: malformed schema at key `", _to_key(prefix, key), "`: expected `Type` or a nested table, got `", meta.typeof(value), "`")
-                end
-            end
-        end
-    end
-
-    --- @class meta.schema
-    meta.schema = meta.class("Schema")
-
-    local _schema_to_is_validated = meta.make_weak({}, true, true)
-    -- use external flag so schema can be it's own layout
-
-    --- @brief
-    function meta.schema:instantiate(layout)
-        _schema_to_is_validated[self] = false
-        meta.install(self, layout)
-    end
-
-    --- @brief
-    function meta.schema:try_validate(x)
-        if not DEBUG then return true, "" end
-        meta.typecheck(x, meta.Table)
-
-        if _schema_to_is_validated[self] ~= true then
-            _validate_schema(self,
-                {}, -- prefix
-                {} -- seen
+        if is_active[input] then
+            return false, string.paste(
+                "key `",
+                _to_key_path(prefix),
+                "`: cyclic input table detected"
             )
         end
 
-        return _validate_input(x, self,
-            {}, -- prefix
-            {} -- currently active
+        is_active[input] = true
+
+        local function fail(message)
+            is_active[input] = nil
+            return false, message
+        end
+
+        --[[
+        for key, value in pairs(input) do
+            if not _schema_has_field(schema_node, key) then
+                return fail(string.paste(
+                    "key `",
+                    _to_key(prefix, key),
+                    "`, expected `nil`, got `",
+                    meta.typeof(value),
+                    "`"
+                ))
+            end
+        end
+        ]]
+
+        local schema_is_meta = _is_meta_schema_node(schema_node)
+
+        for key, schema_t in pairs(schema_node) do
+            if not (schema_is_meta and _is_reserved_key(key)) then
+                local value = input[key]
+
+                if meta.is_type(schema_t) then
+                    if meta.get_typename(schema_t) == _array_typename
+                        and schema_t ~= meta.Array
+                    then
+                        if not meta.is_table(value) then
+                            return fail(string.paste(
+                                "key `",
+                                _to_key(prefix, key),
+                                "`: expected `",
+                                schema_t,
+                                "`, got `",
+                                meta.typeof(value),
+                                "`"
+                            ))
+                        end
+
+                        local element_type = schema_t.type
+                        local array_prefix = table.deepcopy(prefix)
+                        table.insert(array_prefix, key)
+
+                        for array_key, array_value in pairs(value) do
+                            if not meta.is_integer(array_key) then
+                                return fail(string.paste(
+                                    "key `",
+                                    _to_key(array_prefix, array_key),
+                                    "` is not an integer"
+                                ))
+                            end
+
+                            if not meta.isa(array_value, element_type) then
+                                return fail(string.paste(
+                                    "key `",
+                                    _to_key(array_prefix, array_key),
+                                    "`: expected `",
+                                    element_type,
+                                    "`, got `",
+                                    meta.typeof(array_value),
+                                    "`"
+                                ))
+                            end
+                        end
+                    elseif not meta.isa(value, schema_t) then
+                        return fail(string.paste(
+                            "key `",
+                            _to_key(prefix, key),
+                            "`: expected `",
+                            schema_t,
+                            "`, got `",
+                            meta.typeof(value),
+                            "`"
+                        ))
+                    end
+                else
+                    if not meta.is_table(value) then
+                        return fail(string.paste(
+                            "key `",
+                            _to_key(prefix, key),
+                            "`: expected nested `Table`, got `",
+                            meta.typeof(value),
+                            "`"
+                        ))
+                    end
+
+                    local child_prefix = table.deepcopy(prefix)
+                    table.insert(child_prefix, key)
+
+                    local success, error_message = _validate_input(
+                        value,
+                        schema_t,
+                        child_prefix,
+                        is_active
+                    )
+
+                    if not success then
+                        return fail(error_message)
+                    end
+                end
+            end
+        end
+
+        is_active[input] = nil
+        return true, ""
+    end
+
+    local function _validate_schema(node, prefix, active)
+        if active[node] then
+            rt.fatal(
+                "In meta.validate_schema: circular schema table detected at key `",
+                _to_key_path(prefix),
+                "`"
+            )
+        end
+
+        active[node] = true
+
+        local node_is_meta = _is_meta_schema_node(node)
+
+        for key, value in pairs(node) do
+            if not (node_is_meta and _is_reserved_key(key)) then
+                if meta.is_type(value) then
+                    -- valid schema type
+                elseif _g_type(value) == "table" then
+                    local child_prefix = table.deepcopy(prefix)
+                    table.insert(child_prefix, key)
+
+                    _validate_schema(value, child_prefix, active)
+                else
+                    rt.fatal(
+                        "In meta.validate_schema: malformed schema at key `",
+                        _to_key(prefix, key),
+                        "`: expected `Type` or a nested table, got `",
+                        meta.typeof(value),
+                        "`"
+                    )
+                end
+            end
+        end
+
+        active[node] = nil
+    end
+
+    meta.schema = meta.class("Schema")
+
+    function meta.schema:instantiate(layout)
+        if not meta.is_table(layout) then
+            rt.error(
+                "In meta.schema.instantiate: expected `Table`, got `",
+                meta.typeof(layout),
+                "`"
+            )
+        end
+
+        for key in pairs(layout) do
+            if _is_reserved_key(key) then
+                rt.fatal(
+                    "In meta.schema.instantiate: schema field `",
+                    _to_key({}, key),
+                    "` uses a reserved internal key"
+                )
+            end
+
+            if self[key] ~= nil then
+                rt.fatal(
+                    "In meta.schema.instantiate: schema field `",
+                    _to_key({}, key),
+                    "` conflicts with a member of `Schema`"
+                )
+            end
+        end
+
+        _validate_schema(layout, {}, {})
+        meta.install(self, layout)
+    end
+
+    function meta.schema:try_validate(x)
+        if not DEBUG then return true, "" end
+
+        meta.typecheck(x, meta.Table)
+
+        _validate_schema(self, {}, {})
+
+        return _validate_input(
+            x,
+            self,
+            {},
+            {}
         )
     end
 
-    --- @brief
     function meta.schema:validate(x)
         if not DEBUG then return true end
+
         meta.typecheck(x, meta.Table)
 
-        local success, error = self:try_validate(x)
+        local success, error_message = self:try_validate(x)
+
         if success == false then
-            rt.error("In meta.schema.validate:", error)
+            rt.error("In meta.schema.validate: ", error_message)
         end
+
         return success
     end
 end

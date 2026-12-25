@@ -17,13 +17,14 @@ end)
 --- @class ow.Background
 ow.Background = meta.class("OverworldBackground", rt.Widget)
 
-function ow.Background:instantiate(scene, id, ...)
+function ow.Background:instantiate(stage, id, ...)
+    meta.typecheck(stage, ow.Stage)
     if _id_to_class[id] == nil then
         rt.error("In ow.Background: no background with id `", id, "`")
     end
 
     self._id = id
-    self._instance = _id_to_class[id](scene, ...)
+    self._instance = _id_to_class[id](stage)
 end
 
 --- @brief

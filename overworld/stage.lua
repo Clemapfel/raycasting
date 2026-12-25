@@ -481,7 +481,7 @@ function ow.Stage:instantiate(scene, id)
         end
 
         if n_spawns == 0 then
-            rt.warning("In ow.Stage.initialize: no `PlayerSpawn` object present in stage `", self._id, "`")
+            rt.error("In ow.Stage.initialize: no `PlayerSpawn` object present in stage `", self._id, "`")
         else
             rt.warning("In ow.Stage.initialize: more than one `PlayerSpawn` object present in stage `", self._id, "`")
         end

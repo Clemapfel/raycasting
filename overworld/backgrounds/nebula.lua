@@ -67,9 +67,9 @@ local _data_mesh_format = {
 }
 
 --- @brief
-function ow.NebulaBackground:instantiate(scene)
-    meta.typecheck(scene, ow.OverworldScene)
-    self._scene = scene
+function ow.NebulaBackground:instantiate(stage)
+    meta.typecheck(stage, ow.Stage)
+    -- noop, delayed until realize
 end
 
 --- @brief

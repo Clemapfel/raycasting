@@ -75,6 +75,8 @@ local _lch_texture = rt.LCHTexture(256, 64, 256)
 local _squished = 1
 local _not_squished = 0
 
+_outline_outline_darken = 0.2
+
 --- @brief
 function rt.PlayerBody:instantiate(position_x, position_y)
     meta.typecheck(position_x, mt.Number, position_y, mt.Number)
@@ -355,9 +357,14 @@ function rt.PlayerBody:draw_body()
     love.graphics.setLineStyle("smooth")
     love.graphics.setLineWidth(rt.settings.player_body.outline_width)
     love.graphics.setLineJoin("bevel")
-    self._color:bind()
 
     if self._body_body ~= nil then
+        love.graphics.setLineWidth(rt.settings.player_body.outline_width + 1)
+        rt.Palette.BLACK:bind()
+        self._body_body:draw_outline()
+
+        love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+        self._color:bind()
         self._body_body:draw_outline()
     end
 
@@ -382,7 +389,7 @@ function rt.PlayerBody:draw_core()
     self:_apply_transform()
     love.graphics.translate(self:_get_render_offset())
 
-    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+    local line_width = rt.settings.player_body.outline_width
     love.graphics.setLineJoin("miter")
     self._color:bind()
 
@@ -398,6 +405,11 @@ function rt.PlayerBody:draw_core()
     self._core_body:draw_base()
     core_shader:unbind()
 
+    love.graphics.setLineWidth(line_width + 1.5)
+    rt.Palette.BLACK:bind()
+    self._core_body:draw_outline()
+
+    love.graphics.setLineWidth(line_width)
     self._color:clone():lighten(0.2):bind()
     self._core_body:draw_outline()
 

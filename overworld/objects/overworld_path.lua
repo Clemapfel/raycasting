@@ -221,7 +221,8 @@ function ow.Path:instantiate(object, stage, scene)
 end
 
 function ow.Path:update(delta)
-    if self._stage:get_active_checkpoint():get_is_respawning() then
+    local active = self._stage:get_active_checkpoint()
+    if active ~= nil and active:get_is_respawning() then
         return
     end
 

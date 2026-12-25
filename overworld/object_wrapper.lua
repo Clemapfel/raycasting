@@ -937,7 +937,7 @@ function ow.ObjectWrapper:validate_schema(schema, ...)
     if DEBUG then
         local success, error = schema:try_validate(self.properties)
         if not success then
-            rt.error("In ow.ObjectWrapper: in stage `", self.stage_id, "`: object `", self.id, "` of type `", self.class, "`: schema validation failed: ", error)
+            rt.critical("In ow.ObjectWrapper: in stage `", self.stage_id, "`: object `", self.id, "` of type `", self.class, "`: schema validation failed: ", error)
         end
     end
 
