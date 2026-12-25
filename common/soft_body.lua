@@ -119,19 +119,10 @@ local _segment_bx_offset = 2
 local _segment_by_offset = 3
 local _segment_nx_offset = 4
 local _segment_ny_offset = 5
-local _segment_stride = 6
-
-local _segment_i_to_data_offset = function(segment_i)
-    return (segment_i - 1) * _segment_stride + 1
-end
-
-local _get_collision_lambda_i = function(edge_i, segment_i, n_particles)
-    return (segment_i - 1) * n_particles + edge_i
-end
-
-local _get_self_collision_lambda_i = function(edge_a_i, edge_b_i, n_particles)
-    return (edge_a_i - 1) * n_particles + edge_b_i
-end
+local _segment_length_offset = 6
+local _segment_tangent_x_offset = 7
+local _segment_tangent_y_offset = 8
+local _segment_stride = 9
 
 function rt.SoftBody:instantiate(contour)
     meta.typecheck(contour, rt.Polyline)
@@ -163,10 +154,6 @@ function rt.SoftBody:instantiate(contour)
     self._particles = {}
     self._n_particles = n
 
-    local mass_easing = function(t)
-        return 1
-    end
-
     local data = self._particles
 
     local radius
@@ -187,7 +174,7 @@ function rt.SoftBody:instantiate(contour)
         local x = positions[2 * particle_i - 1]
         local y = positions[2 * particle_i]
 
-        local mass = mass_easing((particle_i - 1) / n)
+        local mass = 1
 
         data[base + _x_offset] = x
         data[base + _y_offset] = y
@@ -554,6 +541,13 @@ do -- update
     local clamp = math.clamp
     local floor = math.floor
 
+    local _pre_solve, _post_solve,
+    _compute_angular_momentum, _enforce_bending,
+    _enforce_exact_distance, _enforce_maximum_distance,
+    _enforce_volume, _enforce_center_of_mass,
+    _enforce_segment_line_collision, _enforce_angular_momentum,
+    _enforce_self_collision
+
     rt.SoftBody._pre_solve = function(
         position_x, position_y,
         velocity_x, velocity_y,
@@ -880,7 +874,10 @@ do -- update
         bx, by, inverse_mass_b, radius_b,
         line_ax, line_ay, line_bx, line_by,
         line_normal_x, line_normal_y,
-        end_cap_radius, alpha, lambda_before
+        end_cap_radius, alpha, lambda_before,
+        precomputed_line_length,
+        precomputed_tangent_x, precomputed_tangent_y,
+        precomputed_normal_x, precomputed_normal_y
     )
         if inverse_mass_a <= 0 and inverse_mass_b <= 0 then
             return 0, 0, 0, 0, lambda_before
@@ -888,32 +885,42 @@ do -- update
 
         local edge_x, edge_y = bx - ax, by - ay
         local edge_length_sq = dot(edge_x, edge_y, edge_x, edge_y)
-        local line_x, line_y = line_bx - line_ax, line_by - line_ay
-        local line_length_sq = dot(line_x, line_y, line_x, line_y)
-
-        if edge_length_sq < eps * eps or line_length_sq < eps * eps then
+        if edge_length_sq < eps * eps then
             return 0, 0, 0, 0, 0
         end
 
-        local line_length = sqrt(line_length_sq)
-        local tangent_x, tangent_y = line_x / line_length, line_y / line_length
-
-        -- make the supplied normal perpendicular to the one-sided line.
-        local normal_length = magnitude(line_normal_x, line_normal_y)
-        if normal_length > eps then
-            line_normal_x = line_normal_x / normal_length
-            line_normal_y = line_normal_y / normal_length
-            local normal_tangent = dot(line_normal_x, line_normal_y, tangent_x, tangent_y)
-            line_normal_x = line_normal_x - normal_tangent * tangent_x
-            line_normal_y = line_normal_y - normal_tangent * tangent_y
-            normal_length = magnitude(line_normal_x, line_normal_y)
-        end
-
-        if normal_length < eps then
-            line_normal_x, line_normal_y = -tangent_y, tangent_x
+        local line_length, tangent_x, tangent_y
+        if precomputed_line_length ~= nil then
+            line_length = precomputed_line_length
+            tangent_x, tangent_y = precomputed_tangent_x, precomputed_tangent_y
+            line_normal_x, line_normal_y = precomputed_normal_x, precomputed_normal_y
         else
-            line_normal_x = line_normal_x / normal_length
-            line_normal_y = line_normal_y / normal_length
+            local line_x, line_y = line_bx - line_ax, line_by - line_ay
+            local line_length_sq = dot(line_x, line_y, line_x, line_y)
+            if line_length_sq < eps * eps then
+                return 0, 0, 0, 0, 0
+            end
+
+            line_length = sqrt(line_length_sq)
+            tangent_x, tangent_y = line_x / line_length, line_y / line_length
+
+            -- make the supplied normal perpendicular to the one-sided line.
+            local normal_length = magnitude(line_normal_x, line_normal_y)
+            if normal_length > eps then
+                line_normal_x = line_normal_x / normal_length
+                line_normal_y = line_normal_y / normal_length
+                local normal_tangent = dot(line_normal_x, line_normal_y, tangent_x, tangent_y)
+                line_normal_x = line_normal_x - normal_tangent * tangent_x
+                line_normal_y = line_normal_y - normal_tangent * tangent_y
+                normal_length = magnitude(line_normal_x, line_normal_y)
+            end
+
+            if normal_length < eps then
+                line_normal_x, line_normal_y = -tangent_y, tangent_x
+            else
+                line_normal_x = line_normal_x / normal_length
+                line_normal_y = line_normal_y / normal_length
+            end
         end
 
         local best_constraint = 0
@@ -989,40 +996,60 @@ do -- update
             end
         end
 
-        -- test both circular end caps against the whole contour edge. each test
-        -- produces a contact pair: a point on the contour edge and the cap center.
-        local consider_end_cap = function(endpoint_x, endpoint_y)
-            local endpoint_offset_x = endpoint_x - ax
-            local endpoint_offset_y = endpoint_y - ay
-            local along = clamp(
-                dot(endpoint_offset_x, endpoint_offset_y, edge_x, edge_y) / edge_length_sq,
-                0, 1
-            )
+        local endpoint_offset_x = line_ax - ax
+        local endpoint_offset_y = line_ay - ay
+        local along = clamp(
+            dot(endpoint_offset_x, endpoint_offset_y, edge_x, edge_y) / edge_length_sq,
+            0, 1
+        )
 
-            local contact_x = ax + along * edge_x
-            local contact_y = ay + along * edge_y
-            local delta_x = contact_x - endpoint_x
-            local delta_y = contact_y - endpoint_y
-            local distance = magnitude(delta_x, delta_y)
+        local contact_x = ax + along * edge_x
+        local contact_y = ay + along * edge_y
+        local delta_x = contact_x - line_ax
+        local delta_y = contact_y - line_ay
+        local distance = magnitude(delta_x, delta_y)
 
-            local normal_x, normal_y
-            if distance > eps then
-                normal_x, normal_y = delta_x / distance, delta_y / distance
-            else
-                normal_x, normal_y = line_normal_x, line_normal_y
-            end
-
-            local particle_radius = radius_a + along * (radius_b - radius_a)
-            local constraint = distance - (end_cap_radius + particle_radius)
-            if constraint < best_constraint then
-                best_constraint = constraint
-                best_along = along
-                best_normal_x, best_normal_y = normal_x, normal_y
-            end
+        local normal_x, normal_y
+        if distance > eps then
+            normal_x, normal_y = delta_x / distance, delta_y / distance
+        else
+            normal_x, normal_y = line_normal_x, line_normal_y
         end
 
-        consider_end_cap(line_ax, line_ay)
-        consider_end_cap(line_bx, line_by)
+        local particle_radius = radius_a + along * (radius_b - radius_a)
+        local constraint = distance - (end_cap_radius + particle_radius)
+        if constraint < best_constraint then
+            best_constraint = constraint
+            best_along = along
+            best_normal_x, best_normal_y = normal_x, normal_y
+        end
+
+        endpoint_offset_x = line_bx - ax
+        endpoint_offset_y = line_by - ay
+        along = clamp(
+            dot(endpoint_offset_x, endpoint_offset_y, edge_x, edge_y) / edge_length_sq,
+            0, 1
+        )
+
+        contact_x = ax + along * edge_x
+        contact_y = ay + along * edge_y
+        delta_x = contact_x - line_bx
+        delta_y = contact_y - line_by
+        distance = magnitude(delta_x, delta_y)
+
+        if distance > eps then
+            normal_x, normal_y = delta_x / distance, delta_y / distance
+        else
+            normal_x, normal_y = line_normal_x, line_normal_y
+        end
+
+        particle_radius = radius_a + along * (radius_b - radius_a)
+        constraint = distance - (end_cap_radius + particle_radius)
+        if constraint < best_constraint then
+            best_constraint = constraint
+            best_along = along
+            best_normal_x, best_normal_y = normal_x, normal_y
+        end
 
         if best_along == nil then
             return 0, 0, 0, 0, 0
@@ -1089,7 +1116,7 @@ do -- update
         center_y = center_y / total_mass
 
         if maximum_distance ~= nil and target_x ~= nil and target_y ~= nil then
-            local correction_x, correction_y = rt.SoftBody._enforce_maximum_distance(
+            local correction_x, correction_y = _enforce_maximum_distance(
                 center_x, center_y,
                 target_x, target_y,
                 1, 0,
@@ -1352,6 +1379,24 @@ do -- update
         end
     end
 
+    _pre_solve, _post_solve,
+    _compute_angular_momentum, _enforce_bending,
+    _enforce_exact_distance, _enforce_maximum_distance,
+    _enforce_volume, _enforce_center_of_mass,
+    _enforce_segment_line_collision, _enforce_angular_momentum,
+    _enforce_self_collision =
+    rt.SoftBody._pre_solve,
+    rt.SoftBody._post_solve,
+    rt.SoftBody._compute_angular_momentum,
+    rt.SoftBody._enforce_bending,
+    rt.SoftBody._enforce_exact_distance,
+    rt.SoftBody._enforce_maximum_distance,
+    rt.SoftBody._enforce_volume,
+    rt.SoftBody._enforce_center_of_mass,
+    rt.SoftBody._enforce_segment_line_collision,
+    rt.SoftBody._enforce_angular_momentum,
+    rt.SoftBody._enforce_self_collision
+
     function rt.SoftBody:update(delta)
         meta.typecheck(self, rt.SoftBody, delta, mt.Number)
         if delta <= 0 then return self end
@@ -1405,6 +1450,7 @@ do -- update
 
         local data = self._particles
         local n_particles = self._n_particles
+        local particle_stride = _particle_data_stride
 
         local damping = get_setting("damping")
         local gravity = get_setting("gravity")
@@ -1447,78 +1493,12 @@ do -- update
         local maximum_collision_distance =
         2 * self._max_particle_radius * self_collision_radius_scale
 
-        local function build_spatial_hash()
-            local min_x, min_y = huge, huge
-            local max_x, max_y = -huge, -huge
-            local max_edge_length_sq = 0
-
-            -- hash edge midpoints. this permits a tighter cell width than hashing
-            -- edge start vertices while retaining a complete 3x3 neighborhood.
-            for edge_i = 1, n_particles do
-                local next_i = (edge_i == n_particles) and 1 or edge_i + 1
-                local ai = _particle_i_to_data_offset(edge_i)
-                local bi = _particle_i_to_data_offset(next_i)
-
-                local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
-                local bx, by = data[bi + _x_offset], data[bi + _y_offset]
-                local midpoint_x = 0.5 * (ax + bx)
-                local midpoint_y = 0.5 * (ay + by)
-
-                min_x = min(min_x, midpoint_x)
-                min_y = min(min_y, midpoint_y)
-                max_x = max(max_x, midpoint_x)
-                max_y = max(max_y, midpoint_y)
-
-                local dx, dy = bx - ax, by - ay
-                max_edge_length_sq = max(max_edge_length_sq, dx * dx + dy * dy)
-            end
-
-            local max_edge_length = sqrt(max_edge_length_sq)
-            hash_cell_size = max(max_edge_length + maximum_collision_distance, eps)
-
-            hash_origin_x, hash_origin_y = min_x, min_y
-            hash_n_columns = max(1, floor((max_x - min_x) / hash_cell_size) + 1)
-            hash_n_rows = max(1, floor((max_y - min_y) / hash_cell_size) + 1)
-
-            table.clear(cell_head)
-
-            for edge_i = 1, n_particles do
-                local next_i = (edge_i == n_particles) and 1 or edge_i + 1
-                local ai = _particle_i_to_data_offset(edge_i)
-                local bi = _particle_i_to_data_offset(next_i)
-
-                local midpoint_x = 0.5 * (data[ai + _x_offset] + data[bi + _x_offset])
-                local midpoint_y = 0.5 * (data[ai + _y_offset] + data[bi + _y_offset])
-
-                local column = floor((midpoint_x - hash_origin_x) / hash_cell_size)
-                local row = floor((midpoint_y - hash_origin_y) / hash_cell_size)
-
-                if column < 0 then
-                    column = 0
-                elseif column >= hash_n_columns then
-                    column = hash_n_columns - 1
-                end
-
-                if row < 0 then
-                    row = 0
-                elseif row >= hash_n_rows then
-                    row = hash_n_rows - 1
-                end
-
-                local cell_i = row * hash_n_columns + column + 1
-                edge_cell[edge_i] = cell_i
-
-                -- prepend the edge to its cell's linked list
-                edge_next[edge_i] = cell_head[cell_i] or 0
-                cell_head[cell_i] = edge_i
-            end
-        end
 
         if self._query ~= nil then
             local min_x, min_y, max_x, max_y = huge, huge, -huge, -huge
 
             for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
+                local i = ((particle_i) - 1) * particle_stride + 1
                 local x, y = data[i + _x_offset], data[i + _y_offset]
                 local radius = data[i + _radius_offset]
 
@@ -1530,45 +1510,21 @@ do -- update
 
             self._bounds:reformat(min_x, min_y, max_x - min_x, max_y - min_y)
 
-            local collision_segments, collision_normals, n_collision_segments =
-            self._query:get_colliding_segments(
+            n_segments = self._query:get_colliding_segments_into(
                 self._bounds.x + 0.5 * self._bounds.width,
                 self._bounds.y + 0.5 * self._bounds.height,
-                self._bounds
+                self._bounds,
+                segments
             )
-
-            for i = 1, n_collision_segments do
-                local ax, ay, bx, by = table.unpack(collision_segments[i])
-                local nx, ny = table.unpack(collision_normals[i])
-
-                local normal_length = magnitude(nx, ny)
-                local segment_length = magnitude(bx - ax, by - ay)
-
-                if normal_length > eps and segment_length > eps then
-                    nx, ny = nx / normal_length, ny / normal_length
-                end
-
-                local base = _segment_i_to_data_offset(n_segments + 1)
-
-                segments[base + _segment_ax_offset] = ax
-                segments[base + _segment_ay_offset] = ay
-                segments[base + _segment_bx_offset] = bx
-                segments[base + _segment_by_offset] = by
-                segments[base + _segment_nx_offset] = nx
-                segments[base + _segment_ny_offset] = ny
-
-                n_segments = n_segments + 1
-            end
         end
 
         for sub_step_i = 1, n_sub_steps do
+            local i = 1
             for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-
                 local position_x, position_y = data[i + _x_offset], data[i + _y_offset]
                 local new_x, new_y,
                 new_velocity_x, new_velocity_y,
-                previous_x, previous_y = rt.SoftBody._pre_solve(
+                previous_x, previous_y = _pre_solve(
                     position_x,
                     position_y,
                     data[i + _velocity_x_offset],
@@ -1589,6 +1545,7 @@ do -- update
                 data[i + _distance_lambda_offset] = 0
                 data[i + _circle_lambda_offset] = 0
                 data[i + _bending_lambda_offset] = 0
+                i = i + particle_stride
             end
 
             local angular_momentum_pivot_x, angular_momentum_pivot_y,
@@ -1598,7 +1555,7 @@ do -- update
             if enforce_non_rotation then
                 angular_momentum_pivot_x, angular_momentum_pivot_y,
                 angular_momentum_pivot_velocity_x, angular_momentum_pivot_velocity_y,
-                target_angular_momentum = rt.SoftBody._compute_angular_momentum(
+                target_angular_momentum = _compute_angular_momentum(
                     data, n_particles,
                     nil, nil,
                     0, 0,
@@ -1628,7 +1585,7 @@ do -- update
             if enforce_bending then
                 for _ = 1, bending_n_constraint_iterations do
                     for particle_i = start_i, end_i, i_step do
-                        local bi = _particle_i_to_data_offset(particle_i) -- current
+                        local bi = ((particle_i) - 1) * particle_stride + 1 -- current
                         local ai = data[bi + _bending_previous_data_i_offset] -- previous
                         local ci = data[bi + _bending_next_data_i_offset] -- next
 
@@ -1646,7 +1603,7 @@ do -- update
                             local correction_ax, correction_ay,
                             correction_bx, correction_by,
                             correction_cx, correction_cy,
-                            lambda_new = rt.SoftBody._enforce_bending(
+                            lambda_new = _enforce_bending(
                                 ax, ay,
                                 bx, by,
                                 cx, cy,
@@ -1678,7 +1635,7 @@ do -- update
             if enforce_distance then
                 for _ = 1, distance_n_constraint_iterations do
                     for particle_i = start_i, end_i, i_step do
-                        local ai = _particle_i_to_data_offset(particle_i)
+                        local ai = ((particle_i) - 1) * particle_stride + 1
                         local bi = data[ai + _distance_previous_data_i_offset]
 
                         local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
@@ -1695,7 +1652,7 @@ do -- update
 
                         local correction_ax, correction_ay,
                         correction_bx, correction_by,
-                        lambda_new = rt.SoftBody._enforce_exact_distance(
+                        lambda_new = _enforce_exact_distance(
                             ax, ay, bx, by,
                             inverse_mass_a, inverse_mass_b,
                             target_distance,
@@ -1716,7 +1673,7 @@ do -- update
 
             if enforce_volume then
                 for _ = 1, volume_n_constraint_iterations do
-                    self._volume_lambda = rt.SoftBody._enforce_volume(
+                    self._volume_lambda = _enforce_volume(
                         data, n_particles,
                         rest_volume * contraction * contraction * stretch * stretch,
                         self._volume_gradient,
@@ -1727,7 +1684,7 @@ do -- update
             end
 
             for _ = 1, anchor_n_constraint_iterations do
-                anchor_lambda_x, anchor_lambda_y = rt.SoftBody._enforce_center_of_mass(
+                anchor_lambda_x, anchor_lambda_y = _enforce_center_of_mass(
                     data, n_particles,
                     anchor_target_x, anchor_target_y,
                     anchor_alpha,
@@ -1741,25 +1698,21 @@ do -- update
 
                 for _ = 1, collision_n_constraint_iterations do
                     for segment_i = 1, n_segments do
-                        local si = _segment_i_to_data_offset(segment_i)
+                        local si = (segment_i - 1) * _segment_stride + 1
                         local line_ax, line_ay = segments[si + _segment_ax_offset], segments[si + _segment_ay_offset]
                         local line_bx, line_by = segments[si + _segment_bx_offset], segments[si + _segment_by_offset]
                         local nx, ny = segments[si + _segment_nx_offset], segments[si + _segment_ny_offset]
+                        local length = segments[si + _segment_length_offset]
+                        local tx = segments[si + _segment_tangent_x_offset]
+                        local ty = segments[si + _segment_tangent_y_offset]
 
-                        local length = magnitude(line_bx - line_ax, line_by - line_ay)
                         if length >= eps then
-                            local tx, ty = (line_bx - line_ax) / length, (line_by - line_ay) / length
-
-                            -- same normal the collision function derives
-                            local d = nx * tx + ny * ty
-                            local px, py = nx - d * tx, ny - d * ty
-                            local pl = magnitude(px, py)
-                            if pl < eps then px, py = -ty, tx else px, py = px / pl, py / pl end
+                            local px, py = nx, ny
 
                             for edge_i = 1, n_particles do
                                 local next_i = (edge_i == n_particles) and 1 or edge_i + 1
-                                local ai = _particle_i_to_data_offset(edge_i)
-                                local bi = _particle_i_to_data_offset(next_i)
+                                local ai = ((edge_i) - 1) * particle_stride + 1
+                                local bi = ((next_i) - 1) * particle_stride + 1
                                 local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
                                 local bx, by = data[bi + _x_offset], data[bi + _y_offset]
 
@@ -1768,7 +1721,7 @@ do -- update
                                 local rbx, rby = bx - line_ax, by - line_ay
                                 local ua, ub = rax * tx + ray * ty, rbx * tx + rby * ty
                                 local va, vb = rax * px + ray * py, rbx * px + rby * py
-                                local lambda_i = _get_collision_lambda_i(edge_i, segment_i, n_particles)
+                                local lambda_i = (segment_i - 1) * n_particles + edge_i
 
                                 if (va > reach and vb > reach)
                                     or (ua < -reach and ub < -reach)
@@ -1777,13 +1730,14 @@ do -- update
                                     collision_lambdas[lambda_i] = 0
                                 else
                                     local cax, cay, cbx, cby, lambda_new =
-                                    rt.SoftBody._enforce_segment_line_collision(
+                                    _enforce_segment_line_collision(
                                         ax, ay, data[ai + _inverse_mass_offset], data[ai + _radius_offset],
                                         bx, by, data[bi + _inverse_mass_offset], data[bi + _radius_offset],
                                         line_ax, line_ay, line_bx, line_by,
                                         nx, ny,
                                         collision_end_cap_radius, collision_alpha,
-                                        collision_lambdas[lambda_i] or 0
+                                        collision_lambdas[lambda_i] or 0,
+                                        length, tx, ty, px, py
                                     )
                                     data[ai + _x_offset], data[ai + _y_offset] = ax + cax, ay + cay
                                     data[bi + _x_offset], data[bi + _y_offset] = bx + cbx, by + cby
@@ -1797,7 +1751,7 @@ do -- update
 
             if enforce_non_rotation then
                 for _ = 1, non_rotation_n_constraint_iterations do
-                    self._angular_momentum_lambda = rt.SoftBody._enforce_angular_momentum(
+                    self._angular_momentum_lambda = _enforce_angular_momentum(
                         data,
                         start_i, end_i, i_step,
                         target_angular_momentum,
@@ -1812,13 +1766,76 @@ do -- update
 
             if enforce_self_collision then
                 local self_collision_lambdas = self._self_collision_lambdas
-                build_spatial_hash()
+                local min_x, min_y = huge, huge
+                local max_x, max_y = -huge, -huge
+                local max_edge_length_sq = 0
+
+                -- hash edge midpoints. this permits a tighter cell width than hashing
+                -- edge start vertices while retaining a complete 3x3 neighborhood.
+                for edge_i = 1, n_particles do
+                    local next_i = (edge_i == n_particles) and 1 or edge_i + 1
+                    local ai = ((edge_i) - 1) * particle_stride + 1
+                    local bi = ((next_i) - 1) * particle_stride + 1
+
+                    local ax, ay = data[ai + _x_offset], data[ai + _y_offset]
+                    local bx, by = data[bi + _x_offset], data[bi + _y_offset]
+                    local midpoint_x = 0.5 * (ax + bx)
+                    local midpoint_y = 0.5 * (ay + by)
+
+                    min_x = min(min_x, midpoint_x)
+                    min_y = min(min_y, midpoint_y)
+                    max_x = max(max_x, midpoint_x)
+                    max_y = max(max_y, midpoint_y)
+
+                    local dx, dy = bx - ax, by - ay
+                    max_edge_length_sq = max(max_edge_length_sq, dx * dx + dy * dy)
+                end
+
+                local max_edge_length = sqrt(max_edge_length_sq)
+                hash_cell_size = max(max_edge_length + maximum_collision_distance, eps)
+
+                hash_origin_x, hash_origin_y = min_x, min_y
+                hash_n_columns = max(1, floor((max_x - min_x) / hash_cell_size) + 1)
+                hash_n_rows = max(1, floor((max_y - min_y) / hash_cell_size) + 1)
+
+                table.clear(cell_head)
+
+                for edge_i = 1, n_particles do
+                    local next_i = (edge_i == n_particles) and 1 or edge_i + 1
+                    local ai = ((edge_i) - 1) * particle_stride + 1
+                    local bi = ((next_i) - 1) * particle_stride + 1
+
+                    local midpoint_x = 0.5 * (data[ai + _x_offset] + data[bi + _x_offset])
+                    local midpoint_y = 0.5 * (data[ai + _y_offset] + data[bi + _y_offset])
+
+                    local column = floor((midpoint_x - hash_origin_x) / hash_cell_size)
+                    local row = floor((midpoint_y - hash_origin_y) / hash_cell_size)
+
+                    if column < 0 then
+                        column = 0
+                    elseif column >= hash_n_columns then
+                        column = hash_n_columns - 1
+                    end
+
+                    if row < 0 then
+                        row = 0
+                    elseif row >= hash_n_rows then
+                        row = hash_n_rows - 1
+                    end
+
+                    local cell_i = row * hash_n_columns + column + 1
+                    edge_cell[edge_i] = cell_i
+
+                    -- prepend the edge to its cell's linked list
+                    edge_next[edge_i] = cell_head[cell_i] or 0
+                    cell_head[cell_i] = edge_i
+                end
 
                 for _ = 1, self_collision_n_constraint_iterations do
                     for edge_a_i = 1, n_particles do
                         local edge_a_next_i = (edge_a_i == n_particles) and 1 or edge_a_i + 1
-                        local ai = _particle_i_to_data_offset(edge_a_i)
-                        local bi = _particle_i_to_data_offset(edge_a_next_i)
+                        local ai = ((edge_a_i) - 1) * particle_stride + 1
+                        local bi = ((edge_a_next_i) - 1) * particle_stride + 1
 
                         local center_cell_i = edge_cell[edge_a_i]
                         local center_row = floor((center_cell_i - 1) / hash_n_columns)
@@ -1845,8 +1862,8 @@ do -- update
                                                 local edge_b_next_i =
                                                 (edge_b_i == n_particles) and 1 or edge_b_i + 1
 
-                                                local ci = _particle_i_to_data_offset(edge_b_i)
-                                                local di = _particle_i_to_data_offset(edge_b_next_i)
+                                                local ci = ((edge_b_i) - 1) * particle_stride + 1
+                                                local di = ((edge_b_next_i) - 1) * particle_stride + 1
 
                                                 -- read current positions here: earlier pair corrections
                                                 -- in this iteration may already have moved either edge.
@@ -1874,17 +1891,13 @@ do -- update
                                                     or b_max_y < a_min_y - maximum_collision_distance
 
                                                 if not separated then
-                                                    local lambda_i = _get_self_collision_lambda_i(
-                                                        edge_a_i,
-                                                        edge_b_i,
-                                                        n_particles
-                                                    )
+                                                    local lambda_i = (edge_a_i - 1) * n_particles + edge_b_i
 
                                                     local correction_ax, correction_ay,
                                                     correction_bx, correction_by,
                                                     correction_cx, correction_cy,
                                                     correction_dx, correction_dy,
-                                                    lambda_new = rt.SoftBody._enforce_self_collision(
+                                                    lambda_new = _enforce_self_collision(
                                                         ax, ay,
                                                         data[ai + _inverse_mass_offset], data[ai + _radius_offset],
                                                         bx, by,
@@ -1922,10 +1935,9 @@ do -- update
             end
 
             -- post-solve: velocities now include the collision response
+            local i = 1
             for particle_i = 1, n_particles do
-                local i = _particle_i_to_data_offset(particle_i)
-
-                local velocity_x, velocity_y, _, _ = rt.SoftBody._post_solve(
+                local velocity_x, velocity_y = _post_solve(
                     data[i + _x_offset],
                     data[i + _y_offset],
                     data[i + _previous_x_offset],
@@ -1936,12 +1948,13 @@ do -- update
 
                 data[i + _velocity_x_offset] = velocity_x
                 data[i + _velocity_y_offset] = velocity_y
+                i = i + particle_stride
             end
         end -- n_sub_steps
 
         local min_x, min_y, max_x, max_y = huge, huge, -huge, -huge
         for particle_i = 1, n_particles do
-            local i = _particle_i_to_data_offset(particle_i)
+            local i = ((particle_i) - 1) * particle_stride + 1
             local x, y = data[i + _x_offset], data[i + _y_offset]
             min_x = min(min_x, x)
             min_y = min(min_y, y)

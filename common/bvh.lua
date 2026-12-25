@@ -16,6 +16,7 @@ function rt.BVH:instantiate()
     self._next_hash = 0
     self._leaf_count = 0
     self._node_slot_count = 0
+    self._fat_aabb_extension = 2
 end
 
 local Hash_t = mt.Number
@@ -49,40 +50,47 @@ local _data_b_offset = 13 -- line: ay, rect: y, circle: y
 local _data_c_offset = 14 -- line: bx, rect: w, circle: radius
 local _data_d_offset = 15 -- line: by, rect: h, circle: unused
 local _next_free_index_offset = 16 -- next free index in linked list
+local _category_mask_offset = 17
+local _tight_min_x_offset = 18
+local _tight_min_y_offset = 19
+local _tight_max_x_offset = 20
+local _tight_max_y_offset = 21
 
-local _stride = _next_free_index_offset
+local _stride = _tight_max_y_offset
 
 local math_min = math.min
 local math_abs = math.abs
 local math_max = math.max
+local bit_band = bit.band
+local bit_bor = bit.bor
 
-function rt.BVH:add_rectangle(x, y, width, height)
+function rt.BVH:add_rectangle(x, y, width, height, category_mask)
     meta.typecheck(x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number)
     return self:add_object(
         x, y, width, height,
-        _type_rectangle, x, y, width, height
+        _type_rectangle, x, y, width, height, category_mask
     )
 end
 
-function rt.BVH:add_line_segment(ax, ay, bx, by)
+function rt.BVH:add_line_segment(ax, ay, bx, by, category_mask)
     meta.typecheck(ax, mt.Number, ay, mt.Number, bx, mt.Number, by, mt.Number)
 
     local min_x = math_min(ax, bx)
     local min_y = math_min(ay, by)
     return self:add_object(
         min_x, min_y, math_abs(bx - ax), math_abs(by - ay),
-        _type_line_segment, ax, ay, bx, by
+        _type_line_segment, ax, ay, bx, by, category_mask
     )
 end
 
-function rt.BVH:add_circle(x, y, radius)
+function rt.BVH:add_circle(x, y, radius, category_mask)
     meta.typecheck(x, mt.Number, y, mt.Number, radius, mt.Number)
 
     radius = math_abs(radius)
     local diameter = radius + radius
     return self:add_object(
         x - radius, y - radius, diameter, diameter,
-        _type_circle, x, y, radius, 0
+        _type_circle, x, y, radius, 0, category_mask
     )
 end
 
@@ -96,10 +104,10 @@ function rt.BVH:object_get_aabb(object_hash)
 
     local base = (node - 1) * _stride
     local nodes = self._nodes
-    local min_x, min_y, max_x, max_y = nodes[base + _min_x_offset],
-    nodes[base + _min_y_offset],
-    nodes[base + _max_x_offset],
-    nodes[base + _max_y_offset]
+    local min_x, min_y, max_x, max_y = nodes[base + _tight_min_x_offset],
+    nodes[base + _tight_min_y_offset],
+    nodes[base + _tight_max_x_offset],
+    nodes[base + _tight_max_y_offset]
 
     return rt.AABB(
         min_x, min_y, max_x - min_x, max_y - min_y
@@ -183,17 +191,11 @@ function rt.BVH:has_object(object_hash)
     return node ~= nil and node ~= 0
 end
 
---- @brief enable / disable filtering of object from queries
-function rt.BVH:object_set_is_active(object_hash, b)
-    meta.typecheck(object_hash, Hash_t, b, mt.Boolean)
 
-    local leaf = self._hash_to_node[object_hash]
-    if leaf == nil or leaf == 0 then return false end
-
-    local base = (leaf - 1) * _stride
-    self._nodes[base + _is_active_offset] = b and 1 or 0
-
-    return true
+function rt.BVH:set_fat_aabb_extension(extension)
+    meta.typecheck(extension, mt.Number)
+    self._fat_aabb_extension = math_max(extension, 0)
+    return self
 end
 
 do
@@ -233,6 +235,11 @@ do
         nodes[base + _data_c_offset] = 0
         nodes[base + _data_d_offset] = 0
         nodes[base + _next_free_index_offset] = 0
+        nodes[base + _category_mask_offset] = 0
+        nodes[base + _tight_min_x_offset] = 0
+        nodes[base + _tight_min_y_offset] = 0
+        nodes[base + _tight_max_x_offset] = 0
+        nodes[base + _tight_max_y_offset] = 0
         return node
     end
 
@@ -250,6 +257,11 @@ do
         nodes[base + _data_b_offset] = 0
         nodes[base + _data_c_offset] = 0
         nodes[base + _data_d_offset] = 0
+        nodes[base + _category_mask_offset] = 0
+        nodes[base + _tight_min_x_offset] = 0
+        nodes[base + _tight_min_y_offset] = 0
+        nodes[base + _tight_max_x_offset] = 0
+        nodes[base + _tight_max_y_offset] = 0
         nodes[base + _next_free_index_offset] = self._free_head
         self._free_head = node
     end
@@ -286,42 +298,11 @@ do
         return 2 * ((max_x - min_x) + (max_y - min_y))
     end
 
-    local function _combine_into(nodes, target, a, b)
-        local bt = (target - 1) * _stride
-        local ba = (a - 1) * _stride
-        local bb = (b - 1) * _stride
-
-        local value = nodes[ba + _min_x_offset]
-        local other = nodes[bb + _min_x_offset]
-        if value < other then
-            nodes[bt + _min_x_offset] = value
-        else
-            nodes[bt + _min_x_offset] = other
+    local function _effective_category_mask(nodes, base)
+        if nodes[base + _left_index_offset] == 0 then
+            if nodes[base + _is_active_offset] ~= 1 then return 0 end
         end
-
-        value = nodes[ba + _min_y_offset]
-        other = nodes[bb + _min_y_offset]
-        if value < other then
-            nodes[bt + _min_y_offset] = value
-        else
-            nodes[bt + _min_y_offset] = other
-        end
-
-        value = nodes[ba + _max_x_offset]
-        other = nodes[bb + _max_x_offset]
-        if value > other then
-            nodes[bt + _max_x_offset] = value
-        else
-            nodes[bt + _max_x_offset] = other
-        end
-
-        value = nodes[ba + _max_y_offset]
-        other = nodes[bb + _max_y_offset]
-        if value > other then
-            nodes[bt + _max_y_offset] = value
-        else
-            nodes[bt + _max_y_offset] = other
-        end
+        return nodes[base + _category_mask_offset] or 0
     end
 
     local function _update_node(nodes, node)
@@ -371,6 +352,33 @@ do
         else
             nodes[base + _height_offset] = 1 + right_height
         end
+
+        nodes[base + _category_mask_offset] = bit_bor(
+            _effective_category_mask(nodes, bl),
+            _effective_category_mask(nodes, br)
+        )
+    end
+
+    --- @brief enable / disable filtering of object from queries
+    function rt.BVH:object_set_is_active(object_hash, b)
+        meta.typecheck(object_hash, Hash_t, b, mt.Boolean)
+
+        local leaf = self._hash_to_node[object_hash]
+        if leaf == nil or leaf == 0 then return false end
+
+        local nodes = self._nodes
+        local base = (leaf - 1) * _stride
+        local new_value = b and 1 or 0
+        if nodes[base + _is_active_offset] == new_value then return true end
+        nodes[base + _is_active_offset] = new_value
+
+        local parent = nodes[base + _parent_index_offset]
+        while parent ~= 0 do
+            _update_node(nodes, parent)
+            parent = nodes[(parent - 1) * _stride + _parent_index_offset]
+        end
+
+        return true
     end
 
     local function _replace_parent_child(self, parent, old_child, new_child)
@@ -551,7 +559,27 @@ do
         nodes[new_parent_base + _hash_offset] = 0
         nodes[new_parent_base + _height_offset] = 1
 
-        _combine_into(nodes, new_parent, sibling, leaf)
+        local sibling_min_x = nodes[sibling_base + _min_x_offset]
+        local leaf_base = (leaf - 1) * _stride
+        local value = nodes[leaf_base + _min_x_offset]
+        nodes[new_parent_base + _min_x_offset] = sibling_min_x < value and sibling_min_x or value
+
+        local sibling_min_y = nodes[sibling_base + _min_y_offset]
+        value = nodes[leaf_base + _min_y_offset]
+        nodes[new_parent_base + _min_y_offset] = sibling_min_y < value and sibling_min_y or value
+
+        local sibling_max_x = nodes[sibling_base + _max_x_offset]
+        value = nodes[leaf_base + _max_x_offset]
+        nodes[new_parent_base + _max_x_offset] = sibling_max_x > value and sibling_max_x or value
+
+        local sibling_max_y = nodes[sibling_base + _max_y_offset]
+        value = nodes[leaf_base + _max_y_offset]
+        nodes[new_parent_base + _max_y_offset] = sibling_max_y > value and sibling_max_y or value
+
+        nodes[new_parent_base + _category_mask_offset] = bit_bor(
+            _effective_category_mask(nodes, sibling_base),
+            _effective_category_mask(nodes, leaf_base)
+        )
 
         nodes[sibling_base + _parent_index_offset] = new_parent
         nodes[(leaf - 1) * _stride + _parent_index_offset] = new_parent
@@ -605,16 +633,18 @@ do
     end
 
 
-    function rt.BVH:add_object(x, y, width, height, object_type, data_a, data_b, data_c, data_d)
+    function rt.BVH:add_object(x, y, width, height, object_type, data_a, data_b, data_c, data_d, category_mask)
         if object_type == nil then object_type = _type_unknown end
         if data_a == nil then data_a = 0 end
         if data_b == nil then data_b = 0 end
         if data_c == nil then data_c = 0 end
         if data_d == nil then data_d = 0 end
+        if category_mask == nil then category_mask = 0 end
 
         meta.typecheck(
             x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number,
-            object_type, rt.BVHObjectType, data_a, mt.Number, data_b, mt.Number, data_c, mt.Number, data_d, mt.Number
+            object_type, rt.BVHObjectType, data_a, mt.Number, data_b, mt.Number,
+            data_c, mt.Number, data_d, mt.Number, category_mask, mt.Number
         )
 
         local min_x, min_y, max_x, max_y = _normalize_aabb(x, y, width, height)
@@ -628,6 +658,10 @@ do
         nodes[base + _min_y_offset] = min_y
         nodes[base + _max_x_offset] = max_x
         nodes[base + _max_y_offset] = max_y
+        nodes[base + _tight_min_x_offset] = min_x
+        nodes[base + _tight_min_y_offset] = min_y
+        nodes[base + _tight_max_x_offset] = max_x
+        nodes[base + _tight_max_y_offset] = max_y
         nodes[base + _hash_offset] = object_hash
         nodes[base + _is_active_offset] = 1
         nodes[base + _height_offset] = 0
@@ -636,6 +670,7 @@ do
         nodes[base + _data_b_offset] = data_b
         nodes[base + _data_c_offset] = data_c
         nodes[base + _data_d_offset] = data_d
+        nodes[base + _category_mask_offset] = category_mask
 
         self._hash_to_node[object_hash] = leaf
         self._leaf_count = self._leaf_count + 1
@@ -645,7 +680,7 @@ do
 
     --- @brief Updates an object's AABB without changing its hash or leaf allocation.
     --- @return boolean
-    function rt.BVH:update_object(object_hash, x, y, width, height, object_type, data_a, data_b, data_c, data_d)
+    function rt.BVH:update_object(object_hash, x, y, width, height, object_type, data_a, data_b, data_c, data_d, category_mask)
         meta.typecheck(object_hash, Hash_t, x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number)
 
         if object_type ~= nil then
@@ -658,20 +693,27 @@ do
                 data_a, mt.Number, data_b, mt.Number, data_c, mt.Number, data_d, mt.Number
             )
         end
+        if category_mask ~= nil then
+            meta.typecheck(category_mask, mt.Number)
+        end
 
         local leaf = self._hash_to_node[object_hash]
         if leaf == nil or leaf == 0 then return false end
 
         local min_x, min_y, max_x, max_y = _normalize_aabb(x, y, width, height)
-        _detach_leaf(self, leaf)
-
         local base = (leaf - 1) * _stride
         local nodes = self._nodes
-        nodes[base + _min_x_offset] = min_x
-        nodes[base + _min_y_offset] = min_y
-        nodes[base + _max_x_offset] = max_x
-        nodes[base + _max_y_offset] = max_y
-        nodes[base + _height_offset] = 0
+        local within_fat_bounds =
+        min_x >= nodes[base + _min_x_offset]
+            and min_y >= nodes[base + _min_y_offset]
+            and max_x <= nodes[base + _max_x_offset]
+            and max_y <= nodes[base + _max_y_offset]
+
+        nodes[base + _tight_min_x_offset] = min_x
+        nodes[base + _tight_min_y_offset] = min_y
+        nodes[base + _tight_max_x_offset] = max_x
+        nodes[base + _tight_max_y_offset] = max_y
+
         if object_type ~= nil then
             nodes[base + _data_type_offset] = object_type
             nodes[base + _data_a_offset] = data_a
@@ -680,43 +722,65 @@ do
             nodes[base + _data_d_offset] = data_d
         end
 
+        local category_changed = false
+        if category_mask ~= nil and nodes[base + _category_mask_offset] ~= category_mask then
+            nodes[base + _category_mask_offset] = category_mask
+            category_changed = true
+        end
+
+        if within_fat_bounds then
+            if category_changed then
+                local parent = nodes[base + _parent_index_offset]
+                while parent ~= 0 do
+                    _update_node(nodes, parent)
+                    parent = nodes[(parent - 1) * _stride + _parent_index_offset]
+                end
+            end
+            return true
+        end
+
+        _detach_leaf(self, leaf)
+        local extension = self._fat_aabb_extension
+        nodes[base + _min_x_offset] = min_x - extension
+        nodes[base + _min_y_offset] = min_y - extension
+        nodes[base + _max_x_offset] = max_x + extension
+        nodes[base + _max_y_offset] = max_y + extension
+        nodes[base + _height_offset] = 0
         _insert_leaf(self, leaf)
         return true
     end
 
-    --- @brief Updates a rectangle without changing its object hash.
-    --- @return boolean
-    function rt.BVH:update_rectangle(object_hash, x, y, width, height)
+    function rt.BVH:update_rectangle(object_hash, x, y, width, height, category_mask)
         meta.typecheck(object_hash, Hash_t, x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number)
         return self:update_object(
             object_hash, x, y, width, height,
-            _type_rectangle, x, y, width, height
+            _type_rectangle, x, y, width, height, category_mask
         )
     end
 
     --- @brief Updates a line segment using its axis-aligned bounding box.
     --- @return boolean
-    function rt.BVH:update_line_segment(object_hash, ax, ay, bx, by)
+    function rt.BVH:update_line_segment(object_hash, ax, ay, bx, by, category_mask)
         meta.typecheck(object_hash, Hash_t, ax, mt.Number, ay, mt.Number, bx, mt.Number, by, mt.Number)
 
         local min_x = math_min(ax, bx)
         local min_y = math_min(ay, by)
         return self:update_object(
             object_hash, min_x, min_y, math_abs(bx - ax), math_abs(by - ay),
-            _type_line_segment, ax, ay, bx, by
+            _type_line_segment, ax, ay, bx, by, category_mask
         )
     end
 
     --- @brief Updates a circle using its axis-aligned bounding square.
     --- @return boolean
-    function rt.BVH:update_circle(object_hash, x, y, radius)
+    function rt.BVH:update_circle(object_hash, x, y, radius, category_mask)
         meta.typecheck(object_hash, Hash_t, x, mt.Number, y, mt.Number, radius, mt.Number)
 
         radius = math_abs(radius)
         local diameter = radius + radius
         return self:update_object(
             object_hash, x - radius, y - radius, diameter, diameter,
-            _type_circle, x, y, radius, 0
+            _type_circle, x, y, radius, 0, category_mask
         )
     end
 
@@ -734,11 +798,36 @@ do
         return true
     end
 
-    local function _query_aabb(return_hashes, return_properties, self, x, y, width, height, filter)
+    function rt.BVH:object_set_category_mask(object_hash, category_mask)
+        meta.typecheck(object_hash, Hash_t, category_mask, mt.Number)
+
+        local leaf = self._hash_to_node[object_hash]
+        if leaf == nil or leaf == 0 then return false end
+
+        local nodes = self._nodes
+        local base = (leaf - 1) * _stride
+        if nodes[base + _category_mask_offset] == category_mask then return true end
+        nodes[base + _category_mask_offset] = category_mask
+
+        local parent = nodes[base + _parent_index_offset]
+        while parent ~= 0 do
+            _update_node(nodes, parent)
+            parent = nodes[(parent - 1) * _stride + _parent_index_offset]
+        end
+        return true
+    end
+
+    local function _query_aabb(
+        return_hashes, return_properties, self,
+        x, y, width, height, filter, category_mask, hashes_buffer
+    )
         local root = self._root
         local hashes, properties
 
-        if return_hashes then hashes = {} end
+        if return_hashes then
+            hashes = hashes_buffer or {}
+            if hashes_buffer ~= nil then table.clear(hashes_buffer) end
+        end
         if return_properties then properties = {} end
 
         if root == 0 then
@@ -755,6 +844,7 @@ do
 
         if nodes[root_base + _max_x_offset] < min_x or max_x < nodes[root_base + _min_x_offset] or
             nodes[root_base + _max_y_offset] < min_y or max_y < nodes[root_base + _min_y_offset]
+            or (category_mask ~= nil and bit_band(nodes[root_base + _category_mask_offset], category_mask) == 0)
         then
             return hashes, properties
         end
@@ -768,7 +858,15 @@ do
 
             local left = nodes[base + _left_index_offset]
             if left == 0 then
-                if nodes[base + _is_active_offset] == 1 then
+                local exact_overlap = not (
+                    nodes[base + _tight_max_x_offset] < min_x
+                        or max_x < nodes[base + _tight_min_x_offset]
+                        or nodes[base + _tight_max_y_offset] < min_y
+                        or max_y < nodes[base + _tight_min_y_offset]
+                )
+                local category_match = category_mask == nil
+                    or bit_band(nodes[base + _category_mask_offset], category_mask) ~= 0
+                if exact_overlap and category_match and nodes[base + _is_active_offset] == 1 then
                     if filter == nil or filter[nodes[base + _data_type_offset]] == true then
                         if return_hashes then
                             result_size = result_size + 1
@@ -790,7 +888,9 @@ do
                 if not (
                     nodes[left_base + _max_x_offset] < min_x or max_x < nodes[left_base + _min_x_offset] or
                         nodes[left_base + _max_y_offset] < min_y or max_y < nodes[left_base + _min_y_offset]
-                ) then
+                ) and (category_mask == nil
+                    or bit_band(nodes[left_base + _category_mask_offset], category_mask) ~= 0)
+                then
                     stack_size = stack_size + 1
                     stack[stack_size] = left_base
                 end
@@ -799,7 +899,9 @@ do
                 if not (
                     nodes[right_base + _max_x_offset] < min_x or max_x < nodes[right_base + _min_x_offset] or
                         nodes[right_base + _max_y_offset] < min_y or max_y < nodes[right_base + _min_y_offset]
-                ) then
+                ) and (category_mask == nil
+                    or bit_band(nodes[right_base + _category_mask_offset], category_mask) ~= 0)
+                then
                     stack_size = stack_size + 1
                     stack[stack_size] = right_base
                 end
@@ -811,15 +913,23 @@ do
 
     --- @param filter Set<rt.BVHObjectType>
     --- @return Table<Hash>, Table<Number, Number, Number, Number>
-    function rt.BVH:get_objects_in_aabb(x, y, width, height, filter)
-        meta.typecheck(x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number, filter, mt.Optional(mt.Table(mt.BVHObjectType)))
-        return _query_aabb(true, true, self, x, y, width, height, filter)
+    function rt.BVH:get_objects_in_aabb(x, y, width, height, filter, category_mask)
+        meta.typecheck(
+            x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number,
+            filter, mt.Optional(mt.Table(mt.BVHObjectType)),
+            category_mask, mt.Optional(mt.Number)
+        )
+        return _query_aabb(true, true, self, x, y, width, height, filter, category_mask)
     end
 
     --- @return Table<Hash>
-    function rt.BVH:get_object_hashes_in_aabb(x, y, width, height, filter)
-        meta.typecheck(x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number, filter, mt.Optional(mt.Table(mt.BVHObjectType)))
-        return select(1, _query_aabb(true, false, self, x, y, width, height, filter))
+    function rt.BVH:get_object_hashes_in_aabb(x, y, width, height, filter, category_mask)
+        meta.typecheck(
+            x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number,
+            filter, mt.Optional(mt.Table(mt.BVHObjectType)),
+            category_mask, mt.Optional(mt.Number)
+        )
+        return select(1, _query_aabb(true, false, self, x, y, width, height, filter, category_mask))
     end
 
     --- @brief Finds objects overlapping target_aabb from a previously queried source hash set.
@@ -854,10 +964,10 @@ do
                 local base = (node - 1) * _stride
                 if nodes[base + _is_active_offset] == 1
                     and not (
-                    nodes[base + _max_x_offset] < min_x
-                        or max_x < nodes[base + _min_x_offset]
-                        or nodes[base + _max_y_offset] < min_y
-                        or max_y < nodes[base + _min_y_offset]
+                    nodes[base + _tight_max_x_offset] < min_x
+                        or max_x < nodes[base + _tight_min_x_offset]
+                        or nodes[base + _tight_max_y_offset] < min_y
+                        or max_y < nodes[base + _tight_min_y_offset]
                 )
                 then
                     result_count = result_count + 1
@@ -869,9 +979,27 @@ do
         return results
     end
 
+    function rt.BVH:get_object_hashes_in_aabb_into(
+        x, y, width, height, buffer, filter, category_mask
+    )
+        meta.typecheck(
+            x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number,
+            buffer, mt.Table,
+            filter, mt.Optional(mt.Table(mt.BVHObjectType)),
+            category_mask, mt.Optional(mt.Number)
+        )
+        return select(1, _query_aabb(
+            true, false, self, x, y, width, height, filter, category_mask, buffer
+        ))
+    end
+
     --- @return Table<Number, Number, Number, Number>
-    function rt.BVH:get_object_properties_in_aabb(x, y, width, height, filter)
-        meta.typecheck(x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number, filter, mt.Optional(mt.Table(mt.BVHObjectType)))
-        return select(2, _query_aabb(false, true, self, x, y, width, height, filter))
+    function rt.BVH:get_object_properties_in_aabb(x, y, width, height, filter, category_mask)
+        meta.typecheck(
+            x, mt.Number, y, mt.Number, width, mt.Number, height, mt.Number,
+            filter, mt.Optional(mt.Table(mt.BVHObjectType)),
+            category_mask, mt.Optional(mt.Number)
+        )
+        return select(2, _query_aabb(false, true, self, x, y, width, height, filter, category_mask))
     end
 end
