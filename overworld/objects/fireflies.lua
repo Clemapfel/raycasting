@@ -4,8 +4,8 @@ require "overworld.firefly_particle"
 rt.settings.overworld.fireflies = {
     radius = 10, -- px
 
-    flow_source_duration = 2, -- seconds
-    flow_source_magnitude = 0.25, -- fraction
+    flow_duration = 2, -- seconds
+    flow_per_second = 0.25, -- fraction
 }
 
 --- @class ow.Fireflies
@@ -73,6 +73,12 @@ function ow.Fireflies:instantiate(object, stage, scene)
     self._scene = scene
     self._world = stage:get_physics_world()
 
+    self._flow_duration = object:get_number("flow_duration")
+    if self._flow_duration == nil then self._flow_duration = rt.settings.overworld.fireflies.flow_duration end
+
+    self._flow_per_second = object:get_number("flow_per_second")
+    if self._flow_per_second == nil then self._flow_per_second = rt.settings.overworld.fireflies.flow_per_second end
+
     self._body = b2.Body(
         self._world,
         b2.BodyType.DYNAMIC,
@@ -87,11 +93,16 @@ function ow.Fireflies:instantiate(object, stage, scene)
     self._body:signal_connect(self, "collision_start", function(_, other_body)
         if other_body:has_tag(b2.Tag.PLAYER) then
             self._stage.firefly_manager:notify_collected_by_player(self._id)
+            self._scene:get_player():add_flow_source(self,
+                self._flow_duration,
+                self._flow_per_second
+            )
         end
     end)
 
     self._stage:signal_connect(self, "respawn", function(_)
         self._stage.firefly_manager:notify_reset(self._id)
+        self._scene:get_player():remove_flow_source(self)
     end)
 end
 

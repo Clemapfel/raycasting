@@ -15,7 +15,9 @@ rt.settings.overworld.boost_field = {
     segment_light_subdivision = 150, -- px
     segment_light_intensity = 0.6,
     bloom_intensity = 1.0,
-
+    
+    flow_per_second = 0.05,
+    
     particles = {
         n_hue_steps = 512,
         spatial_hash_cell_size = 8,
@@ -356,10 +358,19 @@ function ow.BoostField:update(delta)
 
     local ox, oy = math.subtract(px, py, self._body:get_position())
 
-    local before = self._is_active
+    local was_active = self._is_active
     self._is_active = self._body:test_point(player:get_position()) -- body already compensate for offset
-    if before ~= self._is_active then
+    if was_active ~= self._is_active then
         self._stage.boost_field_manager:notify_is_active(self, self._is_active)
+    end
+
+    if was_active == false and self._is_active == true then
+        player:add_flow_source(self,
+            math.huge,
+            rt.settings.overworld.boost_field.flow_per_second
+        )
+    elseif was_active == true and self._is_active == false then
+        player:remove_flow_source(self)
     end
 
     if self._is_active then

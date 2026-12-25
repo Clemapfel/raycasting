@@ -45,7 +45,8 @@ rt.settings.player_body = {
     non_bubble_stretch = 1.05,
     non_bubble_body_offset = 7, -- rope joint for core-body desync
 
-    outline_width = 2,
+    body_outline_width = 2,
+    core_outline_width = 1.5,
 
     squish_speed = 2, -- fraction
     squish_magnitude = 0.2, -- fraction
@@ -355,15 +356,16 @@ function rt.PlayerBody:draw_body()
     end
 
     love.graphics.setLineStyle("smooth")
-    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
     love.graphics.setLineJoin("bevel")
 
+    local line_width = rt.settings.player_body.body_outline_width
+
     if self._body_body ~= nil then
-        love.graphics.setLineWidth(rt.settings.player_body.outline_width + 1)
+        love.graphics.setLineWidth(line_width + 1)
         rt.Palette.BLACK:bind()
         self._body_body:draw_outline()
 
-        love.graphics.setLineWidth(rt.settings.player_body.outline_width)
+        love.graphics.setLineWidth(line_width)
         self._color:bind()
         self._body_body:draw_outline()
     end
@@ -389,7 +391,7 @@ function rt.PlayerBody:draw_core()
     self:_apply_transform()
     love.graphics.translate(self:_get_render_offset())
 
-    local line_width = rt.settings.player_body.outline_width
+    local line_width = rt.settings.player_body.core_outline_width
     love.graphics.setLineJoin("miter")
     self._color:bind()
 
@@ -405,7 +407,7 @@ function rt.PlayerBody:draw_core()
     self._core_body:draw_base()
     core_shader:unbind()
 
-    love.graphics.setLineWidth(line_width + 1.5)
+    love.graphics.setLineWidth(line_width + 0.75)
     rt.Palette.BLACK:bind()
     self._core_body:draw_outline()
 
@@ -491,6 +493,7 @@ end
 
 --- @brief
 function rt.PlayerBody:draw_bloom()
+    love.graphics.push("all")
 
     local stencil_value = rt.graphics.get_stencil_value()
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.DRAW)
@@ -500,16 +503,19 @@ function rt.PlayerBody:draw_bloom()
 
     rt.graphics.set_stencil_mode(stencil_value, rt.StencilMode.TEST, rt.StencilCompareMode.NOT_EQUAL)
 
+    self:_apply_transform()
+    love.graphics.translate(self:_get_render_offset())
+
     love.graphics.setLineStyle("smooth")
-    love.graphics.setLineWidth(rt.settings.player_body.outline_width)
     love.graphics.setLineJoin("bevel")
     self._color:bind()
 
-    love.graphics.push()
-    love.graphics.translate(self:_get_render_offset())
-    for body in range(self._core_body, self._body_body) do
-        body:draw_outline()
-    end
+    love.graphics.setLineWidth(rt.settings.player_body.body_outline_width)
+    if self._body_body ~= nil then self._body_body:draw_outline() end
+
+    love.graphics.setLineWidth(rt.settings.player_body.core_outline_width)
+    if self._core_body ~= nil then self._core_body:draw_outline() end
+
     love.graphics.pop()
 
     rt.graphics.set_stencil_mode(nil)

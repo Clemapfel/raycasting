@@ -131,7 +131,7 @@ do
 
         flow_source_default_magnitude = 0.05, -- % per second
         flow_source_default_duration = 120 / 60,
-        flow_decay_per_second = 0.25, -- % per second
+        flow_decay_per_second = 1 / 30,
 
         input_subscriber_priority = 1
     }
@@ -233,7 +233,7 @@ function rt.Player:instantiate()
 
         _double_jump_sources = {}, -- cf. add_double_jump_source
         _bounce_sources = {}, -- cf. bounce
-        _flow_sources = {}, -- cf. add_flow_source
+        _flow_sources = meta.make_weak({}, true, false), -- cf. add_flow_source
         _instant_turn_around_sources = {},
 
         _last_velocity_x = 0,
@@ -2938,6 +2938,8 @@ function rt.Player:reset()
         handler:clear()
     end
 
+    self:reset_flow()
+
     self:_update_bubble(self:get_is_bubble())
     self:_update_ghost(self:get_is_ghost())
 
@@ -3515,8 +3517,11 @@ end
 
 --- @brief
 function rt.Player:get_flow()
-    local override = self:get_flow_override()
-    return override or self._current_flow
+    if self._flow_override_requests:get_count() > 0 then
+        return self:get_flow_override() or self._current_flow
+    else
+        return self._current_flow
+    end
 end
 
 --- @brief
@@ -3529,22 +3534,33 @@ function rt.Player:_update_flow(delta)
     if self:get_is_flow_frozen() then return end
 
     local to_add = 0
-
     local to_remove = {}
+
+    local n_sources = 0
     for id, source in pairs(self._flow_sources) do
-        to_add = to_add + source.flow_per_second * delta
+        local remaining = math.max(0, source.duration - source.elapsed)
+        local source_delta = math.min(delta, remaining)
+
+        to_add = to_add + source.flow_per_second * source_delta
 
         source.elapsed = source.elapsed + delta
         if source.elapsed >= source.duration then
             table.insert(to_remove, id)
         end
+
+        n_sources = n_sources + 1
     end
 
     for id in values(to_remove) do
         self._flow_sources[id] = nil
     end
 
-    to_add = to_add * self:get_flow_speed() - settings.flow_decay_per_second * delta
+    to_add = to_add * self:get_flow_speed()
+
+    if n_sources == 0 and self._flow_override_requests:get_count() == 0 then
+        to_add = to_add - settings.flow_decay_per_second * delta
+    end
+
     self._current_flow = math.clamp(self._current_flow + to_add, 0, 1)
 end
 
