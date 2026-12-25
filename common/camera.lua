@@ -5,16 +5,13 @@ require "common.request_handler"
 require "common.path"
 
 rt.settings.camera = {
-    max_velocity = 500, -- px per second
-    target_velocity = 50,
-
     max_scale_velocity = 5, -- fraction per second
     target_scale_velocity = 2,
 
     min_scale = 1 / 4,
     max_scale = 30,
 
-    speed = 1.0,
+    speed = 0.5,
 
     shake_max_frequency = 30,
     shake_max_offset = 6, -- px

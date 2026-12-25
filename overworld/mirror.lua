@@ -22,11 +22,11 @@ function ow.Mirror:instantiate(stage)
     self._scene = stage:get_scene()
     self._radius = 4 * rt.settings.player.radius * rt.settings.player.bottom_wall_ray_length_factor
     self._intensity = 1
-    self._update_needed = true
+    self._mirror_images = nil
+    self._last_x, self._last_y = nil, nil
+    self._last_aabb_x, self._last_aabb_y = nil, nil
+    self._last_aabb_w, self._last_aabb_h = nil, nil
 end
-
-local _last_x, _last_y = 0, 0
-local _last_aabb_x, _last_aabb_y, _last_aabb_w, _last_aabb_h = 0, 0, 0, 0
 
 local xy_eps, aabb_eps = 1, 1
 
@@ -38,21 +38,20 @@ function ow.Mirror:update(_)
     local px, py = self._scene:get_player():get_physics_body():get_position()
     local aabb_x, aabb_y, aabb_w, aabb_h = camera:get_world_bounds():unpack()
 
-    if self._update_needed and math.distance(px, py, _last_x, _last_y) > xy_eps
-        or math.abs(aabb_x - _last_aabb_x) > aabb_eps
-        or math.abs(aabb_y - _last_aabb_y) > aabb_eps
-        or math.abs(aabb_w - _last_aabb_w) > aabb_eps
-        or math.abs(aabb_h - _last_aabb_h) > aabb_eps
+    if self._mirror_images == nil
+        or math.distance(px, py, self._last_x, self._last_y) > xy_eps
+        or math.abs(aabb_x - self._last_aabb_x) > aabb_eps
+        or math.abs(aabb_y - self._last_aabb_y) > aabb_eps
+        or math.abs(aabb_w - self._last_aabb_w) > aabb_eps
+        or math.abs(aabb_h - self._last_aabb_h) > aabb_eps
     then
         self._mirror_images = self._stage:get_contour_query():get_mirror_images(
             px, py, camera:get_world_bounds()
         )
 
-        _last_x, _last_y = px, py
-        _last_aabb_x, _last_aabb_y = aabb_x, aabb_y
-        _last_aabb_w, _last_aabb_h = aabb_w, aabb_h
-
-        self._update_needed = false
+        self._last_x, self._last_y = px, py
+        self._last_aabb_x, self._last_aabb_y = aabb_x, aabb_y
+        self._last_aabb_w, self._last_aabb_h = aabb_w, aabb_h
     end
 end
 
@@ -73,8 +72,6 @@ function ow.Mirror:draw()
         or player:get_is_disabled()
         or not player:get_is_visible()
     then return end
-
-    self._update_needed = true
 
     local stencil_value = rt.graphics.get_stencil_value()
 
@@ -138,5 +135,8 @@ end
 
 --- @brief
 function ow.Mirror:reset()
-    self._mirror_images = {}
+    self._mirror_images = nil
+    self._last_x, self._last_y = nil, nil
+    self._last_aabb_x, self._last_aabb_y = nil, nil
+    self._last_aabb_w, self._last_aabb_h = nil, nil
 end

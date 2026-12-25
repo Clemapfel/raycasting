@@ -4,7 +4,7 @@ require "common.transform"
 require "common.shader"
 
 -- Function to generate a UV sphere mesh
-function make_sphere_mesh(center_x, center_y, center_z, radius, n_rings, n_segments_per_ring)
+local function make_sphere_mesh(center_x, center_y, center_z, radius, n_rings, n_segments_per_ring)
     local data = {}
     local indices = {}
 
@@ -65,7 +65,7 @@ function make_sphere_mesh(center_x, center_y, center_z, radius, n_rings, n_segme
     return mesh
 end
 
-function make_deformed_plane_mesh(center_x, center_y, center_z, width, height, curvature)
+local function make_deformed_plane_mesh(center_x, center_y, center_z, width, height, curvature)
     -- Choose resolution based on size and curvature
     -- More curvature needs more vertices for smooth deformation
     local n_segments_x = math.max(20, math.floor(width * 2 + curvature * 10))

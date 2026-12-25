@@ -65,6 +65,7 @@ function ow.ContourQuery:instantiate(stage, ...)
 end
 
 local _bit_bor = bit.bor
+local _bit_band = bit.band
 local _segment_cache_stride = 18
 local _cache_ax_offset = 1
 local _cache_ay_offset = 2
@@ -848,27 +849,8 @@ do
         )
         if hit_x ~= nil then return hit_x, hit_y end
 
-        local base = (edge_i - 1) * _edge_stride
-        local ax = edges[base + _edge_ax_offset]
-        local ay = edges[base + _edge_ay_offset]
-        local dx = edges[base + _edge_dx_offset]
-        local dy = edges[base + _edge_dy_offset]
-        local edge_length = edges[base + _edge_length_offset]
-
-        local denominator = _cross(dir_x, dir_y, dx, dy)
-        if _abs(denominator) <= number_eps * edge_length then return nil end
-
-        local qx, qy = ax - x, ay - y
-        local distance = _cross(qx, qy, dx, dy) / denominator
-        if distance < -geometry_eps then
-            return nil
-        end
-
-        distance = _max(0, distance)
-        local offset_x, offset_y = dir_x * distance, dir_y * distance
-        hit_x, hit_y = x + offset_x, y + offset_y
-
-        return hit_x, hit_y
+        -- do not extend an edge's supporting line beyond its finite segment.
+        return nil
     end
 
     local function _get_aabb_ray_interval(
@@ -909,12 +891,21 @@ do
         result, edges, hash_to_entry, hash_to_contour,
         current_edge_i, ax, ay, bx, by,
         x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-        bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+        bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+        result_category_mask
     )
         if current_edge_i == nil then return nil end
 
         local edge_base = (current_edge_i - 1) * _edge_stride
         if edges[edge_base + _edge_is_bound_offset] ~= 0 then return nil end
+
+        local hash = edges[edge_base + _edge_hash_offset]
+        local entry = hash_to_entry[hash]
+        if result_category_mask ~= nil
+            and (entry == nil or _bit_band(entry.category_mask or 0, result_category_mask) == 0)
+        then
+            return nil
+        end
 
         if clip_circle then
             local dx, dy = bx - ax, by - ay
@@ -1026,11 +1017,10 @@ do
                 normal_x, normal_y = -normal_x, -normal_y
             end
 
-            local hash = edges[edge_base + _edge_hash_offset]
             result[#result + 1] = {
                 edge = hash,
                 hash = hash,
-                entry = hash_to_entry[hash],
+                entry = entry,
                 contour = hash_to_contour[hash],
                 ax = ax,
                 ay = ay,
@@ -1048,7 +1038,7 @@ do
     function ow.ContourQuery:_query_visible_subsegments(
         x, y, clip_x, clip_y,
         bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
-        clip_circle, radius, compute_polygon, category_mask
+        clip_circle, radius, compute_polygon, occluder_category_mask, result_category_mask
     )
         local frame_index = rt.SceneManager:get_frame_index()
         if self._subsegment_query_cache_frame ~= frame_index then
@@ -1068,7 +1058,8 @@ do
             clip_circle and 1 or 0,
             radius ~= nil and pixel(radius) or 0,
             compute_polygon and 1 or 0,
-            tostring(category_mask or 0)
+            tostring(occluder_category_mask or 0),
+            tostring(result_category_mask or 0)
         }, ":")
 
         if self._subsegment_query_cache == nil then
@@ -1125,7 +1116,7 @@ do
             bounds_width, bounds_height,
             scratch.query_hashes,
             _line_segment_filter,
-            category_mask
+            occluder_category_mask
         )
         if #hashes == 0 and not compute_polygon and clip_circle then return cache_result({}) end
 
@@ -1605,7 +1596,8 @@ do
                     result, edges, hash_to_entry, hash_to_contour,
                     current_edge_i, current_ax, current_ay, current_bx, current_by,
                     x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-                    bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+                    bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+                    result_category_mask
                 )
             else
                 local start_x, start_y = _get_boundary_point(
@@ -1623,7 +1615,8 @@ do
                         result, edges, hash_to_entry, hash_to_contour,
                         current_edge_i, current_ax, current_ay, current_bx, current_by,
                         x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-                        bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+                        bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+                        result_category_mask
                     )
                 else
                     local nearest_edge_base = (nearest_edge_i - 1) * _edge_stride
@@ -1632,14 +1625,16 @@ do
                             result, edges, hash_to_entry, hash_to_contour,
                             current_edge_i, current_ax, current_ay, current_bx, current_by,
                             x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-                            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+                            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+                            result_category_mask
                         )
                     elseif current_edge_i ~= nearest_edge_i then
                         _push_current(
                             result, edges, hash_to_entry, hash_to_contour,
                             current_edge_i, current_ax, current_ay, current_bx, current_by,
                             x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-                            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+                            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+                            result_category_mask
                         )
 
                         current_edge_i = nearest_edge_i
@@ -1672,7 +1667,8 @@ do
             result, edges, hash_to_entry, hash_to_contour,
             current_edge_i, current_ax, current_ay, current_bx, current_by,
             x, y, clip_x, clip_y, radius_squared, geometry_eps, clip_circle,
-            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y
+            bounds_min_x, bounds_min_y, bounds_max_x, bounds_max_y,
+            result_category_mask
         )
 
         if #result > 1 and result[1].hash == result[#result].hash then
@@ -1724,7 +1720,8 @@ do
             aabb_x + aabb_w, aabb_y + aabb_height, -- bounds max xy
             false, nil, -- no circle clipping
             false, -- no polygon
-            ow.ContourTag.MIRROR
+            nil, -- every contour can occlude a mirror
+            ow.ContourTag.MIRROR -- only mirror edges are returned
         )
 
         local best_by_source = {}
