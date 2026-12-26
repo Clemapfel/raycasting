@@ -2,9 +2,11 @@ require "common.mesh"
 require "common.shader"
 require "common.graphics_buffer"
 
-rt.settings.sprite_batch = {
-    use_subpixel_filtering = true
-}
+rt.settings.sprite_batch = rt.settings.sprite_batch or {}
+if rt.settings.sprite_batch.use_subpixel_filtering == nil then
+    rt.settings.sprite_batch.use_subpixel_filtering = true
+end
+local _use_subpixel_filtering = rt.settings.sprite_batch.use_subpixel_filtering
 
 --- @class rt.SpriteBatch
 rt.SpriteBatch = meta.class("SpriteBatch")
@@ -12,7 +14,7 @@ rt.SpriteBatch = meta.class("SpriteBatch")
 local _shader
 do
     local defines = {}
-    if rt.settings.sprite_batch.use_subpixel_filtering then
+    if _use_subpixel_filtering then
         defines.APPLY_ANTI_ALIAS_CORRECTION = 1
     end
 
@@ -21,10 +23,10 @@ end
 
 --- @brief
 function rt.SpriteBatch:instantiate(texture)
-    rt.assert(meta.isa(texture, rt.Texture), "In rt.SpriteBatch: expected `Texture`, got `" .. meta.typeof(texture) .. "`")
+    meta.typecheck(texture, rt.Texture)
     texture:set_wrap_mode(rt.TextureWrapMode.REPEAT)
 
-    if rt.settings.sprite_batch.use_subpixel_filtering then
+    if _use_subpixel_filtering then
         texture:set_scale_mode(rt.TextureScaleMode.LINEAR)
     else
         texture:set_scale_mode(rt.TextureScaleMode.NEAREST)
@@ -34,6 +36,8 @@ function rt.SpriteBatch:instantiate(texture)
         _texture = texture,
         _mesh = rt.MeshRectangle(0, 0, 1, 1),
         _buffer = nil,
+        _buffer_capacity = 0,
+        _buffer_format = nil,
         _needs_update = true,
         _first_index_that_needs_update = 1,
         _last_index_that_needs_update = 0,
@@ -42,7 +46,7 @@ function rt.SpriteBatch:instantiate(texture)
     })
 end
 
-function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle)
+function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
     local flip_v, flip_h
     if flip_horizontally == true then flip_h = 1 else flip_h = 0 end
     if flip_vertically == true then flip_v = 1 else flip_v = 0 end
@@ -50,27 +54,28 @@ function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizon
     return {
         x + 0, y + 0, -- top_left
         x + w, y + 0, -- top_right
-        x + w, y + h, -- bottom_left
-        x + 0, y + h, -- bottom_right
+        x + w, y + h, -- bottom_right
+        x + 0, y + h, -- bottom_left
 
         tx +  0, ty +  0, -- texture_top_left
         tx + tw, ty +  0, -- texture_top_right
         tx + tw, ty + th, -- texture_bottom_right
         tx +  0, ty + th, -- texture_bottom_left
 
-        x + w, y + h, -- origin (bottom left)
+        x + 0, y + h, -- origin (bottom left)
         flip_h, flip_v,
-        angle
+        angle, opacity
     }
 end
 
 --- @brief
---- @param rotation Radians rotates bottom left corner
+--- @param angle Rotation in radians around the bottom-left corner
 --- @return Integer
-function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle)
+function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
     if flip_horizontally == nil then flip_horizontally = false end
     if flip_vertically == nil then flip_vertically = false end
     if angle == nil then angle = 0 end
+    if opacity == nil then opacity = 1 end
 
     meta.typecheck(
         x, mt.Number,
@@ -83,28 +88,32 @@ function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_
         th, mt.Number,
         flip_horizontally, mt.Boolean,
         flip_vertically, mt.Boolean,
-        angle, mt.Number
+        angle, mt.Number,
+        opacity, mt.Number
     )
 
     table.insert(self._data, self._params_to_data(
         x, y, w, h,
         tx, ty, tw, th,
         flip_horizontally, flip_vertically,
-        angle
+        angle, opacity
     ))
 
     self._current_i = self._current_i + 1
     self._needs_update = true
-    self._first_index_that_needs_update = math.min(self._first_index_that_needs_update, 1)
+    self._first_index_that_needs_update = math.min(self._first_index_that_needs_update, self._current_i)
     self._last_index_that_needs_update = math.max(self._last_index_that_needs_update, self._current_i)
     return self._current_i
 end
 
 --- @brief
-function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle)
+function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
+    meta.typecheck(i, mt.Number)
+
     if flip_horizontally == nil then flip_horizontally = false end
     if flip_vertically == nil then flip_vertically = false end
     if angle == nil then angle = 0 end
+    if opacity == nil then opacity = 1 end
 
     meta.typecheck(
         x, mt.Number,
@@ -117,11 +126,12 @@ function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, fl
         th, mt.Number,
         flip_horizontally, mt.Boolean,
         flip_vertically, mt.Boolean,
-        angle, mt.Number
+        angle, mt.Number,
+        opacity, mt.Number
     )
 
-    if i > self._current_i then
-        rt.error("In rt.SpriteBatch.set: index `", i,  "` is out of bounds for a batch with `", self._current_i,  "` sprites")
+    if i < 1 or i > self._current_i or i % 1 ~= 0 then
+        rt.error("In rt.SpriteBatch.set: index `", i, "` is out of bounds for a batch with `", self._current_i, "` sprites")
         return
     end
 
@@ -129,7 +139,7 @@ function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, fl
         x, y, w, h,
         tx, ty, tw, th,
         flip_horizontally, flip_vertically,
-        angle
+        angle, opacity
     )
 
     self._needs_update = true
@@ -138,11 +148,36 @@ function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, fl
 end
 
 --- @brief
+function rt.SpriteBatch:clear()
+    self._data = {}
+    self._current_i = 0
+    self._needs_update = true
+    self._first_index_that_needs_update = 1
+    self._last_index_that_needs_update = 0
+end
+
+--- @brief
 function rt.SpriteBatch:_upload()
-    if self._buffer == nil then
+    if self._current_i == 0 then
+        return
+    end
+
+    if self._buffer_format == nil then
         self._buffer_format = _shader:get_buffer_format("SpriteBuffer")
-        free(self._buffer)
-        self._buffer = rt.GraphicsBuffer(self._buffer_format, self._current_i)
+    end
+
+    if self._buffer == nil or self._buffer_capacity < self._current_i then
+        if self._buffer ~= nil then
+            free(self._buffer)
+        end
+
+        self._buffer_capacity = math.max(self._current_i, math.max(4, self._buffer_capacity * 2))
+        self._buffer = rt.GraphicsBuffer(self._buffer_format, self._buffer_capacity)
+        self._mesh:set_texture(self._texture)
+
+        -- a new buffer has no valid sprite data, so upload the full batch
+        self._first_index_that_needs_update = 1
+        self._last_index_that_needs_update = self._current_i
     end
 
     if self._first_index_that_needs_update == math.huge or self._last_index_that_needs_update == -math.huge then
@@ -155,13 +190,16 @@ function rt.SpriteBatch:_upload()
         self._last_index_that_needs_update - self._first_index_that_needs_update + 1 -- count
     )
 
-    self._mesh:set_texture(self._texture)
     self._first_index_that_needs_update = math.huge
     self._last_index_that_needs_update = -math.huge
 end
 
 --- @brief
 function rt.SpriteBatch:draw()
+    if self._current_i == 0 then
+        return
+    end
+
     if self._needs_update then
         self:_upload()
         self._needs_update = false
@@ -169,7 +207,9 @@ function rt.SpriteBatch:draw()
 
     _shader:bind()
     _shader:send("SpriteBuffer", self._buffer)
-    _shader:send("texture_resolution", { self._texture:get_size() })
+    if _use_subpixel_filtering then
+        _shader:send("texture_resolution", { self._texture:get_size() })
+    end
     self._mesh:draw_instanced(self._current_i)
     _shader:unbind()
 end
