@@ -34,6 +34,16 @@ function rt.AABB:unpack()
 end
 
 --- @brief
+function rt.AABB:get_size()
+    return self.width, self.height
+end
+
+--- @brief
+function rt.AABB:get_area()
+    return self.width * self.height
+end
+
+--- @brief
 function rt.AABB:clone()
     return rt.AABB(self.x, self.y, self.width, self.height)
 end
