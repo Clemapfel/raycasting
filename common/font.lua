@@ -235,9 +235,7 @@ rt.settings.font.default = rt.Font(
     rt.FontStyle.BOLD,        prefix .. "NotoSans/NotoSans-Bold.ttf",
     rt.FontStyle.ITALIC,      prefix .. "NotoSans/NotoSans-Italic.ttf",
     rt.FontStyle.BOLD_ITALIC, prefix .. "NotoSans/NotoSans-BoldItalic.ttf",
-
     rt.FontStyle.REGULAR,     prefix .. "NotoSansMath/NotoSansMath-Regular.ttf",
-
     rt.FontStyle.REGULAR,     prefix .. "NotoSansJP/NotoSansJP-Regular.ttf",
     rt.FontStyle.BOLD,        prefix .. "NotoSansJP/NotoSansJP-Bold.ttf"
 )

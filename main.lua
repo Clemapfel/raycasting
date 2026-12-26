@@ -24,7 +24,10 @@ local screen_bounds = rt.AABB(0, 0, 0, 0)
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
     if which == rt.KeyboardKey.P then
         automata:recompile()
+    elseif which == rt.KeyboardKey.CIRCUMFLEX then
+        automata:clear()
     end
+
     if which == rt.KeyboardKey.K then
         local pf = rt.Profiler
         pf:set_lag_frames_only(false)
@@ -53,6 +56,8 @@ DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
         else
             rt.SceneManager:stop_screen_recording()
         end
+    elseif which == rt.KeyboardKey.H then
+        rt.SceneManager:screenshot("recordings/" .. string.unique_timestamp() .. ".png")
     elseif which == "p" then
         rerequire("common.player_body")
         rerequire("common.soft_body")
@@ -105,7 +110,14 @@ love.load = function(args)
     require "menu.menu_scene"
     --rt.SceneManager:push(mn.MenuScene, false)
 
-    automata = rt.CellularAutomata(0, 0, love.graphics.getDimensions())
+    local w, h = love.graphics.getDimensions()
+    local t = 0.25
+    automata = rt.CellularAutomata(
+        math.ceil(t * w),
+        math.ceil(t * h),
+        0, 0,
+        w, h
+    )
 end
 
 love.update = function(delta)
@@ -113,7 +125,9 @@ love.update = function(delta)
         rt.SceneManager:update(delta)
     end
 
-    automata:update(delta)
+    if love.keyboard.isDown("space") then
+        automata:update(delta)
+    end
 
     local bounds_x, bounds_y, bounds_w, bounds_h = screen_bounds:unpack()
 
@@ -315,4 +329,6 @@ love.resize = function(width, height)
 
         table.insert(particles, particle)
     end
+
+    dbg(#to_add)
 end
