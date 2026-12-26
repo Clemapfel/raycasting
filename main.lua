@@ -16,13 +16,15 @@ rt.Log.start_worker()
 
 require "common.functional"
 
-
-meta.typecheck({
-    x = 1,
-    y = 2
-}, mt.Array(mt.Union(mt.Number, mt.Nil)))
+require "common.cellular_automata"
+local automata, automata_sprite_batch
+local particles = {}
+local screen_bounds = rt.AABB(0, 0, 0, 0)
 
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
+    if which == rt.KeyboardKey.P then
+        automata:recompile()
+    end
     if which == rt.KeyboardKey.K then
         local pf = rt.Profiler
         pf:set_lag_frames_only(false)
@@ -58,10 +60,6 @@ DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
 end)
 
 love.load = function(args)
-    getmetatable("").__index = function(_, key)
-        _G.error("In string." .. key .. ": trying to call instance method on a string")
-    end
-
     local before = love.timer.getTime()
 
     local result_screen = 1
@@ -96,7 +94,7 @@ love.load = function(args)
     end
 
     require "overworld.overworld_scene"
-    rt.SceneManager:push(ow.OverworldScene, "trailer", ow.StageEntryMode.INSTANT)
+    --rt.SceneManager:push(ow.OverworldScene, "trailer", ow.StageEntryMode.INSTANT)
 
     require "menu.keybinding_scene"
     --rt.SceneManager:push(mn.KeybindingScene)
@@ -106,22 +104,215 @@ love.load = function(args)
 
     require "menu.menu_scene"
     --rt.SceneManager:push(mn.MenuScene, false)
+
+    automata = rt.CellularAutomata(0, 0, love.graphics.getDimensions())
 end
 
 love.update = function(delta)
     if rt.SceneManager ~= nil then
         rt.SceneManager:update(delta)
     end
+
+    automata:update(delta)
+
+    local bounds_x, bounds_y, bounds_w, bounds_h = screen_bounds:unpack()
+
+    local min_x = bounds_x
+    local min_y = bounds_y
+    local max_x = bounds_x + bounds_w
+    local max_y = bounds_y + bounds_h
+
+    for _, particle in ipairs(particles) do
+        particle.x = particle.x + particle.dir_x * particle.speed * delta
+        particle.y = particle.y + particle.dir_y * particle.speed * delta
+        particle.angle = particle.angle + particle.rotation_speed * delta
+
+        local particle_max_x = max_x - particle.width
+        local particle_max_y = max_y - particle.height
+
+        if particle.width >= bounds_w then
+            particle.x = min_x + 0.5 * (bounds_w - particle.width)
+            particle.dir_x = 0
+        elseif particle.x < min_x then
+            particle.x = min_x
+            particle.dir_x, particle.dir_y = math.reflect(
+                particle.dir_x, particle.dir_y,
+                1, 0
+            )
+        elseif particle.x > particle_max_x then
+            particle.x = particle_max_x
+            particle.dir_x, particle.dir_y = math.reflect(
+                particle.dir_x, particle.dir_y,
+                -1, 0
+            )
+        end
+
+        if particle.height >= bounds_h then
+            particle.y = min_y + 0.5 * (bounds_h - particle.height)
+            particle.dir_y = 0
+        elseif particle.y < min_y then
+            particle.y = min_y
+            particle.dir_x, particle.dir_y = math.reflect(
+                particle.dir_x, particle.dir_y,
+                0, 1
+            )
+        elseif particle.y > particle_max_y then
+            particle.y = particle_max_y
+            particle.dir_x, particle.dir_y = math.reflect(
+                particle.dir_x, particle.dir_y,
+                0, -1
+            )
+        end
+
+        local center_x = 0.5 * (bounds_x * 2 + bounds_w)
+        local center_y = 0.5 * (bounds_y * 2 + bounds_h)
+
+        local dx = center_x - (particle.x + 0.5 * particle.width)
+        local dy = center_y - (particle.y + 0.5 * particle.height)
+
+        local distance = math.magnitude(dx, dy)
+        local dir_x, dir_y = dx / distance, dy / distance
+
+        local tangent_x, tangent_y = math.turn_left(dir_x, dir_y)
+
+        local mass = particle.width * particle.height
+        local inertia = mass
+
+        local radial_velocity = math.dot(
+            particle.dir_x, particle.dir_y,
+            dir_x, dir_y
+        )
+
+        local tangential_velocity = math.dot(
+            particle.dir_x, particle.dir_y,
+            tangent_x, tangent_y
+        )
+
+        local orbital_acceleration = 100000 / (distance * inertia)
+
+        particle.dir_x = particle.dir_x + tangent_x * orbital_acceleration * delta
+        particle.dir_y = particle.dir_y + tangent_y * orbital_acceleration * delta
+
+        local magnitude = math.magnitude(particle.dir_x, particle.dir_y)
+        particle.dir_x, particle.dir_y = math.normalize(particle.dir_x, particle.dir_y)
+
+        automata_sprite_batch:set(
+            particle.sprite_i,
+            particle.x, particle.y,
+            particle.width, particle.height,
+            0, 0, 1, 1,
+            particle.flip_horizontally,
+            particle.flip_vertically,
+            particle.angle
+        )
+    end
 end
 
 love.draw = function()
+    automata:bind()
+    love.graphics.clear()
+
     if rt.SceneManager ~= nil then
         rt.SceneManager:draw()
     end
+
+    if automata_sprite_batch ~= nil then
+        automata_sprite_batch:draw()
+    end
+
+    automata:unbind()
+    automata:draw()
 end
 
 love.resize = function(width, height)
     if rt.SceneManager ~= nil then
         rt.SceneManager:resize()
+    end
+
+    automata:reformat(0, 0, width, height)
+
+    local sprite_texture = rt.Texture("assets/sprites/why.png")
+    automata_sprite_batch = rt.SpriteBatch(sprite_texture)
+
+    particles = {}
+
+    local padding = 100
+    screen_bounds = rt.AABB(-padding, -padding, width + 2 * padding, height + 2 * padding)
+
+    local min_size, max_size = 0.5, 2.5
+    local min_speed, max_speed = 10, 20
+    local min_rotation_speed, max_rotation_speed = 0.02 * math.tau, 0.1 * math.tau
+    local texture_w, texture_h = sprite_texture:get_size()
+
+    -- base spacing on the smallest possible sprite size
+    local cell_size = math.max(
+        1,
+        math.min(50, math.min(texture_w, texture_h) * min_size * 0.55)
+    )
+
+    local n_columns = math.ceil(width / cell_size)
+    local n_rows = math.ceil(height / cell_size)
+
+    local to_add = {}
+
+    for row_i = 1, n_columns do
+        for col_i = 1, n_rows do
+            local center_x = (row_i - 0.5) * cell_size
+            local center_y = (col_i - 0.5) * cell_size
+
+            -- add a little randomness without creating large gaps
+            center_x = center_x + rt.random.number(-0.1 * cell_size, 0.1 * cell_size)
+            center_y = center_y + rt.random.number(-0.1 * cell_size, 0.1 * cell_size)
+
+            local scale = rt.random.number(min_size, max_size)
+            local speed = rt.random.number(min_speed, max_speed)
+            local angle = rt.random.number(0, math.tau)
+            local dir_x, dir_y = math.cos(angle), math.sin(angle)
+
+            local sprite_w = texture_w * scale
+            local sprite_h = texture_h * scale
+
+            local x = center_x - 0.5 * sprite_w
+            local y = center_y - 0.5 * sprite_h
+
+            local flip_horizontally = rt.random.toss_coin()
+            local flip_vertically = rt.random.toss_coin()
+
+            table.insert(to_add, {
+                x = x,
+                y = y,
+                width = sprite_w,
+                height = sprite_h,
+
+                scale = scale,
+                angle = angle,
+                rotation_speed = rt.random.number(min_rotation_speed, max_rotation_speed),
+
+                dir_x = dir_x,
+                dir_y = dir_y,
+                speed = speed,
+
+                flip_horizontally = flip_horizontally,
+                flip_vertically = flip_vertically
+            })
+        end
+    end
+
+    table.sort(to_add, function(a, b)
+        return rt.AABB(a.x, a.y, a.width, a.height):get_area()
+            > rt.AABB(b.x, b.y, b.width, b.height):get_area()
+    end)
+
+    for _, particle in ipairs(to_add) do
+        particle.sprite_i = automata_sprite_batch:add(
+            particle.x, particle.y,
+            particle.width, particle.height,
+            0, 0, 1, 1,
+            particle.flip_horizontally,
+            particle.flip_vertically,
+            particle.angle
+        )
+
+        table.insert(particles, particle)
     end
 end

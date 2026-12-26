@@ -30,7 +30,8 @@ local schema = meta.schema({
     friction = mt.Optional(ow.Number)
 })
 
-local _particle_texture, _particle_quads = nil, {}
+local _particle_texture, _particle_uvs = nil, {}
+local _particle_frame_w, _particle_frame_h = nil, nil
 
 -- init particle meshes
 local _vertex_counts = {}
@@ -44,7 +45,6 @@ end
 
 local _body_shader = rt.Shader("overworld/objects/accelerator_surface.glsl", { MODE = 0 })
 local _outline_shader = rt.Shader("overworld/objects/accelerator_surface.glsl", { MODE = 1 })
-local _particle_shader = rt.Shader("overworld/objects/accelerator_surface.glsl", { MODE = 2 })
 
 local _noise_texture = rt.NoiseTexture(64, 64, 16,
     rt.NoiseType.GRADIENT, 6
@@ -76,10 +76,12 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
         local max_offset = 10
         local frame_w = 2 * radius + 2 * padding + 2 * max_offset
         local frame_h = frame_w
+        _particle_frame_w, _particle_frame_h = frame_w, frame_h
 
         local n_frames = #_vertex_counts
         local canvas_w = frame_w * n_frames
         local canvas_h = frame_h
+        local texture_w, texture_h = canvas_w, canvas_h
 
         _particle_texture = rt.RenderTexture(canvas_w, canvas_h, {
             msaa = 4
@@ -104,13 +106,12 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
             centroid_y = centroid_y / n_vertices
 
             local x, y = (frame_i - 1) * frame_w, 0
-            local quad = love.graphics.newQuad(
-                x, y,
-                frame_w, frame_h,
-                canvas_w, canvas_h
-            )
-
-            table.insert(_particle_quads, quad)
+            _particle_uvs[frame_i] = {
+                x / texture_w,
+                y / texture_h,
+                frame_w / texture_w,
+                frame_h / texture_h
+            }
 
             local line_vertices = table.deepcopy(vertices)
             table.insert(line_vertices, vertices[1])
@@ -140,12 +141,8 @@ function ow.AcceleratorSurface:instantiate(object, stage, scene)
         love.graphics.pop()
     end
 
-    -- Create a per-instance spritebatch (texture is shared)
-    self._particle_spritebatch = love.graphics.newSpriteBatch(
-        _particle_texture:get_native(),
-        rt.settings.overworld.accelerator_surface.particle.max_n_particles,
-        "stream"
-    )
+    -- Each surface owns its batch; the atlas texture is shared.
+    self._particle_spritebatch = rt.SpriteBatch(_particle_texture)
 
     self._scene = scene
     self._stage = stage
@@ -261,7 +258,7 @@ function ow.AcceleratorSurface:update(delta)
             data[i + _lifetime_offset] = rt.random.number(settings.min_lifetime, settings.max_lifetime)
             data[i + _scale_offset] = rt.random.number(settings.min_scale, settings.max_scale * t)
             data[i + _angle_offset] = rt.random.number(0, math.tau)
-            data[i + _quad_i_offset] = rt.random.integer(1, #_particle_quads)
+            data[i + _quad_i_offset] = rt.random.integer(1, #_particle_uvs)
             data[i + _is_stale_offset] = _is_not_stale
 
             local hue = rt.random.number(0, 1)
@@ -277,9 +274,9 @@ function ow.AcceleratorSurface:update(delta)
         end
     end
 
-    -- per-instance spritebatch
+    -- rebuild the per-instance sprite list for this frame
     self._particle_spritebatch:clear()
-    local frame_h = _particle_texture:get_height()
+    local frame_w, frame_h = _particle_frame_w, _particle_frame_h
 
     local aabb = self._stage:get_camera():get_world_bounds()
     local x, y, w, h = aabb:unpack()
@@ -316,16 +313,25 @@ function ow.AcceleratorSurface:update(delta)
             data[i + _a_offset] = alpha
 
             if alpha > math.eps then
-                self._particle_spritebatch:setColor(1, 1, 1, alpha)
+                local px, py = data[i + _x_offset], data[i + _y_offset]
+                local angle = data[i + _angle_offset]
+                local scale = data[i + _scale_offset]
+                local sprite_w, sprite_h = frame_w * scale, frame_h * scale
+                local half_w, half_h = 0.5 * sprite_w, 0.5 * sprite_h
+                local cosine, sine = math.cos(angle), math.sin(angle)
+
+                -- rt.SpriteBatch rotates around the bottom-left corner. Offset
+                -- the rectangle so its visual center stays at the particle position.
+                local sprite_x = px - cosine * half_w - sine * half_h
+                local sprite_y = py - sine * half_w + cosine * half_h - sprite_h
+                local uv = _particle_uvs[data[i + _quad_i_offset]]
+
                 self._particle_spritebatch:add(
-                    _particle_quads[data[i + _quad_i_offset]],
-                    data[i + _x_offset],
-                    data[i + _y_offset],
-                    data[i + _angle_offset],
-                    data[i + _scale_offset],
-                    data[i + _scale_offset],
-                    0.5 * frame_h,
-                    0.5 * frame_h
+                    sprite_x, sprite_y, sprite_w, sprite_h,
+                    uv[1], uv[2], uv[3], uv[4],
+                    false, false,
+                    angle,
+                    alpha
                 )
             end
         end
@@ -400,13 +406,8 @@ function ow.AcceleratorSurface:draw(priority)
 
         love.graphics.pop()
     elseif priority == particle_priority then
-        _particle_shader:bind()
-        _particle_shader:send("noise_texture", _noise_texture)
-        _particle_shader:send("screen_to_world_transform", transform)
-        _particle_shader:send("lch_texture", _lch_texture)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(self._particle_spritebatch)
-        _particle_shader:unbind()
+        self._particle_spritebatch:draw()
     end
 end
 
