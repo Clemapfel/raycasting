@@ -135,7 +135,6 @@ do
         -- apply hdr tonemapping as post processing
         is_hdr_enabled = BOOLEAN(true),
 
-
         -- bloom blur quality
         bloom_quality = ENUM(rt.BloomQuality.NORMAL,
             rt.BloomQuality.OFF,
@@ -173,6 +172,9 @@ do
 
         -- screen shake
         is_screen_shake_enabled = BOOLEAN(true),
+
+        -- camera zoom in / out
+        is_camera_zoom_inverted = BOOLEAN(false),
 
         -- non-diagetic overlay
         draw_debug_information = BOOLEAN(true),

@@ -64,7 +64,7 @@ function love.conf(settings)
     settings.console = config.show_console
 
     settings.window.title = "Chroma Void"
-    settings.title = "Choma Void" -- deprecated but still set in 12.0
+    settings.title = "Chroma Void" -- deprecated but still set in 12.0
 
     settings.identity = "chroma_void"
     settings.appendidentity = true -- needs to be true, otherwise main.lua can be loaded from appdata

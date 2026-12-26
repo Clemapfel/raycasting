@@ -102,24 +102,55 @@ function bd.config.get_default_controller_binding(input_action)
     return entry
 end
 
+local _line_separator = "\n"
+local _key_value_separator = "="
+local _comment = "#;"
+local _element_separator = ","
+
+local _paste = function(...) return table.concat({ ... }) end
+
+local _line_pattern = _paste(
+    "([^",
+    _line_separator,
+    "]*)",
+    _line_separator
+)
+
+local _comment_strip_pattern = _paste(
+    "[",
+    _comment,
+    "]",
+    "[^",
+    _line_separator,
+    "]*"
+)
+
+local _key_value_pattern = _paste(
+    "^%s*([^%s",
+    _key_value_separator,
+    _comment,
+    _element_separator,
+    "][^",
+    _key_value_separator,
+    _comment,
+    _element_separator,
+    "]-)%s*",
+    _key_value_separator,
+    "%s*(.-)%s*$"
+)
+
 bd.config._string_to_table = function(str)
-    local _line_separator = "\n"
-    local _key_value_separator = "="
-    local _comment = "#"
-    local _element_separator = ","
+    if string.sub(str, #str, #str) ~= "\n" then str = str .. "\n" end
 
-    local line_pattern = "([^" .. _line_separator .. "]*)" .. _line_separator
-    local comment_strip_pattern = _comment .. "[^" .. _line_separator .. "]*"
-    local key_value_pattern = "^%s*([^%s" .. _key_value_separator .. _comment .. _element_separator .. "][^" .. _key_value_separator .. _comment .. _element_separator .. "]-)%s*" .. _key_value_separator .. "%s*(.-)%s*$"
+    local element_pattern = table.concat({ "([^", _element_separator, "]+)" })
 
-    if string.at(str, #str) ~= "\n" then str = str .. "\n" end
     local result = {}
-    for line in string.gmatch(str, line_pattern) do
-        local key, value = string.match(string.gsub(line, comment_strip_pattern, ""), key_value_pattern)
+    for line in string.gmatch(str, _line_pattern) do
+        local key, value = string.match(string.gsub(line, _comment_strip_pattern, ""), _key_value_pattern)
         if key ~= nil and key ~= "" and value ~= nil and value ~= "" then
             if string.find(value, _element_separator) then
                 local elements = {}
-                for element in string.gmatch(value, "([^" .. _element_separator .. "]+)") do
+                for element in string.gmatch(value, element_pattern) do
                     local trimmed = string.match(element, "^%s*(.-)%s*$")
                     if trimmed ~= "" then
                         elements[#elements + 1] = trimmed

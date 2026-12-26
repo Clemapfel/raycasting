@@ -11,6 +11,7 @@ require "overworld.control_indicator_type"
 require "overworld.stage_title_card"
 require "overworld.time_attack_start_countdown"
 require "overworld.reveal_particle_effect"
+require "overworld.player_controlled_camera"
 require "menu.pause_menu"
 require "menu.message_dialog"
 

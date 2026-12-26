@@ -495,7 +495,7 @@ function ow.Stage:instantiate(scene, id)
         self._camera:remove_request_position(self)
 
         local rx, ry = self._scene:get_player():get_position()
-        self._player_controlled_camera:update(delta, rx, ry)
+        self._player_controlled_camera:update(delta)
 
         if self._camera:get_position_request_count() == 0 then
             self._camera:request_position(self, rx, ry)

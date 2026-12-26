@@ -305,6 +305,7 @@ function rt.Player:instantiate()
         _input = rt.InputSubscriber(settings.input_subscriber_priority),
         _joystick_gesture = rt.JoystickGestureDetector(),
 
+        _is_directional_control_active = false,
         _idle_elapsed = 0,
     })
 
@@ -870,6 +871,8 @@ function rt.Player:update(delta)
         if magnitude_y > eps then down_is_down = true end
         if magnitude_y < -eps then up_is_down = true end
     end
+
+    self._is_directional_control_active = up_is_down or right_is_down or down_is_down or left_is_down or self._jump_is_down
 
     -- buffered jump
     if rt.GameState:get_is_input_buffering_enabled() then
@@ -3701,4 +3704,9 @@ end
 --- @brief position for drawing only, physics keeps using get_position
 function rt.Player:get_render_position()
     return self._graphics_body:get_render_position()
+end
+
+--- @brief
+function rt.Player:get_is_directional_control_active()
+    return self._is_directional_control_active
 end
