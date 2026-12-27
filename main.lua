@@ -22,9 +22,8 @@ local particles = {}
 local screen_bounds = rt.AABB(0, 0, 0, 0)
 
 DEBUG_INPUT:signal_connect("keyboard_key_pressed", function(_, which)
-    if which == rt.KeyboardKey.P then
+    if which == rt.KeyboardKey.CIRCUMFLEX then
         automata:recompile()
-    elseif which == rt.KeyboardKey.CIRCUMFLEX then
         automata:clear()
     end
 
@@ -111,7 +110,7 @@ love.load = function(args)
     --rt.SceneManager:push(mn.MenuScene, false)
 
     local w, h = love.graphics.getDimensions()
-    local t = 0.25
+    local t = 0.2
     automata = rt.CellularAutomata(
         math.ceil(t * w),
         math.ceil(t * h),

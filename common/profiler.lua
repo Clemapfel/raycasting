@@ -2,7 +2,7 @@
 require "common.filesystem"
 
 rt.settings.profiler = {
-    n_measurements = 100000,
+    n_measurements = 5000,
     max_stack_depth = 256,
     reference_duration = 1 / 60,
     report_threshold = 0.1, -- percent
@@ -17,8 +17,7 @@ rt.settings.profiler = {
         "BVH:(.*)",
         "SoftBody:(.*)",
         "Spline:(.*)",
-        "BoostField:(.*)",
-        "(.*)"
+        "BoostField:(.*)"
     },
 
     blacklist = {

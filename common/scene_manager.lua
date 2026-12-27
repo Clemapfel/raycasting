@@ -753,7 +753,7 @@ love.run = function()
 
         rt.ScreenRecorder:notify_end_of_frame()
 
-        rt.DebugInformationManager:draw(state)
+        --rt.DebugInformationManager:draw(state)
 
         if drawn then
             love.graphics.present()
