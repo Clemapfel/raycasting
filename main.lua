@@ -110,13 +110,15 @@ love.load = function(args)
     --rt.SceneManager:push(mn.MenuScene, false)
 
     local w, h = love.graphics.getDimensions()
-    local t = 0.2
+    local t = 2.0
     automata = rt.CellularAutomata(
         math.ceil(t * w),
         math.ceil(t * h),
         0, 0,
         w, h
     )
+
+    dbg(t * w, t * h)
 end
 
 love.update = function(delta)
@@ -234,6 +236,7 @@ love.draw = function()
     end
 
     automata:unbind()
+    love.graphics.clear()
     automata:draw()
 end
 
