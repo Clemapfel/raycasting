@@ -376,6 +376,8 @@ end
 function ow.BouncePad:draw()
     if not self._stage:get_is_body_visible(self._body) then return end
 
+    local transform = self._stage:get_camera():get_transform():inverse()
+
     love.graphics.push()
     local bx, by = self._body:get_position()
     love.graphics.translate(
@@ -393,11 +395,8 @@ function ow.BouncePad:draw()
     _shape_shader:send("axis", { math.flip(self._bounce_normal_x, self._bounce_normal_y) })
     _shape_shader:send("signal", self._signal)
 
-    local offset_x, offset_y = self._stage:get_camera():get_offset()
-    offset_x = offset_x + bx
-    offset_y = offset_y + by
-    _shape_shader:send("camera_offset", { offset_x, offset_y })
-    _shape_shader:send("camera_scale", self._stage:get_camera():get_final_scale())
+    _shape_shader:send("screen_to_world_transform", transform)
+    _shape_shader:send("texture_origin", { bx, by })
     love.graphics.draw(self._shape_mesh:get_native())
     _shape_shader:unbind()
 
@@ -483,7 +482,7 @@ function ow.BouncePad:_spawn_particles(x, y, normal_x, normal_y, n_particles, hu
         data[i + _hue_offset] = hue
 
         local r, g, b = rt.lcha_to_rgba(
-           0.8, 1, hue, 1
+            0.8, 1, hue, 1
         )
 
         data[i + _color_r_offset] = r

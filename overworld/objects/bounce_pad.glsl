@@ -40,18 +40,16 @@ uniform float elapsed;
 uniform float signal;
 uniform vec2 axis; // inverse bounce normal
 
-uniform vec2 camera_offset;
-uniform float camera_scale ;
+uniform mat4x4 screen_to_world_transform;
+uniform vec2 texture_origin;
+vec2 to_world_position(vec2 xy) {
+    vec4 result = screen_to_world_transform * vec4(xy, 0.0, 1.0);
+    return result.xy / result.w;
+}
+
 vec2 to_uv(vec2 frag_position) {
-    vec2 uv = frag_position;
-    vec2 origin = vec2(love_ScreenSize.xy / 2.0);
-    uv -= origin;
-    uv /= camera_scale;
-    uv += origin;
-    uv -= camera_offset;
-    uv.x *= love_ScreenSize.x / love_ScreenSize.y;
-    uv /= love_ScreenSize.xy;
-    return uv;
+    vec2 local_position = to_world_position(frag_position) - texture_origin;
+    return local_position / love_ScreenSize.y;
 }
 
 vec4 effect(vec4 color, sampler2D img, vec2 texture_coords, vec2 vertex_position) {
@@ -72,9 +70,9 @@ vec4 effect(vec4 color, sampler2D img, vec2 texture_coords, vec2 vertex_position
     float eps = mix(0.025, 0.2, signal);
 
     float t = smoothstep(
-        lower_bound + step_size * (0.5 - eps),
-        lower_bound + step_size * (0.5 + eps),
-        bubble
+    lower_bound + step_size * (0.5 - eps),
+    lower_bound + step_size * (0.5 + eps),
+    bubble
     );
 
     bubble = mix(lower_bound, upper_bound, t);
