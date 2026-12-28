@@ -43,11 +43,8 @@ function rt.Camera:instantiate()
         _scale_requests = rt.RequestHandler(1), -- fraction
         _scale_motion = rt.SmoothedMotion1D(1),
 
-        _position_speed_requests = rt.RequestHandler(default_speed),  -- factor
-        _position_speed_motion = rt.SmoothedMotion1D(default_speed),
-
-        _scale_speed_requests = rt.RequestHandler(default_speed),  -- factor
-        _scale_speed_motion = rt.SmoothedMotion1D(default_speed),
+        _move_speed_requests = rt.RequestHandler(default_speed), -- factor
+        _scale_speed_requests = rt.RequestHandler(default_speed), -- factor
 
         _angle_speed_requests = rt.RequestHandler(default_speed), -- factor
         _angle_speed_motion = rt.SmoothedMotion1D(default_speed),
@@ -207,10 +204,15 @@ function rt.Camera:get_allow_override()
 end
 
 --- @brief
-function rt.Camera:request_position_speed(id, speed)
+function rt.Camera:request_move_speed(id, speed)
     meta.typecheck(id, mt.Any, speed, mt.Optional(mt.Number))
-    self._position_speed_requests:request(id, speed)
+    self._move_speed_requests:request(id, speed)
     self._resolve_needed = true
+end
+
+--- @brief
+function rt.Camera:request_position_speed(id, speed)
+    self:request_move_speed(id, speed)
 end
 
 --- @brief
@@ -358,7 +360,7 @@ end
 --- @brief
 function rt.Camera:_resolve()
     local target_x, target_y = self._position_requests:reduce(rt.RequestReduceMode.NEWEST)
-    local position_speed = self._position_speed_requests:reduce(rt.RequestReduceMode.MAX)
+    local move_speed = self._move_speed_requests:reduce(rt.RequestReduceMode.MAX)
 
     local angle = self._angle_requests:reduce(rt.RequestReduceMode.NEWEST)
     local angle_speed = self._angle_speed_requests:reduce(rt.RequestReduceMode.MAX)
@@ -374,10 +376,10 @@ function rt.Camera:_resolve()
     local use_pixel_scale = self._use_pixel_scale_requests:reduce(rt.RequestReduceMode.AT_LEAST_ONE_TRUE)
     self._position_target_x = target_x
     self._position_target_y = target_y
-    self._position_speed_motion:set_target(position_speed)
+    self._position_motion:set_speed(move_speed)
 
     self._scale_motion:set_target(scale * (use_pixel_scale and rt.SceneManager:get_pixel_scale() or 1))
-    self._scale_speed_motion:set_target(scale_speed)
+    self._scale_motion:set_speed(scale_speed)
 
     self._angle_motion:set_target(angle)
     self._angle_speed_motion:set_target(angle_speed)
@@ -609,10 +611,8 @@ function rt.Camera:update(delta)
     local downscaling_factor = rt.SceneManager:get_downscaling_factor()
 
     for to_update in range(
-        self._position_speed_motion,
         self._angle_motion,
-        self._angle_speed_motion,
-        self._scale_speed_motion
+        self._angle_speed_motion
     ) do
         to_update:update(delta)
     end
@@ -638,9 +638,7 @@ function rt.Camera:update(delta)
 
     self._scale_motion:update(delta)
 
-    self._position_motion:set_speed(self._position_speed_motion:get())
     self._angle_motion:set_speed(self._angle_speed_motion:get())
-    self._scale_motion:set_speed(self._scale_speed_motion:get())
 
     local scale = self._scale_motion:get()
     local bounds = self._bounds_requests_intersection or {}
@@ -711,7 +709,7 @@ function rt.Camera:reset()
     self._angle_requests:clear()
     self._scale_requests:clear()
 
-    self._position_speed_requests:clear()
+    self._move_speed_requests:clear()
     self._scale_speed_requests:clear()
     self._angle_speed_requests:clear()
 
@@ -722,18 +720,14 @@ function rt.Camera:reset()
 
     self._position_motion:set_position(0, 0)
     self._position_motion:set_target(0, 0)
+    self._position_motion:set_speed(default_speed)
 
     self._angle_motion:set(0)
     self._angle_motion:set_target(0)
 
     self._scale_motion:set(1)
     self._scale_motion:set_target(1)
-
-    self._position_speed_motion:set(default_speed)
-    self._position_speed_motion:set_target(default_speed)
-
-    self._scale_speed_motion:set(default_speed)
-    self._scale_speed_motion:set_target(default_speed)
+    self._scale_motion:set_speed(default_speed)
 
     self._angle_speed_motion:set(default_speed)
     self._angle_speed_motion:set_target(default_speed)
@@ -807,10 +801,15 @@ function rt.Camera:remove_request_use_pixel_scale(id)
 end
 
 --- @brief
-function rt.Camera:remove_request_position_speed(id)
+function rt.Camera:remove_request_move_speed(id)
     meta.typecheck(id, mt.Any)
-    self._position_speed_requests:request(id, nil)
+    self._move_speed_requests:request(id, nil)
     self._resolve_needed = true
+end
+
+--- @brief
+function rt.Camera:remove_request_position_speed(id)
+    self:remove_request_move_speed(id)
 end
 
 --- @brief

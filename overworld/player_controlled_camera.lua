@@ -68,8 +68,9 @@ function ow.PlayerControlledCamera:instantiate(stage)
         end
     end)
 
+    self._last_mouse_move = love.timer.getTime()
     input:signal_connect(self, "mouse_moved", function(_, x, y)
-
+        self._last_mouse_move = love.timer.getTime()
     end)
 
     input:signal_connect(self, "right_joystick_moved", function(_, x, y)
@@ -129,6 +130,8 @@ function ow.PlayerControlledCamera:update(delta)
     camera:request_position(self, px + cx, py + cy)
     camera:request_scale(self, scale)
     camera:request_allow_override(self, true)
+
+    rt.SceneManager:set_is_cursor_visible(love.timer.getTime() - self._last_mouse_move < 2)
 end
 
 --- @brief

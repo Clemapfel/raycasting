@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1786">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1832">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -90,18 +90,6 @@
   </object>
   <object id="1748" type="Wall" x="6352" y="576">
    <polygon points="0,0 0,-64 176,-64 384,-16 384,0 432,0 432,-112 688,-208 800,-208 800,-320 -656,-320 -672,1104 944,1104 944,480 352,480 -64,816 -64,480 -64,80 -64,48 -48,48 -32,32 -32,0"/>
-  </object>
-  <object id="1759" name="flies" type="Fireflies" x="4848" y="-224">
-   <properties>
-    <property name="count" value="9"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="1766" type="Wall" x="4736" y="-272">
-   <properties>
-    <property name="pattern" value="triangles"/>
-   </properties>
-   <polygon points="0,0 48,-48 176,-48 224,0 224,288 224,336 0,336"/>
   </object>
   <object id="1784" type="CameraBounds" x="7152" y="368">
    <polygon points="0,0 0,464 1712,464 1712,-96 0,-96"/>
@@ -471,26 +459,56 @@
   <object id="1745" type="BubbleField" x="8336" y="1376">
    <polygon points="0,0 -128,0 -128,-144 -144,-160 -256,-160 -256,-176 -240,-192 -176,-256 0,-256"/>
   </object>
-  <object id="1770" type="SlipperyHitbox" x="4800" y="-208">
-   <polygon points="0,0 96,0 96,32 48,80 0,32"/>
-  </object>
-  <object id="1771" type="SlipperyHitbox" x="4752" y="-256">
-   <polygon points="0,0 48,-48 32,-64 -16,-16"/>
-  </object>
-  <object id="1772" type="SlipperyHitbox" x="4896" y="-304">
-   <polygon points="0,0 48,48 64,32 16,-16"/>
-  </object>
-  <object id="1773" name="Spawn" type="PlayerSpawn" x="6032" y="624">
-   <point/>
-  </object>
-  <object id="1756" type="Coin" x="4743" y="-312">
-   <point/>
-  </object>
-  <object id="1758" type="Coin" x="4951" y="-314">
+  <object id="1773" name="Spawn" type="PlayerSpawn" x="4960" y="-432">
    <point/>
   </object>
   <object id="1781" type="Hitbox" x="5936" y="192">
    <polygon points="0,0 0,720 -16,736 -112,736 -128,752 -128,864 -112,880 64,880 80,896 80,928 64,944 0,944 -16,960 -16,1248 0,1264 320,1264 320,1280 352,1280 352,1632 -320,1632 -320,0"/>
+  </object>
+  <object id="1818" type="Hitbox" x="4832" y="-432">
+   <polygon points="208,0 208,32 784,32 784,-288 864,-352 2016,-352 2016,-400 2720,-400 2736,-384 2736,-32 3136,-32 3136,-1904 3584,-1904 3600,-1920 3600,-2304 3744,-2496 4464,-2480 4448,-2208 4448,400 944,384 -528,368 -624,-1024 2363,-1032 2375,-2751 4448,-2768 4464,-2480 3744,-2496 3600,-2304 3056,-2304 3056,-1936 3040,-1920 3040,-256 3024,-240 2832,-240 2816,-256 2816,-496 1920,-496 1920,-464 704,-464 704,-256 -16,-256 -16,32 80,32 80,0"/>
+  </object>
+  <object id="1787" type="AcceleratorSurface" x="5041" y="-432">
+   <polygon points="0,0 315,-35 364,-40 412,-47 454,-60 493,-80 522,-105 538,-146 543,-192 543,-288 559,-288 559,32 0,32"/>
+  </object>
+  <object id="1788" type="AcceleratorSurface" x="5488" y="-928">
+   <polygon points="48,240 64,240 64,128 67,102 76,78 96,59 119,49 150,45 183,45 656,48 656,32 48,32"/>
+  </object>
+  <object id="1801" type="AcceleratorSurface" x="5792" y="-816">
+   <polygon points="272,0 720,0 816,0 897,-7 992,-18 1016,-32 1040,-32 1040,16 272,16"/>
+  </object>
+  <object id="1802" type="SlipperyHitbox" x="6144" y="-896">
+   <polygon points="0,16 624,16 624,-16 1488,-16 1488,224 1472,224 1488,240 1728,240 1744,224 1744,-112 1728,-112 1728,208 1712,224 1520,224 1504,208 1504,-32 608,-32 608,0 0,0"/>
+  </object>
+  <object id="1803" type="AcceleratorSurface" x="6912" y="-944">
+   <polygon points="-144,32 -144,64 -131,64 -116,64 -87,57 -67,53 -46,50 -14,47 17,46 128,48 576,48 608,48 645,49 674,56 697,75 706,99 707,131 708,162 704,272 720,272 720,32"/>
+  </object>
+  <object id="1804" type="AcceleratorSurface" x="7440" y="-720">
+   <polygon points="160,-80 160,144 160.428,161.546 169,186 186,202 213,212 255,220 306,225 384,226 428,226 453,220 470,209 480,188 489,164 493,128 496,-288 512,-288 512,240 144,240 144,-80"/>
+  </object>
+  <object id="1805" type="SlipperyHitbox" x="7424" y="-784">
+   <polygon points="176,-16 176,-48 160,-64 -592,-64 -592,-16 -576,-16 -576,-48 128,-48 144,-32 144,-16 144,320 544,320 544,-1568 528,-1552 528,-1088 512,-1088 512,-688 512,-224 528,-224 528,304 160,304 160,-16"/>
+  </object>
+  <object id="1809" type="AcceleratorSurface" x="7888" y="-2240">
+   <polygon points="16,-112 16,-480 528,-480 528,-112 80,-112 64,-96 64,368 48,368 48,-112 64,-128 416,-128 463,-128 492,-137 511,-160 512,-192 512,-383 503,-421 457,-446 406,-448 150,-448 107,-445 78,-438 60,-424 50.0109,-406.634 43,-382 37,-320 34,-244 32,-176 32,-96 0,-64 -16,-64 -16,-96 -16,-112 0,-96"/>
+  </object>
+  <object id="1813" type="SlipperyHitbox" x="6064" y="-816">
+   <polygon points="0,0 -416,0 -451.728,26.7959 -480,48 -480,80 -480,96 -464,96 -464,416 -448,416 -448,96 -368,32 784,32 784,16 0,16"/>
+  </object>
+  <object id="1814" type="SlipperyHitbox" x="5552" y="-688">
+   <polygon points="0,0 -16,16 -721.231,16 -720,272 -656,272 -656,240 -640,256 -640,288 -736,288 -736,0 -16,0 -16,0"/>
+  </object>
+  <object id="1815" type="SlipperyHitbox" x="7888" y="-1376">
+   <polygon points="-16,-976 0,-992 0,-1360 544,-1360 544,-976 528,-960 80,-960 80,-976 528,-976 528,-1344 16,-1343.11 16,-976 0,-960"/>
+  </object>
+  <object id="1821" type="AcceleratorSurface" x="7872" y="-1680">
+   <polygon points="0,48 0,672 16,672 16,48"/>
+  </object>
+  <object id="1823" type="SlipperyHitbox" x="7888" y="-1472">
+   <polygon points="0,-160 -16,-160 -16,-832 0,-832"/>
+  </object>
+  <object id="1824" type="BouncePad" x="4896" y="-432">
+   <polygon points="0,16 0,-240 -64,-240 -64,16"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">

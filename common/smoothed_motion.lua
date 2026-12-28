@@ -152,9 +152,8 @@ function rt.SmoothedMotion:set_target(...)
 end
 
 function rt.SmoothedMotion:set_speed(attack_speed, decay_speed, ...)
-    meta.typecheck(attack_speed, mt.Number)
     if decay_speed == nil then decay_speed = attack_speed end
-    meta.typecheck(decay_speed, mt.Number)
+    meta.typecheck(attack_speed, mt.Number, decay_speed, mt.Number)
 
     _set(self._dimensions, "attack_speed", attack_speed, ...)
     _set(self._dimensions, "decay_speed", decay_speed, ...)

@@ -9,7 +9,7 @@ rt.settings.overworld.portal_particles = {
         max_speed = 20,
         min_scale = 0.5,
         max_scale = 1,
-        coverage = 1,
+        coverage = 3,
         collapse_speed = 10, -- fraction
     },
 

@@ -7,7 +7,8 @@ rt.settings.overworld.portal = {
     default_winding = true,
     transition_min_velocity_non_bubble = 600,
     transition_min_velocity_bubble = 300,
-    sensor_width = 2 * rt.settings.player.radius * rt.settings.player.bubble_radius_factor
+    sensor_width = 2 * rt.settings.player.radius * rt.settings.player.bubble_radius_factor,
+    camera_speed = 4 -- factor
 }
 
 --- @class ow.Portal
@@ -299,7 +300,7 @@ function ow.Portal:update(delta)
         -- moving from one portal to the other
         if self._state == _STATE_TRANSITIONING then
             local elapsed = love.timer.getTime() - self._start_time
-            local target_x, target_y = target:get_position()
+            local target_x, target_y = target._body:get_position()
             local self_x, self_y = self:get_position()
 
             -- move camera
@@ -321,7 +322,7 @@ function ow.Portal:update(delta)
 
             local length = path:get_length()
             local duration = length / self._transition_velocity_magnitude
-            local t = math.min(elapsed / duration, 1)
+            local t = rt.settings.overworld.portal.camera_speed * math.min(elapsed / duration, 1)
             t = rt.InterpolationFunctions.SINUSOID_EASE_IN_OUT(t)
             self._stage:get_camera():request_position(self, path:at(t))
 
@@ -390,6 +391,8 @@ end
 --- @brief
 function ow.Portal:draw()
     if not self._stage:get_is_body_visible(self._body) then return end
+
+    if self._path ~= nil then love.graphics.line(self._path:get_points()) end
 
     local offset_x, offset_y = self:get_position()
     love.graphics.push()

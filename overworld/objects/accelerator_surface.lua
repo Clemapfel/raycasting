@@ -331,7 +331,10 @@ function ow.AcceleratorSurface:update(delta)
                     uv[1], uv[2], uv[3], uv[4],
                     false, false,
                     angle,
-                    alpha
+                    data[i + _r_offset],
+                    data[i + _g_offset],
+                    data[i + _b_offset],
+                    data[i + _a_offset]
                 )
             end
         end

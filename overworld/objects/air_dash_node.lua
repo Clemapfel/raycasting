@@ -243,9 +243,9 @@ function ow.AirDashNode:instantiate(object, stage, scene)
                 table.insert(outline_vertices, center_y + math.sin(t) * radius)
             end
         end
-
-        self._outline_vertices = rt.Polyline(outline_vertices):close()
     end
+
+    self._outline_vertices = rt.Polyline(outline_vertices):close()
 
     if angle_range ~= 0 then
         local x, y = 0, 0

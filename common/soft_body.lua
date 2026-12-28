@@ -575,17 +575,16 @@ do -- update
     rt.SoftBody._post_solve = function(
         position_x, position_y,
         previous_x, previous_y,
-        damping,
+        damping_factor,
         delta
     )
         if delta <= 0 then
             return 0, 0
         end
 
-
         return
-        damping * (position_x - previous_x) / delta,
-        damping * (position_y - previous_y) / delta
+        damping_factor * (position_x - previous_x) / delta,
+        damping_factor * (position_y - previous_y) / delta
     end
 
     rt.SoftBody._enforce_exact_distance = function(

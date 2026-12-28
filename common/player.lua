@@ -613,7 +613,7 @@ function rt.Player:update(delta)
             self._graphics_body:set_opacity(self:get_opacity())
             self._graphics_body:set_contraction(ternary(self:get_is_contracted(), 0, 1))
             self._graphics_body:set_state(self:get_is_bubble() and rt.PlayerBodyState.BUBBLE or rt.PlayerBodyState.NON_BUBBLE)
-
+            self._graphics_body:set_is_grounded(self._is_grounded)
             self._graphics_body:update(delta)
         end
 

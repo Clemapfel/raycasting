@@ -370,6 +370,7 @@ function ow.Checkpoint:_set_state(state)
         self._ray_seed = self._ray_seed + 1
 
         camera:request_position(self, self._bottom_x, self._bottom_y)
+        camera:set_position(self._bottom_x, self._bottom_y)
 
         self._ray_fraction = 0
         self._ray_fade_out_elapsed = 0

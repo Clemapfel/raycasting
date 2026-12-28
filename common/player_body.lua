@@ -29,13 +29,25 @@ rt.settings.player_body = {
         volume_compliance = 1e-4
     },
 
-    body_non_bubble_config = {
+    body_non_bubble_non_grounded_config = {
         anchor_compliance = 1e-7,
         anchor_n_constraint_iterations = 1,
-        volume_compliance = 1e-3,
-        distance_compliance = 2e-4,
+        volume_compliance = 1e-5,
+        volume_n_constraint_iterations = 1,
+        distance_compliance = 1e-5,
+        bending_n_constraint_iterations = 0,
         damping = 0.95,
-        gravity = 1,
+        enforce_self_collision = true
+    },
+
+    body_non_bubble_grounded_config = {
+        anchor_compliance = 1e-7,
+        anchor_n_constraint_iterations = 1,
+        volume_compliance = 2e-3,
+        volume_n_constraint_iterations = 1,
+        distance_compliance = 0.25e-3,
+        bending_n_constraint_iterations = 1,
+        damping = 0.9,
         enforce_self_collision = true
     },
 
@@ -157,6 +169,8 @@ function rt.PlayerBody:instantiate(position_x, position_y)
     self._up_squish_origin_x = nil
     self._up_squish_origin_y = nil
     self._up_squish_motion = rt.SmoothedMotion1D(_not_squished, squish_speed)
+
+    self._is_grounded = false
 
     self._state = rt.PlayerBodyState.BUBBLE
     self:set_state(rt.PlayerBodyState.NON_BUBBLE) -- force update
@@ -468,21 +482,29 @@ end
 
 --- @brief
 function rt.PlayerBody:set_state(state)
+    local settings = rt.settings.player_body
+
     self._state = state
     if state == rt.PlayerBodyState.BUBBLE then
         self._body_body:set_config({
             damping = 0.9
         })
 
-        self._core_body:set_config(rt.settings.player_body.core_bubble_config)
-        self._body_body:set_config(rt.settings.player_body.body_bubble_config)
-        self._body_contraction_motion:set_target_value(rt.settings.player_body.bubble_stretch)
-        self._body_offset_motion:set_target_value(rt.settings.player_body.bubble_body_offset)
+        self._core_body:set_config(settings.core_bubble_config)
+        self._body_body:set_config(settings.body_bubble_config)
+        self._body_contraction_motion:set_target_value(settings.bubble_stretch)
+        self._body_offset_motion:set_target_value(settings.bubble_body_offset)
     else
-        self._core_body:set_config(rt.settings.player_body.core_non_bubble_config)
-        self._body_body:set_config(rt.settings.player_body.body_non_bubble_config)
-        self._body_contraction_motion:set_target_value(rt.settings.player_body.non_bubble_stretch)
-        self._body_offset_motion:set_target_value(rt.settings.player_body.non_bubble_body_offset)
+        if self._is_grounded then
+            self._body_body:set_config(settings.body_non_bubble_grounded_config)
+        else
+            self._body_body:set_config(settings.body_non_bubble_non_grounded_config)
+        end
+
+        self._core_body:set_config(settings.core_non_bubble_config)
+
+        self._body_contraction_motion:set_target_value(settings.non_bubble_stretch)
+        self._body_offset_motion:set_target_value(settings.non_bubble_body_offset)
     end
 end
 
@@ -649,4 +671,12 @@ end
 --- @brief
 function rt.PlayerBody:get_is_disabled()
     return self._is_disabled
+end
+
+--- @brief
+function rt.PlayerBody:set_is_grounded(b)
+    if self._is_grounded ~= b then
+        self._is_grounded = b
+        self:set_state(self._state)
+    end
 end
