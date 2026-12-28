@@ -15,7 +15,8 @@ struct Sprite {
     float flip_horizontally;
     float flip_vertically;
     float angle;
-    float opacity;
+
+    vec4 color;
 };
 
 vec2 rotate(vec2 v, float angle) {
@@ -31,13 +32,13 @@ layout(std430) readonly buffer SpriteBuffer {
 #ifdef VERTEX
 
 varying vec2 texture_coords;
-varying float sprite_opacity;
+varying vec4 sprite_color;
 
 vec4 position(mat4 transform_projection, vec4 vertex_position)
 {
     int instance_id = love_InstanceID;
     Sprite sprite = sprites[instance_id];
-    sprite_opacity = sprite.opacity;
+    sprite_color = sprite.color;
 
     int vertex_i = gl_VertexID;
 
@@ -80,7 +81,7 @@ vec4 position(mat4 transform_projection, vec4 vertex_position)
 #ifdef PIXEL
 
 varying vec2 texture_coords;
-varying float sprite_opacity;
+varying vec4 sprite_color;
 
 #ifdef APPLY_ANTI_ALIAS_CORRECTION
 uniform vec2 texture_resolution; // resolution of spritesheet
@@ -103,7 +104,7 @@ vec4 effect(vec4 color, sampler2D tex, vec2 _, vec2 screen_coords)
 
     f = clamp(f_uv / fw + vec2(0.5), 0.0, 1.0);
     uv = xy_rounded * texel_size;
-    return color * textureGrad(tex, uv + f * texel_size, ddx, ddy) * sprite_opacity;
+    return color * textureGrad(tex, uv + f * texel_size, ddx, ddy) * sprite_color;
 
     /*
     vec2 fw = fwidth(uv);
@@ -158,7 +159,7 @@ vec4 effect(vec4 color, sampler2D tex, vec2 _, vec2 screen_coords)
 
 vec4 effect(vec4 color, sampler2D tex, vec2 _, vec2 screen_coords)
 {
-    return color * texture(tex, texture_coords) * sprite_opacity;
+    return color * texture(tex, texture_coords) * sprite_color;
 }
 
 #endif

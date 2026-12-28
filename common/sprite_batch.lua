@@ -7,6 +7,7 @@ if rt.settings.sprite_batch.use_subpixel_filtering == nil then
     rt.settings.sprite_batch.use_subpixel_filtering = true
 end
 local _use_subpixel_filtering = rt.settings.sprite_batch.use_subpixel_filtering
+local _has_ffi = ffi ~= nil
 
 --- @class rt.SpriteBatch
 rt.SpriteBatch = meta.class("SpriteBatch")
@@ -38,15 +39,17 @@ function rt.SpriteBatch:instantiate(texture)
         _buffer = nil,
         _buffer_capacity = 0,
         _buffer_format = nil,
+        _element_stride = nil,
         _needs_update = true,
         _first_index_that_needs_update = 1,
         _last_index_that_needs_update = 0,
         _data = {},
+        _data_capacity = 0,
         _current_i = 0
     })
 end
 
-function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
+function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, r, g, b, a)
     local flip_v, flip_h
     if flip_horizontally == true then flip_h = 1 else flip_h = 0 end
     if flip_vertically == true then flip_v = 1 else flip_v = 0 end
@@ -64,18 +67,96 @@ function rt.SpriteBatch._params_to_data(x, y, w, h, tx, ty, tw, th, flip_horizon
 
         x + 0, y + h, -- origin (bottom left)
         flip_h, flip_v,
-        angle, opacity
+        angle,
+
+        r, g, b, a -- color
     }
+end
+
+function rt.SpriteBatch:_ensure_buffer_capacity(required_capacity)
+    if self._buffer_format == nil then
+        self._buffer_format = _shader:get_buffer_format("SpriteBuffer")
+    end
+
+    if self._buffer == nil or self._buffer_capacity < required_capacity then
+        if self._buffer ~= nil then
+            free(self._buffer)
+        end
+
+        self._buffer_capacity = math.max(required_capacity, math.max(4, self._buffer_capacity * 2))
+        self._buffer = rt.GraphicsBuffer(self._buffer_format, self._buffer_capacity, rt.GraphicsBufferUsage.DYNAMIC)
+        self._element_stride = self._buffer:get_element_stride()
+        self._mesh:set_texture(self._texture)
+
+        -- a new buffer has no valid sprite data, so upload the full batch
+        self._first_index_that_needs_update = 1
+        self._last_index_that_needs_update = self._current_i
+    end
+end
+
+function rt.SpriteBatch:_ensure_data_capacity(required_capacity)
+    if not _has_ffi then
+        return
+    end
+
+    self:_ensure_buffer_capacity(required_capacity)
+    if self._data_capacity >= required_capacity then
+        return
+    end
+
+    local new_capacity = math.max(required_capacity, math.max(4, self._data_capacity * 2))
+    local new_data = rt.ByteData(rt.ByteDataFormat.UINT8, new_capacity * self._element_stride)
+
+    if self._data ~= nil and self._data_capacity > 0 then
+        ffi.copy(
+            new_data:get_pointer(),
+            self._data:get_pointer(),
+            self._data_capacity * self._element_stride
+        )
+    end
+
+    self._data = new_data
+    self._data_capacity = new_capacity
+end
+
+function rt.SpriteBatch:_write_sprite_data(i, data)
+    if not _has_ffi then
+        self._data[i] = data
+        return
+    end
+
+    local pointer = ffi.cast("float*", self._data:get_pointer())
+    local element_offset = (i - 1) * self._element_stride / 4
+    local data_i = 1
+
+    for field_i, field in ipairs(self._buffer._field_i_to_format) do
+        for component_i = 1, field.n_components do
+            local byte_offset = self._buffer:get_byte_offset(field_i, component_i)
+            rt.assert(byte_offset % 4 == 0,
+                "In rt.SpriteBatch._write_sprite_data: expected 4-byte aligned float field offset, got `", byte_offset, "`"
+            )
+            pointer[element_offset + byte_offset / 4] = data[data_i]
+            data_i = data_i + 1
+        end
+    end
+
+    rt.assert(data_i == #data + 1,
+        "In rt.SpriteBatch._write_sprite_data: graphics buffer format contains `", data_i - 1,
+        "` components, but sprite data contains `", #data, "` values"
+    )
 end
 
 --- @brief
 --- @param angle Rotation in radians around the bottom-left corner
 --- @return Integer
-function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
+function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, r, g, b, a)
     if flip_horizontally == nil then flip_horizontally = false end
     if flip_vertically == nil then flip_vertically = false end
     if angle == nil then angle = 0 end
-    if opacity == nil then opacity = 1 end
+    if r == nil then r = 1 end
+    if g == nil then g = 1 end
+    if b == nil then b = 1 end
+    if a == nil then a = 1 end
 
     meta.typecheck(
         x, mt.Number,
@@ -89,17 +170,25 @@ function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_
         flip_horizontally, mt.Boolean,
         flip_vertically, mt.Boolean,
         angle, mt.Number,
-        opacity, mt.Number
+        r, mt.Number,
+        g, mt.Number,
+        b, mt.Number,
+        a, mt.Number
     )
 
-    table.insert(self._data, self._params_to_data(
+    local data = self._params_to_data(
         x, y, w, h,
         tx, ty, tw, th,
         flip_horizontally, flip_vertically,
-        angle, opacity
-    ))
+        angle,
+        r, g, b, a
+    )
 
     self._current_i = self._current_i + 1
+    if _has_ffi then
+        self:_ensure_data_capacity(self._current_i)
+    end
+    self:_write_sprite_data(self._current_i, data)
     self._needs_update = true
     self._first_index_that_needs_update = math.min(self._first_index_that_needs_update, self._current_i)
     self._last_index_that_needs_update = math.max(self._last_index_that_needs_update, self._current_i)
@@ -107,13 +196,16 @@ function rt.SpriteBatch:add(x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_
 end
 
 --- @brief
-function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, opacity)
+function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, flip_vertically, angle, r, g, b, a)
     meta.typecheck(i, mt.Number)
 
     if flip_horizontally == nil then flip_horizontally = false end
     if flip_vertically == nil then flip_vertically = false end
     if angle == nil then angle = 0 end
-    if opacity == nil then opacity = 1 end
+    if r == nil then r = 1 end
+    if g == nil then g = 1 end
+    if b == nil then b = 1 end
+    if a == nil then a = 1 end
 
     meta.typecheck(
         x, mt.Number,
@@ -127,7 +219,10 @@ function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, fl
         flip_horizontally, mt.Boolean,
         flip_vertically, mt.Boolean,
         angle, mt.Number,
-        opacity, mt.Number
+        r, mt.Number,
+        g, mt.Number,
+        b, mt.Number,
+        a, mt.Number
     )
 
     if i < 1 or i > self._current_i or i % 1 ~= 0 then
@@ -135,12 +230,13 @@ function rt.SpriteBatch:set(i, x, y, w, h, tx, ty, tw, th, flip_horizontally, fl
         return
     end
 
-    self._data[i] = self._params_to_data(
+    self:_write_sprite_data(i, self._params_to_data(
         x, y, w, h,
         tx, ty, tw, th,
         flip_horizontally, flip_vertically,
-        angle, opacity
-    )
+        angle,
+        r, g, b, a
+    ))
 
     self._needs_update = true
     self._first_index_that_needs_update = math.min(self._first_index_that_needs_update, i)
@@ -149,7 +245,9 @@ end
 
 --- @brief
 function rt.SpriteBatch:clear()
-    self._data = {}
+    if not _has_ffi then
+        self._data = {}
+    end
     self._current_i = 0
     self._needs_update = true
     self._first_index_that_needs_update = 1
@@ -162,33 +260,21 @@ function rt.SpriteBatch:_upload()
         return
     end
 
-    if self._buffer_format == nil then
-        self._buffer_format = _shader:get_buffer_format("SpriteBuffer")
-    end
-
-    if self._buffer == nil or self._buffer_capacity < self._current_i then
-        if self._buffer ~= nil then
-            free(self._buffer)
-        end
-
-        self._buffer_capacity = math.max(self._current_i, math.max(4, self._buffer_capacity * 2))
-        self._buffer = rt.GraphicsBuffer(self._buffer_format, self._buffer_capacity)
-        self._mesh:set_texture(self._texture)
-
-        -- a new buffer has no valid sprite data, so upload the full batch
-        self._first_index_that_needs_update = 1
-        self._last_index_that_needs_update = self._current_i
-    end
+    self:_ensure_buffer_capacity(self._current_i)
 
     if self._first_index_that_needs_update == math.huge or self._last_index_that_needs_update == -math.huge then
         return
     end
 
-    self._buffer:replace_data(self._data,
-        self._first_index_that_needs_update, -- data offset
-        self._first_index_that_needs_update, -- buffer offset
-        self._last_index_that_needs_update - self._first_index_that_needs_update + 1 -- count
-    )
+    if _has_ffi then
+        self._buffer:replace_data(self._data)
+    else
+        self._buffer:replace_data(self._data,
+            self._first_index_that_needs_update, -- data offset
+            self._first_index_that_needs_update, -- buffer offset
+            self._last_index_that_needs_update - self._first_index_that_needs_update + 1 -- count
+        )
+    end
 
     self._first_index_that_needs_update = math.huge
     self._last_index_that_needs_update = -math.huge
