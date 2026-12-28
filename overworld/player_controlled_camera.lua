@@ -146,3 +146,4 @@ function ow.PlayerControlledCamera:reset()
     self._zoom_in_motion:set_target(0)
     self._zoom_out_motion:set_target(0)
 end
+
