@@ -61,10 +61,10 @@ local _threshold_shader = rt.Shader("overworld/decelerator_surface_body_threshol
 local _instance_draw_shader = rt.Shader("overworld/decelerator_surface_body_instanced_draw.glsl")
 
 --- @brief
-function ow.DeceleratorSurfaceBody:instantiate(contour, stage, scene)
-    meta.typecheck(contour, rt.Polyline, stage, ow.Stage, scene, ow.Scene)
+function ow.DeceleratorSurfaceBody:instantiate(contour, stage)
+    meta.typecheck(contour, rt.Polyline, stage, ow.Stage)
     self._stage = stage
-    self._scene = scene
+    self._scene = stage:get_scene()
 
     self._target_x, self._target_y = math.huge, math.huge
     self._offset_x, self._offset_y = 0, 0

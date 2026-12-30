@@ -100,9 +100,9 @@ function ow.BubbleField:instantiate(object, stage, scene)
 
     -- contour
     self._contour = object:create_contour(true)
-        :close()
-        :subdivide(settings.segment_length)
-        :smooth(settings.n_smoothing_iterations)
+                          :close()
+                          :subdivide(settings.segment_length)
+                          :smooth(settings.n_smoothing_iterations)
 
     local shape_mesh_format = {
         { location = 0, name = "origin", format = "floatvec2" }, -- absolute xy
@@ -126,10 +126,39 @@ function ow.BubbleField:instantiate(object, stage, scene)
 
         for i = 1, n do
             local x1, y1 = self._contour:get_vertex(i)
-            local x2, y2 = self._contour:get_vertex(math.wrap(i + 1, n))
+
+            -- use a centered tangent and skip coincident adjacent vertices
+            local previous_i = math.wrap(i - 1, n)
+            while previous_i ~= i do
+                local previous_x, previous_y = self._contour:get_vertex(previous_i)
+                if math.distance(previous_x, previous_y, x1, y1) > 1e-6 then
+                    break
+                end
+                previous_i = math.wrap(previous_i - 1, n)
+            end
+
+            local next_i = math.wrap(i + 1, n)
+            while next_i ~= i do
+                local next_x, next_y = self._contour:get_vertex(next_i)
+                if math.distance(next_x, next_y, x1, y1) > 1e-6 then
+                    break
+                end
+                next_i = math.wrap(next_i + 1, n)
+            end
+
+            local previous_x, previous_y = self._contour:get_vertex(previous_i)
+            local next_x, next_y = self._contour:get_vertex(next_i)
+            local tangent_x, tangent_y = math.subtract(
+                previous_x, previous_y,
+                next_x, next_y
+            )
+
+            if math.magnitude(tangent_x, tangent_y) <= 1e-6 then
+                tangent_x, tangent_y = math.subtract(x1, y1, next_x, next_y)
+            end
 
             local normal_x, normal_y = math.turn_right(
-                math.normalize(math.subtract(x1, y1, x2, y2))
+                math.normalize(tangent_x, tangent_y)
             )
 
             origins[i] = {
@@ -212,6 +241,18 @@ function ow.BubbleField:instantiate(object, stage, scene)
     -- wave equation solver
     self._elapsed = 0
     self._n_points = #self._shape_mesh_data
+
+    -- a closed contour may store its first vertex again as its last vertex.
+    -- that duplicate must share one wave sample with the first vertex.
+    self._n_wave_points = self._n_points
+    if self._n_points > 2 then
+        local first_x, first_y = self._contour:get_vertex(1)
+        local last_x, last_y = self._contour:get_vertex(self._n_points)
+        if math.distance(first_x, first_y, last_x, last_y) <= 1e-6 then
+            self._n_wave_points = self._n_points - 1
+        end
+    end
+
     self._wave = {
         previous = table.rep(0, self._n_points),
         current = table.rep(0, self._n_points),
@@ -229,9 +270,10 @@ function ow.BubbleField:_excite_wave(x, y, velocity_x, velocity_y, sign)
     x = x - body_x
     y = y - body_y
 
-    -- find closest verrtex
+    -- find closest vertex; ignore a duplicated closing vertex
+    local n_wave_points = self._n_wave_points
     local min_distance, center_index = math.huge, nil
-    for i = 1, self._n_points do
+    for i = 1, n_wave_points do
         local data = self._shape_mesh_data[i]
         local distance = math.distance(
             data[_origin_x_index] + data[_direction_x_index] * data[_magnitude_index],
@@ -250,10 +292,14 @@ function ow.BubbleField:_excite_wave(x, y, velocity_x, velocity_y, sign)
     local amplitude = sign * math.magnitude(velocity_x, velocity_y) * rt.settings.overworld.bubble_field.excitation_amplitude
     local width = rt.settings.overworld.bubble_field.excitation_width
 
-    for i = 1, self._n_points do
+    for i = 1, n_wave_points do
         local distance = math.abs(i - center_index)
-        distance = math.min(distance, self._n_points - distance)
+        distance = math.min(distance, n_wave_points - distance)
         self._wave.current[i] = self._wave.current[i] + amplitude * math.exp(-((distance / width) ^ 2))
+    end
+
+    if n_wave_points < self._n_points then
+        self._wave.current[self._n_points] = self._wave.current[1]
     end
 
     self._is_active = true
@@ -277,7 +323,7 @@ function ow.BubbleField:update(delta)
     if self._is_active then
         local settings = rt.settings.overworld.bubble_field
         local n_points = self._n_points
-        local offset_max = 0
+        local n_wave_points = self._n_wave_points
 
         local dt = settings.dt
         local dx = settings.dx
@@ -292,25 +338,31 @@ function ow.BubbleField:update(delta)
 
         local max_offset = 0
 
-        for i = 1, n_points do
-            local left = math.wrap(i-1, n_points)
-            local right = math.wrap(i+1, n_points)
+        -- solve only unique contour vertices; the closing vertex, when duplicated,
+        -- is copied from vertex one rather than treated as another sample.
+        for i = 1, n_wave_points do
+            local left = math.wrap(i - 1, n_wave_points)
+            local right = math.wrap(i + 1, n_wave_points)
 
             local new = 2 * wave_current[i] - wave_previous[i] + courant^2 * (wave_current[left] - 2 * wave_current[i] + wave_current[right])
-            new = new * damping
+            wave_next[i] = new * damping
+        end
 
-            wave_next[i] = new
+        if n_wave_points < n_points then
+            wave_next[n_points] = wave_next[1]
+        end
 
+        -- update every contour vertex, including a duplicated closing vertex.
+        for i = 1, n_points do
             local shape_data = self._shape_mesh_data[i]
             local offset_data = self._data_mesh_data[i]
+            local offset_magnitude = wave_next[i] * magnitude
 
-            local offset_magnitude = new * magnitude
             offset_data[_offset_index] = offset_magnitude
-
             max_offset = math.max(max_offset, math.abs(offset_magnitude))
 
-            contour[contour_i+0] = shape_data[_origin_x_index] + shape_data[_direction_x_index] * (shape_data[_magnitude_index] + offset_magnitude)
-            contour[contour_i+1] = shape_data[_origin_y_index] + shape_data[_direction_y_index] * (shape_data[_magnitude_index] + offset_magnitude)
+            contour[contour_i + 0] = shape_data[_origin_x_index] + shape_data[_direction_x_index] * (shape_data[_magnitude_index] + offset_magnitude)
+            contour[contour_i + 1] = shape_data[_origin_y_index] + shape_data[_direction_y_index] * (shape_data[_magnitude_index] + offset_magnitude)
             contour_i = contour_i + 2
         end
 

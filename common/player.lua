@@ -40,7 +40,8 @@ do
 
         input_smoothing_magnitude_eps = 0.02,
 
-        sprint_multiplier = 2,
+        sprint_multiplier_walk = 1.5,
+        sprint_multiplier_sprint = 2,
         sprint_multiplier_transition_duration = 5 / 60,
 
         position_history_n = 256, -- n samples
@@ -638,15 +639,13 @@ function rt.Player:update(delta)
             end
         end
 
-        self._hue_elapsed = self._hue_elapsed + delta
-
         local cycle_duration = math.mix(
             settings.hue_min_cycle_duration,
             settings.hue_max_cycle_duration,
             1 - self:get_flow()
         )
 
-        self._hue = math.fract(self._hue_elapsed / cycle_duration)
+        self._hue = math.fract(self._hue + delta / cycle_duration)
         self:_update_color()
     end
 
@@ -1157,9 +1156,9 @@ function rt.Player:update(delta)
         do
             local target
             if is_grounded then
-                target = settings.ground_target_velocity_x * settings.sprint_multiplier
+                target = settings.ground_target_velocity_x * settings.sprint_multiplier_sprint
             else
-                target = settings.air_target_velocity_x * settings.sprint_multiplier
+                target = settings.air_target_velocity_x * settings.sprint_multiplier_sprint
             end
 
             -- clamp to factor 1 for any regular velocity, only ease above target speed
@@ -1283,7 +1282,7 @@ function rt.Player:update(delta)
             local new_velocity_x, new_velocity_y = 0, 0
             local should_override = false
 
-            local max_velocity = self._current_sprint_multiplier * settings.accelerator_max_velocity_factor * settings.ground_target_velocity_x * settings.sprint_multiplier
+            local max_velocity = self._current_sprint_multiplier * settings.accelerator_max_velocity_factor * settings.ground_target_velocity_x * settings.sprint_multiplier_sprint
             local acceleration = max_velocity / settings.accelerator_acceleration_duration
 
             local already_handled = {}
@@ -2887,10 +2886,11 @@ end
 --- @brief
 --- @return Number, Number default, held
 function rt.Player:_get_sprint_multipliers()
+    local default = settings.sprint_multiplier_walk
     if rt.GameState:get_player_sprint_mode() == rt.PlayerSprintMode.HOLD_TO_SPRINT then
-        return 1, settings.sprint_multiplier
+        return default, settings.sprint_multiplier_sprint
     else
-        return settings.sprint_multiplier, 1
+        return settings.sprint_multiplier_sprint, default
     end
 end
 
@@ -3520,11 +3520,14 @@ end
 
 --- @brief
 function rt.Player:get_flow()
+    local result
     if self._flow_override_requests:get_count() > 0 then
-        return self:get_flow_override() or self._current_flow
+        result = self:get_flow_override() or self._current_flow
     else
-        return self._current_flow
+        result = self._current_flow
     end
+
+    return result
 end
 
 --- @brief

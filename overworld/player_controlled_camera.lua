@@ -98,6 +98,7 @@ function ow.PlayerControlledCamera:instantiate(stage)
 end
 
 function ow.PlayerControlledCamera:update(delta)
+    if true then return end
     local camera = self._stage:get_camera()
     camera:remove_request_position(self)
     camera:remove_request_scale(self)
