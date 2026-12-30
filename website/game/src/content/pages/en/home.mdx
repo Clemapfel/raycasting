@@ -13,8 +13,7 @@ import Video from "../../../components/video.astro";
 // import video_all_features from "../../videos/all_features.webm"
 // import video_ghost_chase from "../../videos/ghost_chase.webm"
 // import video_deformable from "../../videos/deformable.webm"
-// import video_air_dash_node_chan from "../../videos/air_dash_node_chain.webm"
-
+// import video_air_dash_node_chain from "../../videos/air_dash_node_chain.webm"
 
 # Overview
 
@@ -26,7 +25,9 @@ With a focus on the concept of <Link text="flow" href="posts/flow" applyLocale /
 
 Rather than making levels harder by arbitrarily demanding greater precision, <Name />'s difficulty is *self-regulating*. Players will naturally strive to complete sections as smoothly and quickly as their skill level allows. Skill expression and achieving a perfect grade are the true motivating factors.
 
-A demo is coming soon to [Steam]() and [itch.io](). For updates on the game's development and technical insights, follow its [social media](TODO).
+<Video video={video_all_features} />
+
+A demo is coming soon to [Steam](./404) and [itch.io](./404). For updates on the game's development, technical insights, and more, follow us on [social media]().
 
 # Inspirations
 
@@ -39,7 +40,7 @@ The modern [wave of "kaizo" Mario ROM hacks](https://www.smwcentral.net/?p=secti
 Instead of relying on a shallow "level gimmick" that is introduced, expanded upon, and then [exhausted](https://www.nintendo.com/en-gb/Games/Nintendo-3DS-games/New-Super-Mario-Bros-2-527668.html) within the same level, <Name /> focuses on a relatively small set of mechanics that *interact*. Level design can freely mix and remix them, with each recombination creating fresh gameplay scenarios. This keeps the set of mechanics simple to understand while increasing mechanical complexity and expanding the design space exponentially.
 
 <Video video={video_air_dash_node_chain}>
-    Levels explore the *depth* of mechanics through recombination, rather than introducing more and more mechanics for breadth.
+    Levels explore the *depth* of mechanics through recombination, rather than introducing more and more mechanics for *breadth*.
 </Video>
 
 ## Speedrun-First Experiences
@@ -47,16 +48,16 @@ Instead of relying on a shallow "level gimmick" that is introduced, expanded upo
 Inspired by [Dustforce DX](https://store.steampowered.com/app/65300/Dustforce_DX/) and similar games, <Name />'s level grading system and step-perfect[^1] timer allow for extremely precise stage timing, making comparisons across runs and players easy and unambiguous.
 
 <Video video={video_ghost_chase}>
-    A recording of the best personal run of a level is kept and replayed using a Mario Kart-style ghost. This makes improving on a stage immediately intuitive: simply beat the ghost to the finish.
+    A recording of the best personal run of a level is kept and replayed using a Mario Kart-style ghost. This makes improving on a stage immediately intuitive: simply beat the ghost to the finish line.
 </Video>
 
-Like Dustforce, <Name /> caters to players who want to master a game for the sake of mastery (and bragging rights) alone.
+Like Dustforce, <Name /> caters to players who want to master a game for the sake of mastery (and maybe bragging rights) alone.
 
 [^1] A *step* is the smallest amount of time the physics simulation can process. This is independent of the game's frame rate and loading screens, making step-perfect timing the most accurate form of timing possible for speedrunning.
 
 ## Physics-Based Platformers
 
-<Name /> features a custom engine which aims to reproduce and improve upon the high-fidelity lighting of [Ori](https://store.steampowered.com/app/1057090/Ori_and_the_Will_of_the_Wisps/) and the physics-based animation systems of [Rain World](https://store.steampowered.com/app/312520/Rain_World/). This enables high-quality dynamic animations and real-time lighting, while ensuring that gameplay responsiveness is never compromised.
+<Name /> features a custom engine which aims to reproduce and improve upon the high-fidelity lighting of [Ori](https://store.steampowered.com/app/1057090/Ori_and_the_Will_of_the_Wisps/) and the physics-based animation systems of [Rain World](https://store.steampowered.com/app/312520/Rain_World/). This enables high-quality dynamic animations and real-time lighting, while ensuring that the responsiveness of gameplay is never compromised.
 
 <Video video={video_deformable}>
     The engine's bespoke physics solver allows the player character to stretch and deform realistically, opening up gameplay possibilities rarely seen in other games.
@@ -64,13 +65,13 @@ Like Dustforce, <Name /> caters to players who want to master a game for the sak
 
 ## Procedural Art
 
-Processes from the field of [procedural art](https://en.wikipedia.org/wiki/Generative_art), in which graphics and music are generated[^2] using math, have a huge impact on the art style of <Name />. By relying on algorithms to determine the exact texture, lighting, and even music of a stage, the game achieves a fresh, ever-changing art style inspired by the psychedelic remnants of the [Demoscene](<https://en.wikipedia.org/wiki/Demoscene>) and the inherent beautfy of mathematics in [scientific visualizations](<https://en.wikipedia.org/wiki/Scientific_visualization>)
+Techniques from the field of [procedural art](https://en.wikipedia.org/wiki/Generative_art), in which graphics and music are generated[^2] using mathematics, have a huge impact on the art style of <Name />. By relying on algorithms to determine textures, lighting, and sometimes even the music of a stage, the game achieves a fresh, ever-changing visual style inspired by the psychedelic remnants of the [Demoscene](https://en.wikipedia.org/wiki/Demoscene) and the inherent beauty of mathematics as seen in [scientific visualizations](https://en.wikipedia.org/wiki/Scientific_visualization).
 
 <Image image={image_goal_break}>
-    The exact pattern of this shattered object is procedurally generated, making it different everytime while maintaining visual realism.
+The exact pattern of this shattered object is procedurally generated, making it different every time while maintaining visual realism.
 </Image>
 
-[^2] No LLM or other type of AI was used in this process. All procedures generating assets for the game, both offline and at runtime, were created by human hands only. See the <Link text="AI policy" href="faq#ai-policy" applyLocale /> for more information.
+[^2] No LLMs or other forms of AI were used in this process. All procedures used to generate the game's assets, both offline and at runtime, were created entirely by humans. See the <Link text="AI policy" href="faq#ai-policy" applyLocale /> for more information.
 
 ---
 
