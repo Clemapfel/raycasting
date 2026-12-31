@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1912,
+  nextobjectid = 1915,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -115,7 +115,7 @@ return {
             { x = 704, y = 0 }
           },
           properties = {
-            ["pattern"] = "spheres"
+            ["pattern"] = "triangles"
           }
         }
       }
@@ -2811,8 +2811,8 @@ return {
           name = "Spawn",
           type = "PlayerSpawn",
           shape = "point",
-          x = 4544,
-          y = 960,
+          x = 4800,
+          y = 4416,
           width = 0,
           height = 0,
           rotation = 0,
@@ -2890,6 +2890,72 @@ return {
             { x = 0, y = -16 }
           },
           properties = {}
+        },
+        {
+          id = 1912,
+          name = "",
+          type = "Hitbox",
+          shape = "polygon",
+          x = 4832,
+          y = 2032,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 112, y = -800 },
+            { x = 112, y = 2400 },
+            { x = -160, y = 2400 },
+            { x = -160, y = -800 },
+            { x = -144, y = -800 },
+            { x = -144, y = 2384 },
+            { x = 96, y = 2384 },
+            { x = 96, y = -800 }
+          },
+          properties = {}
+        },
+        {
+          id = 1913,
+          name = "",
+          type = "BouncePad",
+          shape = "polygon",
+          x = 4688,
+          y = 1232,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 32 },
+            { x = 240, y = 32 },
+            { x = 240, y = 0 }
+          },
+          properties = {}
+        },
+        {
+          id = 1914,
+          name = "",
+          type = "Wall",
+          shape = "polygon",
+          x = 4672,
+          y = 1240,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 0, y = 3192 },
+            { x = 272, y = 3192 },
+            { x = 272, y = 0 }
+          },
+          properties = {
+            ["pattern"] = "triangles"
+          }
         }
       }
     },

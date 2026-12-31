@@ -103,6 +103,8 @@ function ow.BubbleField:instantiate(object, stage, scene)
                           :close()
                           :subdivide(settings.segment_length)
                           :smooth(settings.n_smoothing_iterations)
+    -- closed polylines store the first vertex again as the final raw vertex.
+    self._has_duplicate_closing_vertex = self._contour:get_is_closed()
 
     local shape_mesh_format = {
         { location = 0, name = "origin", format = "floatvec2" }, -- absolute xy
@@ -242,17 +244,6 @@ function ow.BubbleField:instantiate(object, stage, scene)
     self._elapsed = 0
     self._n_points = #self._shape_mesh_data
 
-    -- a closed contour may store its first vertex again as its last vertex.
-    -- that duplicate must share one wave sample with the first vertex.
-    self._n_wave_points = self._n_points
-    if self._n_points > 2 then
-        local first_x, first_y = self._contour:get_vertex(1)
-        local last_x, last_y = self._contour:get_vertex(self._n_points)
-        if math.distance(first_x, first_y, last_x, last_y) <= 1e-6 then
-            self._n_wave_points = self._n_points - 1
-        end
-    end
-
     self._wave = {
         previous = table.rep(0, self._n_points),
         current = table.rep(0, self._n_points),
@@ -270,10 +261,10 @@ function ow.BubbleField:_excite_wave(x, y, velocity_x, velocity_y, sign)
     x = x - body_x
     y = y - body_y
 
-    -- find closest vertex; ignore a duplicated closing vertex
-    local n_wave_points = self._n_wave_points
+    -- find closest unique contour vertex
+    local n_points = self._n_points
     local min_distance, center_index = math.huge, nil
-    for i = 1, n_wave_points do
+    for i = 1, n_points do
         local data = self._shape_mesh_data[i]
         local distance = math.distance(
             data[_origin_x_index] + data[_direction_x_index] * data[_magnitude_index],
@@ -292,14 +283,10 @@ function ow.BubbleField:_excite_wave(x, y, velocity_x, velocity_y, sign)
     local amplitude = sign * math.magnitude(velocity_x, velocity_y) * rt.settings.overworld.bubble_field.excitation_amplitude
     local width = rt.settings.overworld.bubble_field.excitation_width
 
-    for i = 1, n_wave_points do
+    for i = 1, n_points do
         local distance = math.abs(i - center_index)
-        distance = math.min(distance, n_wave_points - distance)
+        distance = math.min(distance, n_points - distance)
         self._wave.current[i] = self._wave.current[i] + amplitude * math.exp(-((distance / width) ^ 2))
-    end
-
-    if n_wave_points < self._n_points then
-        self._wave.current[self._n_points] = self._wave.current[1]
     end
 
     self._is_active = true
@@ -323,7 +310,6 @@ function ow.BubbleField:update(delta)
     if self._is_active then
         local settings = rt.settings.overworld.bubble_field
         local n_points = self._n_points
-        local n_wave_points = self._n_wave_points
 
         local dt = settings.dt
         local dx = settings.dx
@@ -338,21 +324,15 @@ function ow.BubbleField:update(delta)
 
         local max_offset = 0
 
-        -- solve only unique contour vertices; the closing vertex, when duplicated,
-        -- is copied from vertex one rather than treated as another sample.
-        for i = 1, n_wave_points do
-            local left = math.wrap(i - 1, n_wave_points)
-            local right = math.wrap(i + 1, n_wave_points)
+        -- solve the unique vertices; the duplicate closing point is not a wave sample.
+        for i = 1, n_points do
+            local left = math.wrap(i - 1, n_points)
+            local right = math.wrap(i + 1, n_points)
 
             local new = 2 * wave_current[i] - wave_previous[i] + courant^2 * (wave_current[left] - 2 * wave_current[i] + wave_current[right])
             wave_next[i] = new * damping
         end
 
-        if n_wave_points < n_points then
-            wave_next[n_points] = wave_next[1]
-        end
-
-        -- update every contour vertex, including a duplicated closing vertex.
         for i = 1, n_points do
             local shape_data = self._shape_mesh_data[i]
             local offset_data = self._data_mesh_data[i]
@@ -364,6 +344,13 @@ function ow.BubbleField:update(delta)
             contour[contour_i + 0] = shape_data[_origin_x_index] + shape_data[_direction_x_index] * (shape_data[_magnitude_index] + offset_magnitude)
             contour[contour_i + 1] = shape_data[_origin_y_index] + shape_data[_direction_y_index] * (shape_data[_magnitude_index] + offset_magnitude)
             contour_i = contour_i + 2
+        end
+
+        -- get_vertices() exposes the raw array, which includes the repeated first
+        -- vertex on closed contours. keep that final point synchronized with vertex 1.
+        if self._has_duplicate_closing_vertex then
+            contour[contour_i + 0] = contour[1]
+            contour[contour_i + 1] = contour[2]
         end
 
         self._wave.previous, self._wave.current, self._wave.next = wave_current, wave_next, wave_previous

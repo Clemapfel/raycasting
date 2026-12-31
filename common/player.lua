@@ -101,9 +101,9 @@ do
         bounce_relative_velocity = 2000,
         bounce_duration = 2 / 60,
 
-        prior_jump_buffer_duration = 4 / 60, -- buffered before hitting gronud
+        prior_jump_buffer_duration = 6 / 60, -- buffered before hitting gronud
         posterior_jump_buffer_duration = 10 / 60, -- buffered after leaving ground
-        prior_wall_jump_buffer_duration = 3 / 60,
+        prior_wall_jump_buffer_duration = 2 / 60,
         posterior_wall_jump_buffer_duration = 10 / 60,
 
         bubble_radius_factor = 2.5,
@@ -1089,39 +1089,7 @@ function rt.Player:update(delta)
             1 - math.exp(-1 / settings.sprint_multiplier_transition_duration * delta)
         )
 
-        local current_velocity_x, current_velocity_y
-
-        do
-            local down_is_held = self._down_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.DOWN) > settings.joystick_magnitude_down_threshold
-            local left_is_held = self._right_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.LEFT) > settings.joystick_magnitude_down_threshold
-            local right_is_held = self._left_button_is_down or self._joystick_gesture:get_magnitude(rt.InputAction.RIGHT) > settings.joystick_magnitude_down_threshold
-
-            if down_is_down or
-                (not self._jump_button_is_down and (not left_is_held and not right_is_held))
-            then
-                -- if controller neutral, allow solver forces
-                current_velocity_x, current_velocity_y = self._body:get_velocity()
-            else
-                local static_vx, static_vy = self._last_velocity_x, self._last_velocity_y
-                local solver_vx, solver_vy = self._body:get_velocity()
-                local static_magnitude = math.magnitude(static_vx, static_vy)
-                local solver_magnitude = math.magnitude(solver_vx, solver_vy)
-                if static_magnitude >= 1 and solver_magnitude >= 1 then
-                    current_velocity_x, current_velocity_y = math.mix2(
-                        static_vx, static_vy,
-                        solver_vx, solver_vy,
-                        math.clamp(static_magnitude / solver_magnitude,
-                            settings.min_solver_velocity_mix_factor,
-                            settings.max_solver_velocity_mix_factor
-                        )
-                    )
-                else
-                    -- else, allow restitution
-                    current_velocity_x, current_velocity_y = static_vx, static_vy
-                end
-            end
-        end
-
+        local current_velocity_x, current_velocity_y = self._body:get_velocity() -- use solver velocity
         current_velocity_x = current_velocity_x - self._platform_velocity_x
         current_velocity_y = current_velocity_y - self._platform_velocity_y
 
@@ -1562,8 +1530,10 @@ function rt.Player:update(delta)
         end -- wall friction
 
         -- vertical movement
+
         if is_grounded then
             self._jump_blocked = false
+            self._jump_freeze_elapsed = math.huge
         end
 
         if is_grounded or (left_before == true and self._left_wall == false) then
@@ -1861,8 +1831,6 @@ function rt.Player:update(delta)
 
         if not is_sliding then
             next_velocity_x, next_velocity_y = self:apply_damping(next_velocity_x, next_velocity_y)
-        else
-            next_velocity_x, next_velocity_y = self._body:get_velocity()
         end
 
         local turn_around_impulse_x, turn_around_impulse_y = self:_update_instant_turn_around(delta)
@@ -2113,8 +2081,6 @@ function rt.Player:move_to_stage(stage)
     if stage ~= nil and stage:get_active_checkpoint() ~= nil then
         stage:get_active_checkpoint():spawn(false)
     end
-
-    self._input:signal_emit("pressed", rt.InputAction.SPRINT) -- start map with sprint active
 end
 
 function rt.Player:move_to_world(world)
@@ -2315,6 +2281,21 @@ function rt.Player:move_to_world(world)
 
         return meta.DISCONNECT_SIGNAL
     end)
+
+    self._jump_freeze_elapsed = math.huge
+    self._jump_blocked = false
+    self._jump_elapsed = math.huge
+
+    self._wall_jump_freeze_elapsed = math.huge
+    self._left_wall_jump_blocked = false
+    self._right_wall_jump_blocked = false
+    self._wall_jump_elapsed = math.huge
+
+    self._sprint_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
+    self._left_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
+    self._right_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
+    self._down_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
+    self._up_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
 end
 
 --- @brief

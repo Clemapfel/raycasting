@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1912">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1915">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -18,7 +18,7 @@
   </object>
   <object id="1911" type="Wall" x="4304" y="512">
    <properties>
-    <property name="pattern" value="spheres"/>
+    <property name="pattern" value="triangles"/>
    </properties>
    <polygon points="0,0 0,496 704,496 704,0"/>
   </object>
@@ -371,7 +371,7 @@
   <object id="1880" type="BouncePad" x="4384" y="768">
    <polygon points="-16,0 -64,48 -64,-64 -16,-64"/>
   </object>
-  <object id="1895" name="Spawn" type="PlayerSpawn" x="4544" y="960">
+  <object id="1895" name="Spawn" type="PlayerSpawn" x="4800" y="4416">
    <point/>
   </object>
   <object id="1902" type="Hitbox" x="4464" y="960">
@@ -379,6 +379,18 @@
   </object>
   <object id="1903" type="Hitbox" x="4416" y="960">
    <polygon points="-16,0 -64,0 -64,-64 288,-64 288,-16 528,-16 528,-368 416,-368 416,-304 368,-304 368,-384 -48,-384 -48,-320 -64,-320 -64,-400 544,-400 544,0 256,0 256,-48 0,-48 0,-16"/>
+  </object>
+  <object id="1912" type="Hitbox" x="4832" y="2032">
+   <polygon points="112,-800 112,2400 -160,2400 -160,-800 -144,-800 -144,2384 96,2384 96,-800"/>
+  </object>
+  <object id="1913" type="BouncePad" x="4688" y="1232">
+   <polygon points="0,0 0,32 240,32 240,0"/>
+  </object>
+  <object id="1914" type="Wall" x="4672" y="1240">
+   <properties>
+    <property name="pattern" value="triangles"/>
+   </properties>
+   <polygon points="0,0 0,3192 272,3192 272,0"/>
   </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">
