@@ -113,6 +113,43 @@ function mn.StageGradeLabel:draw()
     _shader_no_sdf:unbind()
 end
 
+
+--- @brief
+function mn.StageGradeLabel:draw_bloom()
+    if self._opacity == 0 then return end
+
+    local label_cx = self._label_x + 0.5 * self._label_w
+    local label_cy = self._label_y + 0.5 * self._label_h
+
+    -- SDF shader
+    _shader_no_sdf:bind()
+    _shader_no_sdf:send("opacity", self._opacity)
+    _shader_no_sdf:send("elapsed", rt.SceneManager:get_elapsed() + meta.hash(self)) -- prevent synching of shader
+    _shader_no_sdf:send("use_highlight",
+        self._grade == rt.StageGrade.A or
+            self._grade == rt.StageGrade.B or
+            self._grade == rt.StageGrade.C
+    )
+    _shader_no_sdf:send("use_rainbow",
+        self._grade == rt.StageGrade.S
+    )
+    _shader_no_sdf:send("lch_texture", _lch_texture)
+
+    if self._animation_active then
+        _shader_no_sdf:send("fraction", self._shine_animation:get_value())
+    else
+        _shader_no_sdf:send("fraction", math.huge)
+    end
+
+    self._color:bind()
+
+    if self._label_sdf ~= nil then
+        love.graphics.draw(self._label_no_sdf, self._label_x, self._label_y)
+    end
+
+    _shader_no_sdf:unbind()
+end
+
 --- @brief
 function mn.StageGradeLabel:measure()
     return _font:measure(self._font_size, self._label_text)

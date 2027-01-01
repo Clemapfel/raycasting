@@ -101,7 +101,7 @@ function ow.OverworldScene:instantiate(state)
 
         _blur_motion = rt.SmoothedMotion1D(0),
         _blur = nil, -- rt.Blur
-
+        _bloom_multiplier = 1,
         _fade_to_black_motion = rt.SmoothedMotion1D(0),
 
         _control_indicator_type_to_control_indicator = {}, -- Table<ow.ControlIndicatorType, rt.ControlIndicator>
@@ -629,7 +629,7 @@ function ow.OverworldScene:draw()
         end
 
         if rt.GameState:get_is_bloom_enabled() then
-            rt.SceneManager:get_bloom():composite()
+            rt.SceneManager:get_bloom():composite(rt.settings.bloom.default_composite_strength * self._bloom_multiplier)
         end
 
         camera:bind()
@@ -807,7 +807,8 @@ function ow.OverworldScene:show_result_screen()
             stage_id = stage_id,
             coins = coins,
             time = self:get_timer(),
-            flow = self._stage:get_flow_fraction()
+            flow = self._stage:get_flow_fraction(),
+            camera_scale = self._stage:get_camera():get_scale()
         }
     )
 end
@@ -965,6 +966,11 @@ end
 --- @brief
 function ow.OverworldScene:set_blur(t)
     self._blur_motion:set(t)
+end
+
+--- @brief
+function ow.OverworldScene:set_bloom_multiplier(t)
+    self._bloom_multiplier = 1 + t
 end
 
 --- @brief

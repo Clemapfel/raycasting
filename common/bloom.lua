@@ -1,6 +1,6 @@
 rt.settings.bloom = {
     default_blur_strength = 1.5,
-    default_composite_strength = 0.11,
+    default_composite_strength = 0.115,
     msaa = 2,
     texture_format = rt.TextureFormat.RG11B10F,
 }

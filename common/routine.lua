@@ -17,7 +17,7 @@ function rt.Routine:instantiate(...)
     self._callback = select(1, ...)
     self._should_resume_automatically = rt.settings.routine.should_resume_automatically
 
-    if DEBUG then
+    if false then
         self._is_synchronous = true
         self._native = nil
         self._id = nil

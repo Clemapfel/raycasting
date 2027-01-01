@@ -4,7 +4,7 @@ require "common.label"
 require "common.timed_animation_sequence"
 
 
-local lengthen = 2
+local lengthen = 4
 rt.settings.overworld.goal = {
     outline_width = 6,
 
@@ -292,7 +292,6 @@ function ow.Goal:update(delta)
         self._shatter_surface:update(delta)
         self._flash_animation:update(delta)
         self._shatter_surface:set_flash(self._flash_animation:get_value())
-
         self._player_time_dilation_animation:update(delta)
         local dilation = self._player_time_dilation_animation:get_value()
         player:set_velocity(
@@ -302,6 +301,7 @@ function ow.Goal:update(delta)
 
         self._world_time_dilation_animation:update(delta)
         self._world:set_time_dilation(self._world_time_dilation_animation:get_value())
+        self._stage:get_scene():set_bloom_multiplier(self._world_time_dilation_animation:get_value())
 
         local is_done = self._fade_to_black_animation:update(delta)
         self._scene:set_fade_to_black(self._fade_to_black_animation:get_value())
@@ -394,11 +394,10 @@ end
 function ow.Goal:draw_bloom()
     if not self._stage:get_is_body_visible(self._body) then return end
 
+    self._shatter_surface:draw_bloom()
+
     if self._is_shattered == false then
         self._color:bind()
-
-        self._shatter_surface:draw_bloom()
-
         love.graphics.push()
         love.graphics.translate(math.reverse_subtract2(self._start_x, self._start_y, self._body:get_position()))
         love.graphics.rotate(self._rotation)

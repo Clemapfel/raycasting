@@ -13,6 +13,7 @@ rt.settings.overworld.shatter_surface = {
     hue_range = 0.25,
     rim_thickness = 2, -- px
     fade_duration = 0.5, -- seconds, for shape fraction
+    part_bloom_strength = 0.3
 }
 
 --- @class ow.ShatterSurface
@@ -270,6 +271,18 @@ function ow.ShatterSurface:draw_bloom()
         love.graphics.pop()
 
         _shader:unbind()
+    else
+        local bloom_strength = rt.settings.overworld.shatter_surface.part_bloom_strength * (1 + self._flash)
+        for part in values(self._parts) do
+            local r, g, b, a = part.color:unpack()
+            a = a * bloom_strength
+            love.graphics.setColor(r, g, b, a)
+            love.graphics.push()
+            love.graphics.translate(part.x, part.y)
+            love.graphics.rotate(part.body:get_rotation())
+            part.contour:draw()
+            love.graphics.pop()
+        end
     end
 end
 

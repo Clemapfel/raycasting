@@ -707,6 +707,8 @@ function ow.ResultScreenScene:enter(player_x, player_y, player_vx, player_vy, sc
     self._fade:reset()
     self._fade_active = false
 
+    self._camera:request_scale(config.camera_scale or 1)
+
     -- reset pause menu
     self._option_blocked_selection_graph:set_selected_node(self._option_first_blocked_node)
     self._option_unblocked_selection_graph:set_selected_node(self._option_first_unblocked_node)
@@ -1158,6 +1160,7 @@ function ow.ResultScreenScene:update(delta)
 end
 
 --- @brief
+
 function ow.ResultScreenScene:draw()
     local fraction = self._screenshot_fraction_animation:get_value()
     love.graphics.setColor(1, 1, 1, fraction)
@@ -1173,8 +1176,27 @@ function ow.ResultScreenScene:draw()
     self._screenshot_mesh:draw()
     _screenshot_shader:unbind()
 
-    love.graphics.push()
+    local draw_grade = function(is_bloom, grade, x, y, scale)
+        local w, h = self._grade_label_width, self._grade_label_height
+        local label = self._grade_to_grade_label[grade]
 
+        love.graphics.push()
+        love.graphics.translate(x, y)
+        love.graphics.translate(0.5 * w, 0.5 * h)
+        love.graphics.scale(scale, scale)
+        love.graphics.translate(-0.5 * w, -0.5 * h)
+
+        if is_bloom then
+            label:draw_bloom()
+        else
+            label:draw()
+        end
+
+        love.graphics.pop()
+    end
+
+    -- normal scene rendering
+    love.graphics.push()
     self._camera:bind()
 
     self._frame:draw()
@@ -1199,21 +1221,29 @@ function ow.ResultScreenScene:draw()
         widget:draw()
     end
 
-    local draw = function(grade, x, y, scale)
-        local w, h = self._grade_label_width, self._grade_label_height
-        local label = self._grade_to_grade_label[grade]
-        love.graphics.push()
-        love.graphics.translate(x, y)
-        love.graphics.translate(0.5 * w, 0.5 * h)
-        love.graphics.scale(scale, scale)
-        love.graphics.translate(-0.5 * w, -0.5 * h)
-        label:draw()
-        love.graphics.pop()
-    end
+    draw_grade(
+        false,
+        self._current_flow_grade,
+        self._flow_grade_label_x,
+        self._flow_grade_label_y,
+        self._flow_grade_label_scale_animation:get_value()
+    )
 
-    draw(self._current_flow_grade, self._flow_grade_label_x, self._flow_grade_label_y, self._flow_grade_label_scale_animation:get_value())
-    draw(self._current_time_grade, self._time_grade_label_x, self._time_grade_label_y, self._time_grade_label_scale_animation:get_value())
-    draw(self._current_coins_grade, self._coins_grade_label_x, self._coins_grade_label_y, self._coins_grade_label_scale_animation:get_value())
+    draw_grade(
+        false,
+        self._current_time_grade,
+        self._time_grade_label_x,
+        self._time_grade_label_y,
+        self._time_grade_label_scale_animation:get_value()
+    )
+
+    draw_grade(
+        false,
+        self._current_coins_grade,
+        self._coins_grade_label_x,
+        self._coins_grade_label_y,
+        self._coins_grade_label_scale_animation:get_value()
+    )
 
     -- draw ui coins
     for entry in values(self._coin_indicators) do
@@ -1221,56 +1251,84 @@ function ow.ResultScreenScene:draw()
     end
 
     rt.graphics.set_stencil_mode(nil)
-    love.graphics.pop()
 
+    -- draw world objects while the camera is still bound
     self._fireworks:draw()
 
-    -- draw floating coins
     for entry in values(self._coin_indicators) do
         if entry.body ~= nil then
             entry.coin:draw(entry.body:get_position())
         end
     end
+
     self._player:draw()
 
     self._camera:unbind()
+    love.graphics.pop()
 
+    -- bloom rendering
     if rt.GameState:get_is_bloom_enabled() then
         love.graphics.push("all")
         love.graphics.reset()
 
-        self._camera:bind()
-
         local bloom = rt.SceneManager:get_bloom()
+
         bloom:bind()
         love.graphics.clear(0, 0, 0, 0)
 
-        love.graphics.push()
+        self._camera:bind()
+
         self._frame:draw_bloom()
 
+        -- ui coin bloom
         for entry in values(self._coin_indicators) do
             if entry.body ~= nil then
                 entry.coin:draw_bloom(entry.x, entry.y)
             end
         end
-        love.graphics.pop()
 
+        -- floating coin bloom
         for entry in values(self._coin_indicators) do
             if entry.body ~= nil then
                 entry.coin:draw_bloom(entry.body:get_position())
             end
         end
 
+        draw_grade(
+            true,
+            self._current_flow_grade,
+            self._flow_grade_label_x,
+            self._flow_grade_label_y,
+            self._flow_grade_label_scale_animation:get_value()
+        )
+
+        draw_grade(
+            true,
+            self._current_time_grade,
+            self._time_grade_label_x,
+            self._time_grade_label_y,
+            self._time_grade_label_scale_animation:get_value()
+        )
+
+        draw_grade(
+            true,
+            self._current_coins_grade,
+            self._coins_grade_label_x,
+            self._coins_grade_label_y,
+            self._coins_grade_label_scale_animation:get_value()
+        )
+
         self._player:draw_bloom()
 
-        bloom:unbind()
-        love.graphics.pop()
-
         self._camera:unbind()
+        bloom:unbind()
+
+        love.graphics.pop()
 
         bloom:composite(rt.settings.menu_scene.bloom_composite)
     end
 
+    -- pause menu
     if self._is_paused and not self._transition_active then
         self._option_background:draw()
 
@@ -1311,8 +1369,6 @@ function ow.ResultScreenScene:draw()
     if self._fade:get_is_active() then
         self._fade:draw()
     end
-
-    self._world:draw()
 end
 
 --- @brief
