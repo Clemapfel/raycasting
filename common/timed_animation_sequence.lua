@@ -133,7 +133,7 @@ function rt.TimedAnimationSequence:get_value()
     return animation:get_value()
 end
 
---- @brief Find which animation index should be active for given elapsed time
+--- @brief
 function rt.TimedAnimationSequence:_find_current_animation_index(elapsed)
     for i, cumulative_duration in ipairs(self._cumulative_durations) do
         if elapsed <= cumulative_duration then
@@ -144,7 +144,7 @@ function rt.TimedAnimationSequence:_find_current_animation_index(elapsed)
     return #self._animations + 1 -- past the end
 end
 
---- @brief Check if the entire chain is done
+--- @brief
 function rt.TimedAnimationSequence:get_is_done()
     return not self._should_loop and self._elapsed >= self._total_duration
 end

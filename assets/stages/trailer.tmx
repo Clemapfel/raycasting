@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1991">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="32" tilewidth="16" tileheight="16" infinite="1" nextlayerid="9" nextobjectid="1995">
  <editorsettings>
   <export target="trailer.lua" format="lua"/>
  </editorsettings>
@@ -21,6 +21,12 @@
     <property name="pattern" value="triangles"/>
    </properties>
    <polygon points="0,0 0,496 704,496 704,0"/>
+  </object>
+  <object id="1991" type="Wall" x="2640" y="288">
+   <polygon points="0,0 800,0 800,592 0,592"/>
+  </object>
+  <object id="1994" type="CameraFit" x="3218" y="412">
+   <polygon points="-642,-188 286,-188 286,532 -642,532"/>
   </object>
  </objectgroup>
  <objectgroup id="2" name="base">
@@ -657,26 +663,31 @@
   <object id="1930" type="Hitbox" x="11008" y="1952">
    <polygon points="-32,0 -864,0 -864,-48 -256,-48 -256,-224 -32,-224"/>
   </object>
-  <object id="1975" type="AcceleratorSurface" x="3600" y="2160">
-   <polygon points="176,-1424 176,-1072 172.94,-1053.76 165.127,-1036.41 153.654,-1018.79 139.043,-1008.59 120.878,-998.434 96,-992 -896,-992 -896,-960 208,-960 208,-1424"/>
+  <object id="1975" type="AcceleratorSurface" x="3232" y="1840">
+   <polygon points="176,-1424 176,-1072 172.94,-1053.76 165.127,-1036.41 153.654,-1018.79 139.043,-1008.59 120.878,-998.434 96,-992 -176,-992 -176,-960 208,-960 208,-1424"/>
   </object>
-  <object id="1979" type="AcceleratorSurface" x="4656" y="608" rotation="-90">
-   <polygon points="272,-1696 272,-960 268.94,-941.763 261.127,-924.409 249.654,-906.788 235.043,-896.59 216.878,-886.434 192,-880 -240,-880 -240,-848 304,-848 304,-1696"/>
+  <object id="1979" type="AcceleratorSurface" x="4288" y="592" rotation="-90">
+   <polygon points="272,-1200 272,-960 268.94,-941.763 261.127,-924.409 249.654,-906.788 235.043,-896.59 216.878,-886.434 192,-880 144,-880 144,-848 304,-848 304,-1200"/>
   </object>
-  <object id="1980" type="AcceleratorSurface" x="2512" y="2160">
-   <polygon points="-272,-1424 -272,-1072 -268.94,-1053.76 -261.127,-1036.41 -249.654,-1018.79 -235.043,-1008.59 -216.878,-998.434 -192,-992 240,-992 240,-960 -304,-960 -304,-1424"/>
+  <object id="1980" type="AcceleratorSurface" x="2944" y="1840">
+   <polygon points="-272,-1120 -272,-1072 -268.94,-1053.76 -261.127,-1036.41 -249.654,-1018.79 -235.043,-1008.59 -216.878,-998.434 -192,-992 128,-992 128,-960 -304,-960 -304,-1120"/>
   </object>
-  <object id="1981" type="AcceleratorSurface" x="1456" y="608" rotation="90">
-   <polygon points="-272,-1696 -272,-864 -268.94,-845.763 -261.127,-828.409 -249.654,-810.788 -235.043,-800.59 -216.878,-790.434 -192,-784 160,-784 160,-752 -304,-752 -304,-1696"/>
+  <object id="1981" type="AcceleratorSurface" x="1888" y="592" rotation="90">
+   <polygon points="-272,-1232 -272,-864 -268.94,-845.763 -261.127,-828.409 -249.654,-810.788 -235.043,-800.59 -216.878,-790.434 -192,-784 160,-784 160,-752 -304,-752 -304,-1232"/>
   </object>
-  <object id="1984" type="Goal" x="2794" y="416" width="462.533" height="433.625"/>
-  <object id="1987" name="Spawn" type="PlayerSpawn" x="2480" y="1168">
+  <object id="1984" type="Goal" x="2912" y="464" width="256" height="240"/>
+  <object id="1987" name="Spawn" type="PlayerSpawn" x="2848" y="864">
    <properties>
     <property name="angle_range" type="float" value="0.25"/>
    </properties>
    <point/>
   </object>
-  <object id="1988" type="CameraFit" x="2208" y="304" width="1600" height="894"/>
+  <object id="1992" type="Hitbox" x="2608" y="256">
+   <polygon points="0,0 0,656 864,656 864,0 480,0 480,32 832,32 832,624 32,624 32,32 480,32 480,0"/>
+  </object>
+  <object id="1993" type="Hitbox" x="2608" y="256">
+   <polygon points="0,0 0,656 864,656 864,0 480,0 480,32 832,32 832,624 32,624 32,32 480,32 480,0"/>
+  </object>
  </objectgroup>
  <objectgroup id="6" name="foreground">
   <object id="1670" type="BoostFieldPath" x="6281.82" y="1434.79">
