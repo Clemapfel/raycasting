@@ -96,8 +96,8 @@ do
         wall_jump_duration = 10 / 60,
         wall_jump_freeze_duration = 8 / 60,
 
-        bounce_min_force = 200,
-        bounce_max_force = 600,
+        bounce_min_force = 200 * 120,
+        bounce_max_force = 600 * 120,
         bounce_relative_velocity = 2000,
         bounce_duration = 2 / 60,
 
@@ -134,6 +134,7 @@ do
         flow_source_default_duration = 120 / 60,
         flow_decay_per_second = 1 / 30,
 
+        idle_threshold_duration = 5,
         input_subscriber_priority = 1
     }
 end
@@ -225,10 +226,10 @@ function rt.Player:instantiate()
         _coyote_elapsed = math.huge,
         _left_wall_coyote_elapsed = math.huge,
         _right_wall_coyote_elapsed = math.huge,
+        _coyote_last_frame_i = -1,
+        _coyote_last_frame_nothing_below = true,
 
         _wall_jump_elapsed = math.huge,
-        _left_wall_jump_blocked = true,
-        _right_wall_jump_blocked = true,
         _wall_jump_freeze_elapsed = math.huge,
         _wall_jump_freeze_sign = 0,
 
@@ -461,7 +462,7 @@ function rt.Player:_connect_input()
             self._next_sprint_multiplier_update_when_grounded = true
         elseif which == rt.InputAction.LEFT then
             self._left_button_is_down = false
-            self._left_button_is_down_elapsed = 0
+            self._left_button_is_down_elapsed = math.huge
         elseif which == rt.InputAction.RIGHT then
             self._right_button_is_down = false
             self._right_button_is_down_elapsed = math.huge
@@ -679,12 +680,12 @@ function rt.Player:update(delta)
 
     local top_ray_length = self._radius * settings.top_wall_ray_length_factor * bubble_factor
     local right_ray_length = self._radius * settings.side_wall_ray_length_factor * bubble_factor
-    local left_ray_length = right_ray_length * bubble_factor
+    local left_ray_length = right_ray_length
     local bottom_ray_length = self._radius * settings.bottom_wall_ray_length_factor * bubble_factor
     local bottom_left_ray_length = self._radius * settings.corner_wall_ray_length_factor * bubble_factor
-    local bottom_right_ray_length = bottom_left_ray_length * bubble_factor
+    local bottom_right_ray_length = bottom_left_ray_length
     local top_left_ray_length = self._radius * settings.corner_wall_ray_length_factor * bubble_factor
-    local top_right_ray_length = top_left_ray_length * bubble_factor
+    local top_right_ray_length = top_left_ray_length
 
     local top_dx, top_dy = 0, -top_ray_length
     local right_dx, right_dy = right_ray_length, 0
@@ -716,37 +717,43 @@ function rt.Player:update(delta)
     local top_left_before = self._top_left_wall
     local top_right_before = self._top_right_wall
 
-    self._top_wall = top_wall_body ~= nil and not top_wall_body:get_is_sensor()
-    self._top_wall_body = top_wall_body
-    self._top_ray = { x, y, x + top_dx, y + top_dy }
+    do
+        local validate = function(body)
+            return body ~= nil and not body:get_is_sensor() and body:has_tag(b2.Tag.HITBOX)
+        end
 
-    self._top_right_wall = top_right_wall_body ~= nil and not top_right_wall_body:get_is_sensor()
-    self._top_right_wall_body = top_right_wall_body
-    self._top_right_ray = { x, y, x + top_right_dx, y + top_right_dy }
+        self._top_wall = validate(top_wall_body)
+        self._top_wall_body = top_wall_body
+        self._top_ray = { x, y, x + top_dx, y + top_dy }
 
-    self._right_wall = right_wall_body ~= nil and not right_wall_body:get_is_sensor()
-    self._right_wall_body = right_wall_body
-    self._right_ray = { x, y, x + right_dx, y + right_dy }
+        self._top_right_wall = validate(top_right_wall_body)
+        self._top_right_wall_body = top_right_wall_body
+        self._top_right_ray = { x, y, x + top_right_dx, y + top_right_dy }
 
-    self._bottom_right_wall = bottom_right_wall_body ~= nil and not bottom_right_wall_body:get_is_sensor()
-    self._bottom_right_wall_body = bottom_right_wall_body
-    self._bottom_right_ray = { x, y, x + bottom_right_dx, y + bottom_right_dy }
+        self._right_wall = validate(right_wall_body)
+        self._right_wall_body = right_wall_body
+        self._right_ray = { x, y, x + right_dx, y + right_dy }
 
-    self._bottom_wall = bottom_wall_body ~= nil and not bottom_wall_body:get_is_sensor()
-    self._bottom_wall_body = bottom_wall_body
-    self._bottom_ray = { x, y, x + bottom_dx, y + bottom_dy }
+        self._bottom_right_wall = validate(bottom_right_wall_body)
+        self._bottom_right_wall_body = bottom_right_wall_body
+        self._bottom_right_ray = { x, y, x + bottom_right_dx, y + bottom_right_dy }
 
-    self._bottom_left_wall = bottom_left_wall_body ~= nil and not bottom_left_wall_body:get_is_sensor()
-    self._bottom_left_wall_body = bottom_left_wall_body
-    self._bottom_left_ray = { x, y, x + bottom_left_dx, y + bottom_left_dy }
+        self._bottom_wall = validate(bottom_wall_body)
+        self._bottom_wall_body = bottom_wall_body
+        self._bottom_ray = { x, y, x + bottom_dx, y + bottom_dy }
 
-    self._left_wall = left_wall_body ~= nil and not left_wall_body:get_is_sensor()
-    self._left_wall_body = left_wall_body
-    self._left_ray = { x, y, x + left_dx, y + left_dy }
+        self._bottom_left_wall = validate(bottom_left_wall_body)
+        self._bottom_left_wall_body = bottom_left_wall_body
+        self._bottom_left_ray = { x, y, x + bottom_left_dx, y + bottom_left_dy }
 
-    self._top_left_wall = top_left_wall_body ~= nil and not top_left_wall_body:get_is_sensor()
-    self._top_left_wall_body = top_left_wall_body
-    self._top_left_ray = { x, y, x + top_left_dx, y + top_left_dy }
+        self._left_wall = validate(left_wall_body)
+        self._left_wall_body = left_wall_body
+        self._left_ray = { x, y, x + left_dx, y + left_dy }
+
+        self._top_left_wall = validate(top_left_wall_body)
+        self._top_left_wall_body = top_left_wall_body
+        self._top_left_ray = { x, y, x + top_left_dx, y + top_left_dy }
+    end
 
     local is_grounded = false
     local was_grounded = self._is_grounded
@@ -871,7 +878,7 @@ function rt.Player:update(delta)
         if magnitude_y < -eps then up_is_down = true end
     end
 
-    self._is_directional_control_active = up_is_down or right_is_down or down_is_down or left_is_down or self._jump_is_down
+    self._is_directional_control_active = up_is_down or right_is_down or down_is_down or left_is_down or self._jump_button_is_down
 
     -- buffered jump
     if rt.GameState:get_is_input_buffering_enabled() then
@@ -1023,7 +1030,7 @@ function rt.Player:update(delta)
             end
 
             if should_duck then
-                for wall_body in range(self._bottom_body, self._bottom_left_body, self._bottom_wall_body) do
+                for wall_body in range(self._bottom_wall_body, self._bottom_left_wall_body, self._bottom_right_wall_body) do
                     local entry = self._body_to_collision_normal[wall_body]
                     if entry ~= nil and not wall_body:has_tag(b2.Tag.NO_SQUISH) then
                         self._graphics_body:set_down_squish(not self:get_is_disabled(),
@@ -1237,7 +1244,7 @@ function rt.Player:update(delta)
             end
 
             if right_is_down then
-                dx = dy + math.min(1, self._right_button_is_down_elapsed / duration)
+                dy = dy + math.min(1, self._right_button_is_down_elapsed / duration)
             end
 
             next_velocity_x = velocity * dx
@@ -1536,14 +1543,6 @@ function rt.Player:update(delta)
             self._jump_freeze_elapsed = math.huge
         end
 
-        if is_grounded or (left_before == true and self._left_wall == false) then
-            self._left_wall_jump_blocked = false
-        end
-
-        if is_grounded or (right_before == true and self._right_wall == false) then
-            self._right_wall_jump_blocked = false
-        end
-
         -- prevent horizontal movement after walljump
         if self._wall_jump_freeze_elapsed / time_dilation < settings.wall_jump_freeze_duration
             and math.sign(target_velocity_x) == self._wall_jump_freeze_sign
@@ -1720,7 +1719,7 @@ function rt.Player:update(delta)
                     chosen_body = first
                     break
                 end
-            elseif right_is_down and self.right_wall_body then
+            elseif right_is_down and self._right_wall_body then
                 for first in range(
                     self._right_wall_body,
                     self._bottom_left_wall_body,
@@ -1745,7 +1744,7 @@ function rt.Player:update(delta)
                 ) do
                     local body_vx, body_vy = body:get_velocity()
                     local magnitude = math.magnitude(body_vx, body_vy)
-                    if body:get_type() ~= b2.BodyType.STATIC and not body:get_is_sensor() then
+                    if body:get_type() ~= b2.BodyType.STATIC and not body:get_is_sensor() and magnitude < min_magnitude then
                         velocity_x, velocity_y = body_vx, body_vy
                         min_magnitude = magnitude
                         chosen_body = body
@@ -1872,7 +1871,7 @@ function rt.Player:update(delta)
     else -- is_bubble == true
         -- bubble movement
         local mass_multiplier = self:get_bubble_mass_factor()
-        local bubble_gravity = time_dilation * gravity * (mass_multiplier / delta) * settings.bubble_gravity_factor
+        local bubble_gravity = gravity * (mass_multiplier / delta) * settings.bubble_gravity_factor
         local max_velocity = time_dilation * settings.bubble_target_velocity
         local target_x, target_y = 0, 0
         local current_x, current_y = self._bubble_body:get_velocity()
@@ -1922,7 +1921,11 @@ function rt.Player:update(delta)
             gravity_direction_y * bubble_gravity
         )
 
-        self._bubble_body:set_velocity(self:apply_damping(self._bubble_body:get_velocity()))
+        if not self._is_frozen then
+            local new_vx, new_vy = self:apply_damping(self._bubble_body:get_velocity())
+            self._bubble_body:set_velocity(new_vx, new_vy)
+            self._last_velocity_x, self._last_velocity_y = new_vx, new_vy
+        end
 
         self._graphics_body:set_up_squish(false)
         self._graphics_body:set_down_squish(false)
@@ -2189,7 +2192,8 @@ function rt.Player:move_to_world(world)
         body:add_tag(b2.Tag.PLAYER_OUTER_BODY)
     end
 
-    for angle = 0, math.tau, step do
+    for i = 1, settings.n_outer_bodies, 1 do
+        local angle = (i - 1) / settings.n_outer_bodies * math.tau
         local offset_x = math.cos(angle) * core_radius
         local offset_y = math.sin(angle) * core_radius
         local cx = x + offset_x
@@ -2287,15 +2291,13 @@ function rt.Player:move_to_world(world)
     self._jump_elapsed = math.huge
 
     self._wall_jump_freeze_elapsed = math.huge
-    self._left_wall_jump_blocked = false
-    self._right_wall_jump_blocked = false
     self._wall_jump_elapsed = math.huge
 
     self._sprint_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
-    self._left_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
-    self._right_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
-    self._down_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
-    self._up_button_is_down = self._input:get_is_down(rt.InputAction.SPRINT)
+    self._left_button_is_down = self._input:get_is_down(rt.InputAction.LEFT)
+    self._right_button_is_down = self._input:get_is_down(rt.InputAction.RIGHT)
+    self._down_button_is_down = self._input:get_is_down(rt.InputAction.DOWN)
+    self._up_button_is_down = self._input:get_is_down(rt.InputAction.UP)
 end
 
 --- @brief
@@ -2628,9 +2630,6 @@ function rt.Player:_get_ray_mask()
     return bit.band(mask, bit.bnot(settings.exempt_collision_group))
 end
 
--- coyote raycast cache so raycast is only necessary once per frame
-local _last_frame_i, _last_frame_nothing_below = nil, false
-
 --- @brief
 function rt.Player:_get_jump_allowed()
     if self._jump_freeze_elapsed <= settings.jump_freeze_duration then
@@ -2655,18 +2654,18 @@ function rt.Player:_get_jump_allowed()
         -- for coyote time, actually check if no ground below
         local allow_coyote = false
         local current_frame_i = rt.SceneManager:get_frame_index()
-        if current_frame_i ~= _last_frame_i then
+        if current_frame_i ~= self._coyote_last_frame_i then
             local ray_length = self._radius * settings.coyote_time_downwards_ray_factor
             local mask = self:_get_ray_mask()
             local x, y = self:get_position()
             local dx, dy = 0, 1
             local _, _, _, _, body = self._world:query_ray_any(x, y, dx * ray_length, dy * ray_length, mask)
 
-            _last_frame_i = current_frame_i
-            _last_frame_nothing_below = body == nil
+            self._coyote_last_frame_i = current_frame_i
+            self._coyote_last_frame_nothing_below = body == nil
         end
 
-        if _last_frame_nothing_below then
+        if self._coyote_last_frame_nothing_below then
             regular_jump_allowed = true
         end
     end
@@ -2685,11 +2684,9 @@ function rt.Player:jump()
     if left_wall_jump_allowed then
         self._wall_jump_elapsed = 0
         jumped = true
-        self._left_wall_jump_blocked = true
     elseif right_wall_jump_allowed then
         self._wall_jump_elapsed = 0
         jumped = true
-        self._right_wall_jump_blocked = true
     else
         -- else try regular jump
         local regular_jump_allowed = self:_get_jump_allowed()
@@ -2697,8 +2694,6 @@ function rt.Player:jump()
         local jump_allowed_override = self:get_is_jump_allowed_override()
         if jump_allowed_override == true then
             self._jump_blocked = false
-            self._left_wall_jump_blocked = false
-            self._right_wall_jump_blocked = false
         end
 
         if jump_allowed_override ~= nil then
@@ -3012,7 +3007,7 @@ end
 
 --- @brief
 function rt.Player:kill(should_explode)
-    if self._stage ~= nil then
+    if self._stage ~= nil and self._stage:get_active_checkpoint() ~= nil then
         if should_explode == nil then should_explode = true end
         self._stage:get_active_checkpoint():spawn(true, should_explode)
     end
@@ -3295,7 +3290,9 @@ function rt.Player:_update_bubble(is_bubble, was_bubble)
         end
     end
 
-    self:signal_emit("bubble", is_bubble)
+    if is_bubble ~= was_bubble then
+        self:signal_emit("bubble", is_bubble)
+    end
 end
 
 --- @brief
@@ -3440,7 +3437,7 @@ function rt.Player:_update_bounce(delta)
     for i, source in ipairs(self._bounce_sources) do
         local fraction = math.min(1, source.elapsed / settings.bounce_duration)
 
-        local magnitude = (1 - fraction) * source.magnitude
+        local magnitude = (1 - fraction) * source.magnitude * delta
         impulse_x = impulse_x + source.direction_x * magnitude
         impulse_y = impulse_y + source.direction_y * magnitude
         source.elapsed = source.elapsed + delta
@@ -3647,7 +3644,7 @@ function rt.Player:_update_instant_turn_around(delta)
         source.direction_y = source.direction_y * decay
 
         if math.magnitude(source.direction_x * delta, source.direction_x * delta) < 1 then
-            table.insert(to_remove, i)
+            table.insert(to_remove, 1, i)
         end
     end
 

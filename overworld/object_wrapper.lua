@@ -1351,14 +1351,9 @@ local function _parse_single_object_group(object_group, group_offset_x, group_of
                 end
 
                 if wrapper.class == nil or wrapper.class == "" then
-                    if wrapper.type == ow.ObjectType.POINT then
-                        -- skip points, as they have no volume
-                        skip_wrapper = true
-                    else
-                        rt.critical("In ow._parse_object_group (", scope, "): object `", wrapper.id, "` has no class")
-                        require("overworld.objects.noop")
-                        wrapper.class = meta.get_typename(ow.NOOP)
-                    end
+                    rt.critical("In ow._parse_object_group (", scope, "): object `", wrapper.id, "` has no class")
+                    require("overworld.objects.noop")
+                    wrapper.class = meta.get_typename(ow.NOOP)
                 end
             end
 

@@ -357,6 +357,8 @@ function rt.Camera:shake(intensity, duration)
     })
 end
 
+-- local px, py, ps = 0, 0, 0
+
 --- @brief
 function rt.Camera:_resolve()
     local target_x, target_y = self._position_requests:reduce(rt.RequestReduceMode.NEWEST)
@@ -383,6 +385,11 @@ function rt.Camera:_resolve()
 
     self._angle_motion:set_target(angle)
     self._angle_speed_motion:set_target(angle_speed)
+
+    --[[
+    dbg(target_x - px, target_y - py, scale - ps)
+    px, py, ps = target_x, target_y, scale
+    ]]
 
     self._resolve_needed = false
     self._world_bounds_need_update = true

@@ -299,16 +299,26 @@ local _triangulator = nil
 
 --- @brief
 function ow.ShatterSurface._generate_mesh(contour, min_x, min_y, max_x, max_y)
-    if _triangulator == nil then
-        _triangulator = rt.DelaunayTriangulation()
+    local vertices = contour:get_vertices()
+    local n = #vertices / 2
+
+    local data = {}
+    for i = 1, n do
+        local j = (i - 1) * 2 + 1
+        local x, y = vertices[j], vertices[j + 1]
+        data[i] = {
+            x, y,
+            (x - min_x) / (max_x - min_x),
+            (y - min_y) / (max_y - min_y),
+            1, 1, 1, 1
+        }
     end
 
-    _triangulator:triangulate(contour, contour)
-
-    local data, indices = {}, {}
-    for i = 1, contour:get_n_vertices() do
-        local x, y = contour:get_vertex(i)
-        table.insert(data, { x, y, 0, 0, 1, 1, 1, 1 })
+    local indices = {}
+    for i = 2, n - 1 do
+        indices[#indices + 1] = 1
+        indices[#indices + 1] = i
+        indices[#indices + 1] = i + 1
     end
 
     local mesh = rt.Mesh(
@@ -317,7 +327,8 @@ function ow.ShatterSurface._generate_mesh(contour, min_x, min_y, max_x, max_y)
         mesh_format,
         rt.GraphicsBufferUsage.STATIC
     )
-    mesh:set_vertex_map(_triangulator:get_triangle_vertex_map())
+
+    mesh:set_vertex_map(indices)
 
     return mesh
 end
@@ -338,12 +349,6 @@ function ow.ShatterSurface:get_contours()
     if not self._is_done or not self._is_shattered then
         return self._contour
     else
-        local out = {}
-        for part in values(self._parts) do
-            if part.contour ~= nil then
-                table.insert(out, part.contour)
-            end
-        end
-        return table.unpack(out)
+        return nil
     end
 end

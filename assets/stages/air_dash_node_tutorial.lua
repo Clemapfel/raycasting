@@ -433,7 +433,7 @@ return {
         {
           id = 106,
           name = "",
-          type = "AirDashNodeDirection",
+          type = "AirDashNodeAxis",
           shape = "point",
           x = -919.674,
           y = 148.515,
@@ -846,7 +846,7 @@ return {
         {
           id = 260,
           name = "",
-          type = "AirDashNodeDirection",
+          type = "AirDashNodeAxis",
           shape = "point",
           x = 2224,
           y = -1104,
@@ -860,7 +860,7 @@ return {
         {
           id = 261,
           name = "",
-          type = "AirDashNodeDirection",
+          type = "AirDashNodeAxis",
           shape = "point",
           x = 2000,
           y = -1360,

@@ -24,6 +24,7 @@ ow.PortalNode = meta.class("PortalNode") -- dummy
 local schema = meta.schema({
     other = ow.Object,
     target = mt.Optional(ow.Object),
+    exit_fraction = mt.Optional(ow.Number),
     left_or_right = mt.Optional(ow.Boolean)
 })
 
@@ -51,6 +52,7 @@ function ow.Portal:instantiate(object, stage, scene)
         end
 
         self._entry_t = 0.5 -- contraction point of portal
+        self._exit_t = object:get_number("exit_fraction", false) or 0.5
 
         self._ax, self._ay = object.x, object.y
         self._bx, self._by = other.x, other.y
@@ -300,8 +302,11 @@ function ow.Portal:update(delta)
         -- moving from one portal to the other
         if self._state == _STATE_TRANSITIONING then
             local elapsed = love.timer.getTime() - self._start_time
-            local target_x, target_y = target._body:get_position()
             local self_x, self_y = self:get_position()
+
+            local tax, tay, tbx, tby = target._ax, target._ay, target._bx, target._by
+            local tx, ty = target:get_position()
+            local target_x, target_y = math.mix2(tax + tx, tay + ty, tbx + tx, tby + ty, target._exit_t)
 
             -- move camera
             local path = rt.Path(rt.Spline(
@@ -311,6 +316,8 @@ function ow.Portal:update(delta)
             --self_y + self._ny * penetration_r,
                 target_x, target_y
             ):discretize())
+
+            self._path = path
 
             local px, py = player:get_position()
             local ax, ay = math.add2(self._ax, self._ay, self_x, self_y)
@@ -332,7 +339,7 @@ function ow.Portal:update(delta)
             )
 
             if t >= 1 then
-                player:teleport_to(target:get_position())
+                player:teleport_to(target_x, target_y)
                 player:request_is_trail_enabled(self, false) -- safety for degenerate geometry
 
                 -- reset stencils
@@ -342,7 +349,7 @@ function ow.Portal:update(delta)
                 self._state = _STATE_EXITING
                 self._start_time = love.timer.getTime()
 
-                target._particles:contract(0.5) -- exit always from center
+                target._particles:contract(self._exit_t) -- exit always from center
             else
                 -- move stencil along with player, automatically clamped behind line
                 update_stencil_body(self, true, px, py)

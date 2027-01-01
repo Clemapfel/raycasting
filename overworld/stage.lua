@@ -64,6 +64,7 @@ function ow.Stage:instantiate(scene, id)
         _wrapper_id_to_wrapper = {}, -- Table<Number, ow.ObjectWrapper>
 
         _background = ow.Background(self, rt.GameState:stage_get_background_id(id)),
+        _player_recorder = nil, -- ow.PlayerRecorder
 
         -- drawables
         _below_player = meta.make_weak({}),
@@ -101,6 +102,7 @@ function ow.Stage:instantiate(scene, id)
     })
 
     self._player_controlled_camera = ow.PlayerControlledCamera(self)
+    self._player_recorder = ow.PlayerRecorder(self)
 
     self._background:realize()
     self._background:reformat(self._scene:get_bounds())
@@ -434,7 +436,7 @@ function ow.Stage:instantiate(scene, id)
     -- 120 hz globals
     for x in range(
         self._scene:get_player(),
-        self._scene:get_player_recorder(),
+        self._player_recorder,
         self._world,
         self._paint_spatter
     ) do
@@ -514,7 +516,7 @@ function ow.Stage:instantiate(scene, id)
 
     self._contour_query:initialize(all_objects)
     self._scene:get_player():set_contour_query(self._contour_query)
-    self._scene:get_player_recorder():set_contour_query(self._contour_query)
+    self._player_recorder:set_contour_query(self._contour_query)
 
     self._is_first_spawn = true
     self:signal_connect(self, ow.Stage.SIGNAL_RESPAWN, function()
@@ -523,6 +525,20 @@ function ow.Stage:instantiate(scene, id)
 
     -- precompile shader
     rt.Shader:precompile_all()
+
+    -- TODO
+    self._input = rt.InputSubscriber()
+    self._input:signal_connect("keyboard_key_pressed", function(_, which)
+        if which == rt.KeyboardKey.R then
+            self._player_recorder:set_state(ow.PlayerRecorderState.RECORDING)
+        elseif which == rt.KeyboardKey.T then
+            self._player_recorder:set_state(ow.PlayerRecorderState.PLAYBACK)
+        elseif which == rt.KeyboardKey.Z then
+            self._player_recorder:export()
+        elseif which == rt.KeyboardKey.U then
+            self._player_recorder:import()
+        end
+    end)
 end
 
 --- @brief
@@ -533,7 +549,6 @@ function ow.Stage:draw_background()
     self._background:draw()
     love.graphics.pop()
 end
-
 
 --- @brief
 function ow.Stage:draw_below_player()
@@ -886,6 +901,7 @@ function ow.Stage:reset()
     self._contour_query:clear_paint()
 
     self._player_controlled_camera:reset()
+    self._player_recorder:reset()
 
     self:signal_emit("reset")
 end
@@ -1014,4 +1030,9 @@ end
 --- @brief
 function ow.Stage:get_background()
     return self._background
+end
+
+--- @brief
+function ow.Stage:get_player_recorder()
+    return self._player_recorder
 end

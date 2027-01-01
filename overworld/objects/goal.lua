@@ -87,10 +87,10 @@ function ow.Goal:instantiate(object, stage, scene)
     do
         local duration = rt.settings.overworld.goal.flash_animation_duration
         self._flash_animation = rt.AnimationChain(
-            duration * 1 / 2, 0, 1,
+            duration / 2, 0, 1,
             rt.InterpolationFunctions.SIGMOID,
 
-            duration * 1 / 2, 1, 0,
+            duration / 2, 1, 0,
             rt.InterpolationFunctions.SINUSOID_EASE_IN_OUT
         )
     end

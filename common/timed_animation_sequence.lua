@@ -82,10 +82,16 @@ function rt.TimedAnimationSequence:update(delta)
     -- update the current animation with its local elapsed time
     if new_index <= #self._animations then
         local animation = self._animations[new_index]
-        local local_start_time = new_index == 1 and 0 or self._cumulative_durations[new_index - 1]
+        local local_start_time = new_index == 1 and 0
+            or self._cumulative_durations[new_index - 1]
         local local_elapsed = effective_elapsed - local_start_time
 
         animation:set_elapsed(local_elapsed)
+    elseif not self._should_loop and #self._animations > 0 then
+        local animation = self._animations[#self._animations]
+        if animation:get_elapsed() < animation:get_duration() then
+            animation:set_elapsed(animation:get_duration())
+        end
     end
 
     local is_done = self:get_is_done()
@@ -99,7 +105,13 @@ end
 --- @brief get the current value from the active animation
 function rt.TimedAnimationSequence:get_value()
     if self:get_is_done() and not self._should_loop then
-        return self._animations[#self._animations]:get_value()
+        local animation = self._animations[#self._animations]
+
+        if animation:get_elapsed() < animation:get_duration() then
+            animation:set_elapsed(animation:get_duration())
+        end
+
+        return animation:get_value()
     end
 
     local effective_elapsed = self._elapsed

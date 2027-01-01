@@ -53,7 +53,7 @@ function ow.PaintSpatter:update(_)
         end
     end
 
-    local recorder = self._scene:get_player_recorder()
+    local recorder = self._stage:get_player_recorder()
     if recorder ~= nil and recorder:get_state() == ow.PlayerRecorderState.PLAYBACK then
         local x, y = recorder:get_position()
         local radius = recorder:get_radius()

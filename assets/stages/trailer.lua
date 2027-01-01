@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 9,
-  nextobjectid = 1915,
+  nextobjectid = 1991,
   properties = {
     ["title"] = "Not a Tutorial"
   },
@@ -163,7 +163,9 @@ return {
             { x = -112, y = -16 },
             { x = 0, y = -16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1613,
@@ -195,7 +197,9 @@ return {
             { x = 496, y = 400 },
             { x = 128, y = 400 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1614,
@@ -218,7 +222,9 @@ return {
             { x = 32, y = 112 },
             { x = 32, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1616,
@@ -240,7 +246,9 @@ return {
             { x = 160, y = 288 },
             { x = 160, y = 64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1617,
@@ -271,7 +279,9 @@ return {
             { x = 160, y = 32 },
             { x = 128, y = 32 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1622,
@@ -302,7 +312,9 @@ return {
             { x = -32, y = 1152 },
             { x = -16, y = 1136 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1623,
@@ -335,7 +347,9 @@ return {
             { x = -416, y = 800 },
             { x = -272, y = 800 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1628,
@@ -350,6 +364,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1629 }
           }
         },
@@ -366,6 +381,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1630 }
           }
         },
@@ -382,6 +398,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1631 }
           }
         },
@@ -398,6 +415,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1633 }
           }
         },
@@ -414,6 +432,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 0 }
           }
         },
@@ -430,6 +449,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1632 }
           }
         },
@@ -462,6 +482,7 @@ return {
             { x = 48, y = 0 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1628 }
           }
         },
@@ -484,6 +505,7 @@ return {
             { x = 16, y = 160 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["axis_y"] = -1,
             ["is_visible"] = true,
             ["velocity"] = 10
@@ -520,7 +542,9 @@ return {
             { x = 16, y = 304 },
             { x = 0, y = 304 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1637,
@@ -555,7 +579,9 @@ return {
             { x = -144, y = 416 },
             { x = 0, y = 416 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1639,
@@ -580,7 +606,9 @@ return {
             { x = -880, y = 336 },
             { x = -16, y = 336 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1641,
@@ -615,7 +643,9 @@ return {
             { x = -560, y = 48 },
             { x = -560, y = 160 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1642,
@@ -637,7 +667,9 @@ return {
             { x = -96, y = 0 },
             { x = 0, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1643,
@@ -657,7 +689,9 @@ return {
             { x = -48, y = 48 },
             { x = -32, y = 48 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1645,
@@ -696,7 +730,9 @@ return {
             { x = 16, y = -48 },
             { x = 16, y = 144 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1647,
@@ -716,7 +752,9 @@ return {
             { x = -48, y = 112 },
             { x = 0, y = 112 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1648,
@@ -738,7 +776,9 @@ return {
             { x = 48, y = 64 },
             { x = 48, y = 144 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1649,
@@ -791,7 +831,9 @@ return {
             { x = 80, y = 400 },
             { x = 96, y = 416 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1664,
@@ -876,7 +918,9 @@ return {
             { x = 64, y = 400 },
             { x = 80, y = 416 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1665,
@@ -927,6 +971,7 @@ return {
             { x = 0, y = 48 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1670 }
           }
         },
@@ -954,6 +999,7 @@ return {
             { x = 64, y = -32 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["axis_y"] = 1,
             ["is_visible"] = false,
             ["velocity"] = 2
@@ -977,7 +1023,9 @@ return {
             { x = 80, y = -112 },
             { x = 80, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1703,
@@ -1003,7 +1051,9 @@ return {
             { x = 96, y = 96 },
             { x = 96, y = 80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1704,
@@ -1051,7 +1101,9 @@ return {
             { x = 160, y = 368 },
             { x = 160, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1706,
@@ -1085,7 +1137,9 @@ return {
             { x = 256, y = 112 },
             { x = 272, y = 112 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1707,
@@ -1105,7 +1159,9 @@ return {
             { x = -80, y = 240 },
             { x = -80, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1708,
@@ -1132,6 +1188,7 @@ return {
             { x = 16, y = 16 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1709 }
           }
         },
@@ -1148,6 +1205,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1710 }
           }
         },
@@ -1164,6 +1222,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1711 }
           }
         },
@@ -1180,6 +1239,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["next"] = { id = 1712 }
           }
         },
@@ -1195,7 +1255,9 @@ return {
           rotation = 0,
           opacity = 1,
           visible = true,
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1718,
@@ -1222,7 +1284,9 @@ return {
             { x = 48, y = -16 },
             { x = 0, y = -16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1719,
@@ -1242,7 +1306,9 @@ return {
             { x = 16, y = -256 },
             { x = 16, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1720,
@@ -1262,7 +1328,9 @@ return {
             { x = 16, y = -288 },
             { x = 16, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1721,
@@ -1286,7 +1354,9 @@ return {
             { x = 64, y = -80 },
             { x = 16, y = -80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1723,
@@ -1310,7 +1380,9 @@ return {
             { x = -112, y = -16 },
             { x = -96, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1724,
@@ -1330,7 +1402,9 @@ return {
             { x = 32, y = 288 },
             { x = 32, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1725,
@@ -1350,7 +1424,9 @@ return {
             { x = 16, y = -256 },
             { x = 16, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1726,
@@ -1369,7 +1445,9 @@ return {
             { x = -16, y = -128 },
             { x = -80, y = -64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1727,
@@ -1390,7 +1468,9 @@ return {
             { x = 96, y = -192 },
             { x = 96, y = -64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1731,
@@ -1413,7 +1493,9 @@ return {
             { x = 128, y = 16 },
             { x = 64, y = 80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1733,
@@ -1432,7 +1514,9 @@ return {
             { x = -80, y = 64 },
             { x = -80, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1734,
@@ -1454,7 +1538,9 @@ return {
             { x = 80, y = -80 },
             { x = 80, y = -64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1740,
@@ -1497,7 +1583,9 @@ return {
             { x = 0, y = -736 },
             { x = 0, y = -704 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1742,
@@ -1517,7 +1605,9 @@ return {
             { x = -160, y = 80 },
             { x = 0, y = 80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1743,
@@ -1547,7 +1637,9 @@ return {
             { x = -256, y = 112 },
             { x = -256, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1744,
@@ -1562,6 +1654,7 @@ return {
           opacity = 1,
           visible = true,
           properties = {
+            ["angle_range"] = 0.25,
             ["count"] = 16,
             ["flow_per_second"] = 0.1
           }
@@ -1589,7 +1682,9 @@ return {
             { x = -176, y = -256 },
             { x = 0, y = -256 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1781,
@@ -1626,7 +1721,9 @@ return {
             { x = -320, y = 1632 },
             { x = -320, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1818,
@@ -1686,7 +1783,9 @@ return {
             { x = 80, y = 32 },
             { x = 80, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1787,
@@ -1715,7 +1814,9 @@ return {
             { x = 559, y = 32 },
             { x = 0, y = 32 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1788,
@@ -1743,7 +1844,9 @@ return {
             { x = 656, y = 32 },
             { x = 48, y = 32 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1801,
@@ -1768,7 +1871,9 @@ return {
             { x = 1040, y = 16 },
             { x = 272, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1802,
@@ -1803,7 +1908,9 @@ return {
             { x = 608, y = 0 },
             { x = 0, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1803,
@@ -1840,7 +1947,9 @@ return {
             { x = 720, y = 272 },
             { x = 720, y = 32 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1804,
@@ -1876,7 +1985,9 @@ return {
             { x = 144, y = 240 },
             { x = 144, y = -80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1805,
@@ -1914,7 +2025,9 @@ return {
             { x = 160, y = 304 },
             { x = 160, y = -16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1809,
@@ -1964,7 +2077,9 @@ return {
             { x = -16, y = -112 },
             { x = 0, y = -96 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1813,
@@ -1994,7 +2109,9 @@ return {
             { x = 784, y = 16 },
             { x = 0, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1814,
@@ -2022,7 +2139,9 @@ return {
             { x = -16, y = 0 },
             { x = -16, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1815,
@@ -2051,7 +2170,9 @@ return {
             { x = 16, y = -976 },
             { x = 0, y = -960 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1821,
@@ -2071,7 +2192,9 @@ return {
             { x = 16, y = 672 },
             { x = 16, y = 48 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1823,
@@ -2091,7 +2214,9 @@ return {
             { x = -16, y = -832 },
             { x = 0, y = -832 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1824,
@@ -2111,7 +2236,9 @@ return {
             { x = -64, y = -240 },
             { x = -64, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1839,
@@ -2130,7 +2257,9 @@ return {
             { x = 96, y = -80 },
             { x = 0, y = -80 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1840,
@@ -2150,7 +2279,9 @@ return {
             { x = -352, y = 128 },
             { x = -352, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1689,
@@ -2169,7 +2300,9 @@ return {
             { x = 208, y = 64 },
             { x = 144, y = 64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1690,
@@ -2189,7 +2322,9 @@ return {
             { x = 128, y = 64 },
             { x = 80, y = 64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1691,
@@ -2225,7 +2360,9 @@ return {
             { x = 304, y = 0 },
             { x = 304, y = 96 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1694,
@@ -2245,7 +2382,9 @@ return {
             { x = 32, y = -464 },
             { x = 128, y = -464 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1696,
@@ -2265,7 +2404,9 @@ return {
             { x = 176, y = 288 },
             { x = 176, y = -64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1699,
@@ -2293,7 +2434,9 @@ return {
             { x = 176, y = 16 },
             { x = 192, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1713,
@@ -2330,7 +2473,9 @@ return {
             { x = 240, y = 0 },
             { x = 224, y = 48 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1741,
@@ -2349,7 +2494,9 @@ return {
             { x = 416, y = -336 },
             { x = 0, y = -336 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1860,
@@ -2429,7 +2576,9 @@ return {
             { x = 32, y = -144 },
             { x = 16, y = -144 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1861,
@@ -2492,7 +2641,9 @@ return {
             { x = 368, y = -112 },
             { x = -16, y = -112 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1862,
@@ -2535,6 +2686,7 @@ return {
             { x = 0, y = -144 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1865 }
           }
         },
@@ -2570,6 +2722,7 @@ return {
             { x = 16, y = 0 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1872 }
           }
         },
@@ -2604,6 +2757,7 @@ return {
             { x = 16, y = 0 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["path"] = { id = 1877 }
           }
         },
@@ -2627,7 +2781,9 @@ return {
             { x = 1472, y = -96 },
             { x = 32, y = -96 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1739,
@@ -2647,7 +2803,9 @@ return {
             { x = 1391.74, y = 528 },
             { x = 142.743, y = 528 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1746,
@@ -2672,6 +2830,7 @@ return {
             { x = -1104, y = 0 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["pattern"] = "flat"
           }
         },
@@ -2704,6 +2863,7 @@ return {
             { x = -224, y = 208 }
           },
           properties = {
+            ["angle_range"] = 0.25,
             ["texture"] = "triangles"
           }
         },
@@ -2743,7 +2903,9 @@ return {
             { x = -32, y = 32 },
             { x = -32, y = 0 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1784,
@@ -2764,7 +2926,9 @@ return {
             { x = 1712, y = -96 },
             { x = 0, y = -96 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1857,
@@ -2784,7 +2948,9 @@ return {
             { x = 928, y = 656 },
             { x = 928, y = 64 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1880,
@@ -2804,21 +2970,9 @@ return {
             { x = -64, y = -64 },
             { x = -16, y = -64 }
           },
-          properties = {}
-        },
-        {
-          id = 1895,
-          name = "Spawn",
-          type = "PlayerSpawn",
-          shape = "point",
-          x = 4800,
-          y = 4416,
-          width = 0,
-          height = 0,
-          rotation = 0,
-          opacity = 1,
-          visible = true,
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1902,
@@ -2852,7 +3006,9 @@ return {
             { x = 16, y = 0 },
             { x = 0, y = 16 }
           },
-          properties = {}
+          properties = {
+            ["angle_range"] = 0.25
+          }
         },
         {
           id = 1903,
@@ -2889,73 +3045,279 @@ return {
             { x = 0, y = -48 },
             { x = 0, y = -16 }
           },
+          properties = {
+            ["angle_range"] = 0.25
+          }
+        },
+        {
+          id = 1924,
+          name = "",
+          type = "AirDashNode",
+          shape = "ellipse",
+          x = 7904,
+          y = 2160,
+          width = 200,
+          height = 200,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["angle_range"] = 0.25,
+            ["axis"] = { id = 1925 }
+          }
+        },
+        {
+          id = 1925,
+          name = "",
+          type = "AirDashNodeAxis",
+          shape = "point",
+          x = 7907,
+          y = 2129,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["angle_range"] = 0.25
+          }
+        },
+        {
+          id = 1927,
+          name = "",
+          type = "AirDashNode",
+          shape = "ellipse",
+          x = 7744,
+          y = 1952,
+          width = 200,
+          height = 200,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["angle_range"] = 0.25,
+            ["axis"] = { id = 1928 }
+          }
+        },
+        {
+          id = 1928,
+          name = "",
+          type = "AirDashNodeAxis",
+          shape = "point",
+          x = 8048,
+          y = 2112,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["angle_range"] = 0.25
+          }
+        },
+        {
+          id = 1929,
+          name = "",
+          type = "AcceleratorSurface",
+          shape = "polygon",
+          x = 10208,
+          y = 2608,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 0, y = 0 },
+            { x = 608, y = 0 },
+            { x = 674, y = -34 },
+            { x = 715, y = -77 },
+            { x = 743, y = -142 },
+            { x = 752, y = -224 },
+            { x = 752, y = -1424 },
+            { x = 784, y = -1424 },
+            { x = 800, y = 32 },
+            { x = 0, y = 32 }
+          },
           properties = {}
         },
         {
-          id = 1912,
+          id = 1930,
           name = "",
           type = "Hitbox",
           shape = "polygon",
-          x = 4832,
-          y = 2032,
+          x = 11008,
+          y = 1952,
           width = 0,
           height = 0,
           rotation = 0,
           opacity = 1,
           visible = true,
           polygon = {
-            { x = 112, y = -800 },
-            { x = 112, y = 2400 },
-            { x = -160, y = 2400 },
-            { x = -160, y = -800 },
-            { x = -144, y = -800 },
-            { x = -144, y = 2384 },
-            { x = 96, y = 2384 },
-            { x = 96, y = -800 }
+            { x = -32, y = 0 },
+            { x = -864, y = 0 },
+            { x = -864, y = -48 },
+            { x = -256, y = -48 },
+            { x = -256, y = -224 },
+            { x = -32, y = -224 }
           },
           properties = {}
         },
         {
-          id = 1913,
+          id = 1975,
           name = "",
-          type = "BouncePad",
+          type = "AcceleratorSurface",
           shape = "polygon",
-          x = 4688,
-          y = 1232,
+          x = 3600,
+          y = 2160,
           width = 0,
           height = 0,
           rotation = 0,
           opacity = 1,
           visible = true,
           polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = 32 },
-            { x = 240, y = 32 },
-            { x = 240, y = 0 }
+            { x = 176, y = -1424 },
+            { x = 176, y = -1072 },
+            { x = 172.94, y = -1053.76 },
+            { x = 165.127, y = -1036.41 },
+            { x = 153.654, y = -1018.79 },
+            { x = 139.043, y = -1008.59 },
+            { x = 120.878, y = -998.434 },
+            { x = 96, y = -992 },
+            { x = -896, y = -992 },
+            { x = -896, y = -960 },
+            { x = 208, y = -960 },
+            { x = 208, y = -1424 }
           },
           properties = {}
         },
         {
-          id = 1914,
+          id = 1979,
           name = "",
-          type = "Wall",
+          type = "AcceleratorSurface",
           shape = "polygon",
-          x = 4672,
-          y = 1240,
+          x = 4656,
+          y = 608,
+          width = 0,
+          height = 0,
+          rotation = -90,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = 272, y = -1696 },
+            { x = 272, y = -960 },
+            { x = 268.94, y = -941.763 },
+            { x = 261.127, y = -924.409 },
+            { x = 249.654, y = -906.788 },
+            { x = 235.043, y = -896.59 },
+            { x = 216.878, y = -886.434 },
+            { x = 192, y = -880 },
+            { x = -240, y = -880 },
+            { x = -240, y = -848 },
+            { x = 304, y = -848 },
+            { x = 304, y = -1696 }
+          },
+          properties = {}
+        },
+        {
+          id = 1980,
+          name = "",
+          type = "AcceleratorSurface",
+          shape = "polygon",
+          x = 2512,
+          y = 2160,
           width = 0,
           height = 0,
           rotation = 0,
           opacity = 1,
           visible = true,
           polygon = {
-            { x = 0, y = 0 },
-            { x = 0, y = 3192 },
-            { x = 272, y = 3192 },
-            { x = 272, y = 0 }
+            { x = -272, y = -1424 },
+            { x = -272, y = -1072 },
+            { x = -268.94, y = -1053.76 },
+            { x = -261.127, y = -1036.41 },
+            { x = -249.654, y = -1018.79 },
+            { x = -235.043, y = -1008.59 },
+            { x = -216.878, y = -998.434 },
+            { x = -192, y = -992 },
+            { x = 240, y = -992 },
+            { x = 240, y = -960 },
+            { x = -304, y = -960 },
+            { x = -304, y = -1424 }
           },
+          properties = {}
+        },
+        {
+          id = 1981,
+          name = "",
+          type = "AcceleratorSurface",
+          shape = "polygon",
+          x = 1456,
+          y = 608,
+          width = 0,
+          height = 0,
+          rotation = 90,
+          opacity = 1,
+          visible = true,
+          polygon = {
+            { x = -272, y = -1696 },
+            { x = -272, y = -864 },
+            { x = -268.94, y = -845.763 },
+            { x = -261.127, y = -828.409 },
+            { x = -249.654, y = -810.788 },
+            { x = -235.043, y = -800.59 },
+            { x = -216.878, y = -790.434 },
+            { x = -192, y = -784 },
+            { x = 160, y = -784 },
+            { x = 160, y = -752 },
+            { x = -304, y = -752 },
+            { x = -304, y = -1696 }
+          },
+          properties = {}
+        },
+        {
+          id = 1984,
+          name = "",
+          type = "Goal",
+          shape = "rectangle",
+          x = 2794,
+          y = 416,
+          width = 462.533,
+          height = 433.625,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1987,
+          name = "Spawn",
+          type = "PlayerSpawn",
+          shape = "point",
+          x = 2480,
+          y = 1168,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
           properties = {
-            ["pattern"] = "triangles"
+            ["angle_range"] = 0.25
           }
+        },
+        {
+          id = 1988,
+          name = "",
+          type = "CameraFit",
+          shape = "rectangle",
+          x = 2208,
+          y = 304,
+          width = 1600,
+          height = 894,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
         }
       }
     },
@@ -3529,6 +3891,131 @@ return {
           visible = true,
           properties = {
             ["next"] = { id = 1865 }
+          }
+        },
+        {
+          id = 1933,
+          name = "",
+          type = "Portal",
+          shape = "point",
+          x = 10960,
+          y = 1952,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["other"] = { id = 1934 },
+            ["target"] = { id = 1936 }
+          }
+        },
+        {
+          id = 1934,
+          name = "",
+          type = "PortalNode",
+          shape = "point",
+          x = 10832,
+          y = 1952,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1935,
+          name = "",
+          type = "PortalNode",
+          shape = "point",
+          x = 10960,
+          y = 1728,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1936,
+          name = "",
+          type = "Portal",
+          shape = "point",
+          x = 10832,
+          y = 1728,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["exit_fraction"] = 1,
+            ["other"] = { id = 1935 },
+            ["target"] = { id = 1933 }
+          }
+        },
+        {
+          id = 1937,
+          name = "",
+          type = "Portal",
+          shape = "point",
+          x = 10752,
+          y = 1904,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["other"] = { id = 1938 },
+            ["target"] = { id = 1940 }
+          }
+        },
+        {
+          id = 1938,
+          name = "",
+          type = "PortalNode",
+          shape = "point",
+          x = 10752,
+          y = 1760,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1939,
+          name = "",
+          type = "PortalNode",
+          shape = "point",
+          x = 11056,
+          y = 1920,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 1940,
+          name = "",
+          type = "Portal",
+          shape = "point",
+          x = 11056,
+          y = 1760,
+          width = 0,
+          height = 0,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {
+            ["other"] = { id = 1939 },
+            ["target"] = { id = 1937 }
           }
         }
       }

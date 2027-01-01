@@ -96,7 +96,7 @@
    </properties>
    <ellipse/>
   </object>
-  <object id="106" type="AirDashNodeDirection" x="-919.674" y="148.515">
+  <object id="106" type="AirDashNodeAxis" x="-919.674" y="148.515">
    <point/>
   </object>
   <object id="109" x="-352" y="192">
@@ -198,10 +198,10 @@
    </properties>
    <polygon points="-32,0 -32,32 96,32 96,0"/>
   </object>
-  <object id="260" type="AirDashNodeDirection" x="2224" y="-1104">
+  <object id="260" type="AirDashNodeAxis" x="2224" y="-1104">
    <point/>
   </object>
-  <object id="261" type="AirDashNodeDirection" x="2000" y="-1360">
+  <object id="261" type="AirDashNodeAxis" x="2000" y="-1360">
    <point/>
   </object>
   <object id="263" type="AirDashNode" x="1824" y="-1888" width="320" height="320">

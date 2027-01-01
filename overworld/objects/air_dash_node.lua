@@ -10,7 +10,8 @@ rt.settings.overworld.air_dash_node = {
     particle_emit_delay_duration = 5 / 60, -- seconds
 
     solid_outline_alpha = 0.5, -- px
-    solid_outline_line_width = 2,
+    solid_outline_line_width = 3, -- outline of bowtie / circle
+    path_line_width = 1.5, -- straight line path indicator
     glow_aliasing_width = 15,
 
     outline_min_alpha = 0.4,
@@ -27,13 +28,13 @@ rt.settings.overworld.air_dash_node = {
 --- @types Circle
 ow.AirDashNode = meta.class("AirDashNode", ow.MovableObject)
 
---- @class AirDashNodeDirection
-ow.AirDashNodeDirection = meta.class("AirDashNodeDirection")
+--- @class AirDashNodeAxis
+ow.AirDashNodeAxis = meta.class("AirDashNodeAxis")
 
 local circle_schema = meta.schema({
     angle_range = mt.Optional(ow.Number), -- angle range
     angle = mt.Optional(ow.Number),
-    direction = mt.Optional(ow.Object),
+    axis = mt.Optional(ow.Object),
     axis_x = mt.Optional(ow.Number),
     axis_y = mt.Optional(ow.Number),
     velocity = mt.Optional(ow.Number) -- factor
@@ -132,11 +133,11 @@ function ow.AirDashNode:instantiate(object, stage, scene)
         x, y = object:get_centroid()
         self._radius = object.x_radius
 
-        local direction = object:get_object("direction", false)
+        local axis = object:get_object("axis", false)
         angle_range = object:get_number("angle_range", false) or object:get_number("angle", false)
 
         if angle_range == nil then
-            if direction ~= nil then
+            if axis ~= nil then
                 angle_range = 0
             else
                 angle_range = 0.5 * math.pi
@@ -149,17 +150,17 @@ function ow.AirDashNode:instantiate(object, stage, scene)
         local axis_x = object:get_number("axis_x", false)
         local axis_y = object:get_number("axis_y", false)
 
-        if direction == nil then
+        if axis == nil then
             mid = math.angle(axis_x or 0, axis_y or 0)
         else
             local start_x, start_y = x, y
-            local end_x, end_y = direction.x, direction.y
+            local end_x, end_y = axis.x, axis.y
             mid = math.normalize_angle(math.angle(end_x - start_x, end_y - start_y))
         end
 
         if angle_range ~= nil and angle_range < 0.5 * math.pi then
-            if direction == nil and axis_x == nil and axis_y == nil then
-                rt.error("In rt.AirDashNode: object `", object:get_id(), "` has property `angle` specified, but property `direction`, or `axis_x` `axis_y` are not specified")
+            if axis == nil and axis_x == nil and axis_y == nil then
+                rt.error("In rt.AirDashNode: object `", object:get_id(), "` has property `angle` specified, but property `axis`, or `axis_x` `axis_y` are not specified")
             end
         end
 
@@ -508,7 +509,6 @@ function ow.AirDashNode:draw(priority)
     if not self._stage:get_is_body_visible(self._body) then return end
 
     local r, g, b = self._color:unpack()
-
     local alpha = self._is_current_motion:get()
 
     local line_width = rt.settings.overworld.air_dash_node.solid_outline_line_width
@@ -567,15 +567,13 @@ function ow.AirDashNode:draw(priority)
         love.graphics.setLineStyle("smooth")
 
         local angle = math.angle(dx, dy)
-        local arc_radius = 0.5 * line_width
-
         local draw_line = function()
+            local path_line_width = rt.settings.overworld.air_dash_node.path_line_width
+            love.graphics.setLineWidth(path_line_width)
             love.graphics.line(ax, ay, bx, by)
-            love.graphics.arc("fill", "closed", ax, ay, arc_radius, angle + math.pi / 2, angle + 3 * math.pi / 2)
-            love.graphics.arc("fill", "closed", bx, by, arc_radius, angle - math.pi / 2, angle + math.pi / 2)
+            love.graphics.arc("fill", "closed", ax, ay, 0.5 * path_line_width, angle + math.pi / 2, angle + 3 * math.pi / 2)
+            love.graphics.arc("fill", "closed", bx, by, 0.5 * path_line_width, angle - math.pi / 2, angle + math.pi / 2)
         end
-
-        love.graphics.setLineWidth(line_width + 1)
 
         -- hide line so particles stand out better
         if self._cooldown_delay_elapsed < rt.settings.overworld.air_dash_node.cooldown_delay then

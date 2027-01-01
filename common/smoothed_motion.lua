@@ -194,12 +194,13 @@ function rt.SmoothedMotion:update(delta)
         local distance
 
         if dimension.is_periodic then
-            local diff = (target - current) % dimension.periodic_upper_bound
-            if diff > 0.5 * dimension.periodic_upper_bound then
-                distance = diff - dimension.periodic_lower_bound
-            else
-                distance = diff
+            local lower = dimension.periodic_lower_bound
+            local range = dimension.periodic_upper_bound - lower
+            local diff = (target - current) % range
+            if diff > 0.5 * range then
+                diff = diff - range
             end
+            distance = diff
         else
             distance = target - current
         end
