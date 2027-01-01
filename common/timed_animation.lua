@@ -68,12 +68,15 @@ end
 
 --- @brief
 function rt.TimedAnimation:get_value()
-    if self._elapsed == math.huge then return self._f(1, table.unpack(self._args)) end
+    local x
+    if self._elapsed == math.huge then
+        x = 1
+    else
+        x = self._elapsed / self._duration
+        if self._should_loop then x = math.fmod(x, 1) end
+    end
 
-    local x = self._elapsed / self._duration
-    if self._should_loop then x = math.fmod(x, 1) end
-
-    if x < 0 then return self._lower elseif x > 1 then return self._upper end
+    if x < 0 then return self._lower elseif x > 1 then x = 1 end
 
     local y = self._f(x, table.unpack(self._args))
 

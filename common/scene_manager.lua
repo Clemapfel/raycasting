@@ -43,7 +43,7 @@ function rt.SceneManager:instantiate(state)
         _bloom = nil, -- initialized on first use
         _hdr = nil, -- ^
         _input = rt.InputSubscriber(),
-        
+
         _is_cursor_visible = false,
         _cursor = rt.Cursor(),
 
@@ -64,7 +64,8 @@ function rt.SceneManager:instantiate(state)
         _screen_recording_active = false,
 
         _screenshot_texture = nil,
-        _screenshot_jobs = {}
+        _screenshot_jobs = {},
+        _fade_is_visible = true
     })
 
     self:set_use_fixed_fps(self._draw_use_fixed_timestep)
@@ -177,10 +178,10 @@ function rt.SceneManager:_reset()
 end
 
 --- @brief
-function rt.SceneManager:set_scene(scene_type, ...)
+function rt.SceneManager:_queue_set_scene(scene_type, draw_fade, method_name, ...)
     rt.assert(meta.isa(scene_type, meta.Type)
         and meta.is_subtype(scene_type, rt.Scene),
-        "In rt.SceneManager.set_scene: object `", scene_type, "` is not a meta.Type or does not inherit from rt.Scene"
+        "In rt.SceneManager.", method_name, ": object `", scene_type, "` is not a meta.Type or does not inherit from rt.Scene"
     )
 
     table.insert(self._scene_stack_queue, { function(...)
@@ -195,14 +196,25 @@ function rt.SceneManager:set_scene(scene_type, ...)
         self:_enter_scene(true, instance, scene_type, ...)
     end, { ... }})
 
+    self._fade_is_visible = draw_fade
     self._fade:start()
 end
 
 --- @brief
-function rt.SceneManager:push(scene_type, ...)
+function rt.SceneManager:set_scene(scene_type, ...)
+    self:_queue_set_scene(scene_type, true, "set_scene", ...)
+end
+
+--- @brief
+function rt.SceneManager:set_scene_no_fade(scene_type, ...)
+    self:_queue_set_scene(scene_type, false, "set_scene_no_fade", ...)
+end
+
+--- @brief
+function rt.SceneManager:_queue_push_scene(scene_type, draw_fade, method_name, ...)
     rt.assert(meta.isa(scene_type, meta.Type)
         and meta.is_subtype(scene_type, rt.Scene),
-        "In rt.SceneManager.push: object `", scene_type, "` is not a meta.Type or does not inherit from rt.Scene"
+        "In rt.SceneManager.", method_name, ": object `", scene_type, "` is not a meta.Type or does not inherit from rt.Scene"
     )
 
     table.insert(self._scene_stack_queue, { function(...)
@@ -215,9 +227,20 @@ function rt.SceneManager:push(scene_type, ...)
         -- add new top node
         local instance = self:_get_instance(scene_type)
         self:_enter_scene(true, instance, scene_type, ...)
-    end, { ... } }) -- capture varag
+    end, { ... }})
 
+    self._fade_is_visible = draw_fade
     self._fade:start()
+end
+
+--- @brief
+function rt.SceneManager:push(scene_type, ...)
+    self:_queue_push_scene(scene_type, true, "push", ...)
+end
+
+--- @brief
+function rt.SceneManager:push_scene_no_fade(scene_type, ...)
+    self:_queue_push_scene(scene_type, false, "push_scene_no_fade", ...)
 end
 
 --- @brief
@@ -241,6 +264,7 @@ function rt.SceneManager:pop()
         end
     end, {}})
 
+    self._fade_is_visible = true
     self._fade:start()
 end
 
@@ -310,7 +334,9 @@ function rt.SceneManager:draw(...)
         current_scene:draw(...)
     end
 
-    self._fade:draw()
+    if self._fade_is_visible then
+        self._fade:draw()
+    end
 
     if self._composition_overlay_visible then
         local width = love.graphics.getWidth()

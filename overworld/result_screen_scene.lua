@@ -428,9 +428,7 @@ function ow.ResultScreenScene:size_allocate(x, y, width, height)
 
         self._bodies = {}
 
-        local scale = self._camera:get_final_scale()
-
-        local half_w, half_h = 0.5 * width / scale, 0.5 * height / scale
+        local half_w, half_h = 0.5 * width, 0.5 * height
         local center_x, center_y = half_w, half_h
         local top_left_x, top_left_y = center_x - half_w, center_y - half_h
         local top_right_x, top_right_y = center_x + half_w, center_y - half_h
@@ -1161,7 +1159,6 @@ end
 
 --- @brief
 function ow.ResultScreenScene:draw()
-    if not self:get_is_active() then return end
     local fraction = self._screenshot_fraction_animation:get_value()
     love.graphics.setColor(1, 1, 1, fraction)
 
@@ -1314,6 +1311,8 @@ function ow.ResultScreenScene:draw()
     if self._fade:get_is_active() then
         self._fade:draw()
     end
+
+    self._world:draw()
 end
 
 --- @brief

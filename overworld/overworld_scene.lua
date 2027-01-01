@@ -798,7 +798,7 @@ function ow.OverworldScene:show_result_screen()
     )
 
     require "overworld.result_screen_scene"
-    rt.SceneManager:set_scene(
+    rt.SceneManager:push_scene_no_fade(
         ow.ResultScreenScene,
         player_x, player_y,
         player_vx, player_vy,
